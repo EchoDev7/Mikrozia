@@ -135,11 +135,30 @@ Wait for extraction to finish, then start:
 /container/start [find where comment="[Mikrozia:container] Container"]
 ```
 
-### 5. First-Time Panel Setup
+### 5. Connect RouterOS API (Required for Full Panel Functionality)
 
-1. Open the panel at `http://<YOUR_ROUTER_IP>:2053` (after adding your preferred NAT/access rule for port `2053`) and sign in with `MIKROZIA_ADMIN_USERNAME` / `MIKROZIA_ADMIN_PASSWORD`.
-2. *(Optional)* Go to **Settings → RouterOS** to connect your dedicated RouterOS API account for live telemetry, Managed NAT, and in-panel updates.
-3. Go to **Settings → General → Certificates** to issue a Let's Encrypt SSL certificate for your domain in one click (HTTP-01 or Cloudflare DNS-01).
+Live RouterOS telemetry (`CPU`, `RAM`, `Uptime`, exact `veth` `Overall Speed`), container logs/restart, one-click SSL Port 80 handling, Managed NAT, pre-flight diagnostics, and in-panel Docker Hub updates all use one dedicated RouterOS API account.
+
+Run these commands in **RouterOS Terminal** to create a dedicated, container-subnet-only API user (never exposed to WAN):
+
+```routeros
+/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
+/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_STRONG_API_PASSWORD"
+/ip/service/set api disabled=no port=8728 address=172.16.10.0/24
+```
+
+> If your RouterOS input firewall drops traffic from `br-mikrozia`, make sure `172.16.10.0/24` is allowed to reach TCP port `8728` on the router.
+
+### 6. First-Time Panel Setup
+
+1. Open the panel at `http://<YOUR_ROUTER_IP>:2053` (after exposing port `2053` through your preferred RouterOS access rule) and sign in with `MIKROZIA_ADMIN_USERNAME` / `MIKROZIA_ADMIN_PASSWORD`.
+2. Go to **Settings → RouterOS → Connection & NAT** and enter:
+   - **RouterOS API Host:** `172.16.10.1`
+   - **API Port:** `8728`
+   - **Username:** `mikrozia-nat`
+   - **Password:** `YOUR_STRONG_API_PASSWORD`
+   - Click **Test Connection** to verify, then **Save** *(optionally enable **Managed NAT** to let Mikrozia sync inbound port-forwarding rules automatically)*.
+3. Go to **Settings → General → Certificates** to issue a Let's Encrypt SSL certificate for your domain in one click (**HTTP-01** with automatic temporary Port 80 or **Cloudflare DNS-01**).
 
 ---
 
