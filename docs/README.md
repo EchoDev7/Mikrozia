@@ -11,7 +11,7 @@
 
 <p align="center">
   Documentation and product site for <b>Mikrozia</b> — the
-  <a href="https://github.com/MHSanaei/3x-ui"><b>3x-ui</b></a> panel and Xray-core
+  <a href="https://github.com/EchoDev7/Mikrozia"><b>Mikrozia</b></a> panel and Xray-core
   packaged as an immutable MikroTik RouterOS Container image.
 </p>
 
