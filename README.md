@@ -107,6 +107,8 @@ Run the following steps in **RouterOS Terminal** or **WinBox**. If `172.16.10.0/
 /interface/bridge/port/add bridge=br-mikrozia interface=veth-mikrozia comment="[Mikrozia:container] Bridge Port"
 ```
 
+> Ensure `172.16.10.0/24` has outbound internet access via your RouterOS NAT (`masquerade`) policy so the container can issue SSL certificates, check for updates, and route Xray outbound traffic.
+
 ### 3. Configure Persistent Mounts & Admin Environment
 
 ```routeros
@@ -131,8 +133,8 @@ Wait for extraction to finish, then start:
 
 ```routeros
 /container/print detail
-/log/print follow-only where topics~"container"
 /container/start [find where comment="[Mikrozia:container] Container"]
+/log/print follow-only where topics~"container"
 ```
 
 ### 5. Connect RouterOS API (Required for Full Panel Functionality)
@@ -261,6 +263,8 @@ Never use an in-place updater to overwrite the container RootFS.
 - Fail2ban-based IP Limit enforcement is unavailable in RouterOS Container (stored user data is preserved safely). Traffic quotas and expiry work normally.
 - Standard `docker compose` does not run directly inside RouterOS `/container`.
 - Host-kernel features (kernel BBR sysctl, kernel AmneziaWG, TUN/TProxy) are not assumed; userspace equivalents (`amneziawg-go`, TUIC/QUIC BBR) are used instead.
+
+---
 
 ## Upstream & License
 
