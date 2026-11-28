@@ -1,34 +1,92 @@
 [English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md) | [Türkçe](/README.tr_TR.md)
 
-# Mikrozia — پنل کنترل کانتینر RouterOS
+<p align="center">
+  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="280" />
+</p>
 
-Mikrozia یک پنل کنترل مستقل برای Xray است که به‌طور اختصاصی برای **MikroTik RouterOS Container** ساخته شده است. تنها
-مسیر نصب و به‌روزرسانی پشتیبانی‌شده، Image نسخه‌دار OCI همراه با Mountهای پایدار
-است. راهنمای انگلیسی در [README.md](/README.md) و راهنمای جامع فارسی نصب و عیب‌یابی CHR در [docs/MIKROZIA_CHR_INSTALL_FA.md](docs/MIKROZIA_CHR_INSTALL_FA.md) قرار دارد.
+<h1 align="center">Mikrozia — پنل کنترل Xray بومیِ RouterOS</h1>
 
-## نسخه فعلی
+<p align="center">
+  <strong>یک پنل کنترل مستقل، تغییرناپذیر (Immutable) و چندمعماری برای Xray و AmneziaWG، طراحی‌شده به‌طور اختصاصی برای MikroTik RouterOS Container (CHR و ARM).</strong>
+</p>
+
+<p align="center">
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
+  <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
+</p>
+
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/">مستندات</a> ·
+  <a href="docs/MIKROZIA_CHR_INSTALL_FA.md">راهنمای جامع نصب CHR (فارسی)</a> ·
+  <a href="https://github.com/EchoDev7/Mikrozia/releases">انتشارها</a> ·
+  <a href="https://t.me/mikrozia_bot">ربات پشتیبانی و اطلاع‌رسانی (@mikrozia_bot)</a>
+</p>
+
+---
+
+## چرا Mikrozia؟
+
+میکروزیا از پایه بر اساس قرارداد **MikroTik RouterOS Container** مهندسی شده است — با **CHR `x86_64`** به‌عنوان پلتفرم مرجع در کنار `arm64/v8` و `arm/v7`. تمامی باینری‌ها هنگام ساخت ایمیج با نسخهٔ ثابت و تأیید Checksum نصب می‌شوند، داده‌های کاربر منحصراً روی مانت‌های دائمی ذخیره می‌شوند و یکپارچه‌سازی با RouterOS کاملاً شفاف، قابل ممیزی و اختیاری است.
+
+### ویژگی‌های کلیدی در `v2.1.0-mikrozia`
+
+- **داشبورد Overview بومیِ RouterOS:**
+  - شبکهٔ متقارن **2×3 کارت‌های KPI** (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL Certificate`) با کلیک مستقیم برای رفتن به مدیریت کلاینت‌ها، اینباندها و تنظیمات گواهی SSL.
+  - نمودار زندهٔ ۶۰ ثانیه‌ای **Overall Speed** در تمام عرض صفحه که سرعت دقیق آپلود/دانلود را هر ثانیه از `/interface/monitor-traffic` میکروتیک و مجموع حجم `Sent/Received` را از `/interface/print` روی `veth` می‌خواند (کاملاً هم‌خوان با WinBox/WebFig و ماندگار پس از آپدیت کانتینر).
+  - **نوار وضعیت RouterOS و NAT** شامل مدل سخت‌افزار/معماری، نسخهٔ RouterOS، وضعیت لحظه‌ای همگام‌سازی Managed NAT، آپتایم روتر و آدرس‌های IP کانتینر و WAN با دکمهٔ مخفی‌سازی حریم خصوصی.
+  - **هشدارهای کاربردی و نشان آپدیت:** در وضعیت سالم کاملاً خاموش؛ در صورت فشار منابع، خطای RouterOS API، ناهماهنگی (Drift) در Managed NAT، انقضای نزدیک گواهی SSL (کمتر از ۱۴ روز)، باز ماندن پورت 80 هنگام فعال بودن SSL، اختلاف ساعت RouterOS (بیش از ۶۰ ثانیه) یا انتشار نسخهٔ جدید Mikrozia هشدار مستقیم نمایش می‌دهد.
+- **صدور و تمدید گواهی SSL درون پنل (ACME / Let's Encrypt):**
+  - صدور و تمدید گواهی TLS مستقیماً داخل **Settings → General → Certificates** با کلاینت `acme.sh` تأییدشده با Checksum — ذخیرهٔ دائمی در `/root/cert/<domain>/`.
+  - **روش HTTP-01 (پورت 80):** صدور تک‌کلیکی همراه با گزینهٔ **رول موقت خودکار پورت 80** (`mikrozia:managed:acme:http01`) — پیش از اجرا سرویس `/ip/service` (`www:80`) و تداخل NATهای دستی را بررسی می‌کند، پورت 80 را فقط برای زمان اعتبارسنجی باز کرده و به‌طور تضمینی با `defer` می‌بندد (به‌علاوهٔ پاکسازی خودکار رول‌های جامانده هنگام استارت کانتینر).
+  - **روش Cloudflare DNS-01 (تمدید خودکار):** با توکن کم‌دسترسی Cloudflare (`Zone:DNS:Edit`)، تمدید خودکار از طریق زمان‌بند داخلی پنل و بدون نیاز به باز کردن پورت 80.
+  - **تخصیص انعطاف‌پذیر (`Panel + Subscription` / `Panel Only` / `Subscription Only`):** می‌توانید با یک دامنهٔ مشترک شروع کنید یا هر زمان دامنهٔ سابسکریپشن را جدا کنید؛ تمدیدها به‌صورت هوشمند گواهی‌های جداگانهٔ پنل و ساب را حفظ کرده و سرویس‌دهنده‌ها را با رول‌بک اتمیک در صورت خطا بارگذاری مجدد می‌کنند.
+- **یکپارچه‌سازی یکپارچه با RouterOS API و Managed NAT اختیاری:**
+  - تنظیم یک اکانت اختصاصی RouterOS API در **Settings → RouterOS** برای تله‌متری زنده، مشاهدهٔ وضعیت/لاگ/ری‌استارت کانتینر، بررسی‌های پیش‌نیاز، Managed NAT و آپدیت درون‌پنلی از Docker Hub.
+  - **Managed NAT (اختیاری):** به‌صورت پیش‌فرض خاموش است. پس از فعال‌سازی، فقط رول‌های دارای برچسب میکروزیا (`mikrozia:managed:inbound:*` و در صورت انتخاب `mikrozia:managed:service:panel|sub`) را مدیریت می‌کند، نشانگر وضعیت NAT و شمارندهٔ بایت/پکت RouterOS را روی هر اینباند نمایش می‌دهد، اینترفیس WAN را خودکار تشخیص می‌دهد و هرگز به رول‌های دستی شما دست نمی‌زند.
+- **به‌روزرسانی درون‌پنلی بدون نیاز به SSH:** دانلود نسخهٔ جدید، جابه‌جایی تک‌کلیکی و پاکسازی خودکار کانتینر قبلی مستقیماً از **Settings → RouterOS → Updates** با حفظ کامل مانت‌های دائمی.
+- **مدیریت اکانت ادمین از طریق Environment:** متغیرهای `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` تنها مرجع معتبر اکانت مدیر پنل هستند (بدون رمز پیش‌فرض و بدون چاپ رمز در لاگ‌ها).
+- **AmneziaWG در فضای کاربر و مجموعهٔ کامل پروتکل‌های Xray:** اجرای `amneziawg-go` به‌صورت کامل در فضای کاربر در کنار VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، MASQUE، XHTTP و Reality.
+
+> **مالکیت شبکه:** به‌صورت پیش‌فرض، Mikrozia هیچ رول فایروال، NAT، پورت‌فوروارد، masquerade، مسیریابی یا کنترل دسترسی در RouterOS ایجاد یا تغییر نمی‌دهد. Managed RouterOS NAT و مدیریت موقت پورت 80 برای ACME کاملاً اختیاری بوده و صرفاً محدود به رول‌های برچسب‌دار Mikrozia هستند.
+
+---
+
+## نسخهٔ فعلی
 
 ```text
 echodev7/mikrozia:v2.1.0-mikrozia
 ```
 
-برای محیط تولید از Tag نسخه‌دار استفاده کنید، نه `latest`.
+ایمیج‌های چندمعماری منتشرشده (ساخته، اجرا و تست‌شده در CI):
 
-## نیازمندی
+| معماری | پلتفرم هدف |
+|---|---|
+| `linux/amd64` | MikroTik CHR `x86_64` (پلتفرم مرجع) |
+| `linux/arm64/v8` | روترهای ARM64 (مانند RB5009، CCR2004، CCR2116، hAP ax²) |
+| `linux/arm/v7` | روترهای ARM 32-bit دارای پشتیبانی کانتینر |
 
-- RouterOS `7.25.0` یا جدیدتر از کانال Stable و بسته Container دقیقاً هم‌نسخه؛
-- Device Mode با `container=yes` و یک Cold Reboot؛
-- حداقل 2GiB RAM و 2GiB فضای آزاد؛
-- CHR x86_64 برای مسیر نصب مبتدی.
+Always pin a versioned tag in production instead of `latest`. (در محیط عملیاتی همیشه از تگ نسخه‌دار به جای `latest` استفاده کنید.)
 
-## نصب
+---
 
-دستورهای زیر را به ترتیب در Terminal RouterOS یا WinBox اجرا کنید. Image تولیدی
-همان Tag نسخه‌دار `echodev7/mikrozia:v2.1.0-mikrozia` است.
+## پیش‌نیازها (CHR / RouterOS)
 
-> این مسیر با قرارداد فعلی Container در RouterOS `7.25` هم‌راستا است. پذیرش روی
-> CHR تمیز برای P1-CHR-01 هنوز کامل نشده است؛ پیش از Production روی CHR موقت
-> آزمایش کنید. این مستند ادعای پذیرش واقعی CHR ندارد.
+- **RouterOS `7.25.0` یا جدیدتر** (کانال Stable) به همراه پکیج اضافهٔ هم‌نسخهٔ `container`
+- فعال بودن **Device Mode** با `container=yes` (نیازمند ریبوت سرد)
+- حداقل **2 GiB RAM** و **2 GiB فضای آزاد دیسک** (CHR `x86_64` برای اولین نصب توصیه می‌شود)
+
+---
+
+## نصب سریع (RouterOS 7.25+)
+
+مراحل زیر را در **RouterOS Terminal** یا **WinBox** اجرا کنید. اگر رنج `172.16.10.0/24` یا نام‌های پیش‌فرض قبلاً استفاده شده‌اند، آن‌ها را به‌صورت یکسان در همهٔ دستورات تغییر دهید.
+
+> **در طول نصب به راهنمایی نیاز دارید؟** ربات رسمی تلگرام ما **[@mikrozia_bot](https://t.me/mikrozia_bot)** برای پشتیبانی، عیب‌یابی و اطلاع از نسخه‌های جدید در دسترس است. *(تأییدیهٔ نصب روی CHR خام با شناسهٔ `P1-CHR-01` در گزارش پروژه پیگیری می‌شود؛ پیش از استقرار عملیاتی روی یک CHR تستی بررسی کنید.)*
+
+### ۱. ساخت پوشه‌های دائمی
 
 ```routeros
 /file/add name=containers type=directory
@@ -36,58 +94,182 @@ echodev7/mikrozia:v2.1.0-mikrozia
 /file/add name=containers/mikrozia/data type=directory
 /file/add name=containers/mikrozia/cert type=directory
 /file/add name=containers/mikrozia/tmp type=directory
+```
+
+*(در صورت وجود قبلی هر پوشه، از خط مربوطه صرف‌نظر کنید.)*
+
+### ۲. ساخت Bridge و VETH کانتینر
+
+```routeros
 /interface/bridge/add name=br-mikrozia comment="[Mikrozia:container] Bridge"
 /ip/address/add address=172.16.10.1/24 interface=br-mikrozia comment="[Mikrozia:container] Gateway"
 /interface/veth/add name=veth-mikrozia address=172.16.10.2/24 gateway=172.16.10.1 comment="[Mikrozia:container] VETH"
 /interface/bridge/port/add bridge=br-mikrozia interface=veth-mikrozia comment="[Mikrozia:container] Bridge Port"
+```
+
+> مطمئن شوید رنج `172.16.10.0/24` از طریق رول NAT (`masquerade`) روتر به اینترنت خروجی دسترسی دارد تا کانتینر بتواند گواهی SSL بگیرد، آپدیت‌ها را چک کند و ترافیک خروجی Xray را ارسال نماید.
+
+### ۳. تنظیم مانت‌های دائمی و متغیرهای ادمین
+
+```routeros
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
 /container/mounts/add list=MIKROZIA_CERT src=containers/mikrozia/cert dst="/root/cert" comment="[Mikrozia:container] Cert Mount"
 /container/envs/add list=MIKROZIA_ENV key=XUI_PORT value="2053" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=HOME value="/root" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_USERNAME value="YOUR_ADMIN_USERNAME" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_PASSWORD value="YOUR_STRONG_PASSWORD" comment="[Mikrozia:container] Environment"
+```
+
+> **نکتهٔ امنیتی:** متغیرهای محیطی کانتینر در RouterOS تنظیمات هستند، نه مخزن امن رمز (Secret Store). هر کسی که به `/container/envs` یا خروجی کانفیگ RouterOS دسترسی داشته باشد می‌تواند آن‌ها را بخواند. `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` باید **با هم** تنظیم شوند؛ مقداردهی فقط یکی از آن‌ها مانع اجرای پنل می‌شود. Mikrozia هرگز این مقادیر را در لاگ چاپ یا از طریق API برنمی‌گرداند.
+
+### ۴. دریافت ایمیج و اجرای کانتینر
+
+```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
 /container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
-> **هشدار حساسیت:** Environment کانتینر RouterOS یک انبار پیکربندی است، نه انبار
-> اسرار. هر مقدار در `/container/envs` برای هر کسی که بتواند پیکربندی روتر را
-> بخواند یا خروجی بگیرد قابل مشاهده است. `MIKROZIA_ADMIN_USERNAME` و
-> `MIKROZIA_ADMIN_PASSWORD` مرجع اصلی حساب مدیر هستند و باید **با هم** تنظیم شوند؛
-> اگر فقط یکی از آن‌ها موجود باشد پنل اجرا نمی‌شود. Mikrozia این مقادیر را در Log
-> چاپ نمی‌کند و از طریق API برنمی‌گرداند.
-
-اگر پوشه‌ای از قبل وجود دارد، خط `/file/add` آن را اجرا نکنید. برای Extract:
+پس از پایان استخراج (extraction)، کانتینر را استارت کنید:
 
 ```routeros
 /container/print detail
+/container/start [find where comment="[Mikrozia:container] Container"]
 /log/print follow-only where topics~"container"
 ```
 
-پس از پایان Extract:
+### ۵. اتصال RouterOS API (ضروری برای عملکرد کامل پنل)
+
+تله‌متری زندهٔ RouterOS (`CPU`، `RAM`، `Uptime` و سرعت دقیق `veth`)، لاگ و ری‌استارت کانتینر، مدیریت خودکار پورت 80 برای SSL، سرویس Managed NAT، عیب‌یابی پیش‌نیازها و آپدیت درون‌پنلی همگی از یک اکانت اختصاصی RouterOS API استفاده می‌کنند.
+
+دستورات زیر را در **RouterOS Terminal** اجرا کنید تا یک کاربر API اختصاصی و محدود به ساب‌نت کانتینر ساخته شود (هرگز روی WAN باز نمی‌شود):
 
 ```routeros
-/container/start [find where comment="[Mikrozia:container] Container"]
+/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
+/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_STRONG_API_PASSWORD"
+/ip/service/set api disabled=no port=8728 address=172.16.10.0/24
 ```
 
-نصب فقط Bridge/VETH، Mountها، Environment و Container را می‌سازد و هیچ Rule
-Firewall، NAT، Port Forward یا Routing ایجاد نمی‌کند.
+> اگر فایروال `input` روتر شما ترافیک ورودی از `br-mikrozia` را مسدود می‌کند، دسترسی `172.16.10.0/24` به پورت TCP `8728` روتر را مجاز کنید.
 
-## دسترسی و داده
+### ۶. راه‌اندازی اولیه در پنل
 
-- پنل داخل کانتینر روی `http://172.16.10.2:2053/` شنود می‌کند.
-- دیتابیس و تنظیمات روی Mount پایدار `/etc/x-ui` و گواهی‌های کاربر روی `/root/cert` قرار دارند.
-- Image یک کلاینت ACME با نسخهٔ Pin‌شده دارد: گواهی را داخل کانتینر با HTTP-01 (تمدید دستی) یا Cloudflare DNS-01 (تمدید خودکار) صادر کنید. گواهی و وضعیت حساب روی `/root/cert` پایدار می‌مانند. Mikrozia هرگز Rule فایروال، NAT یا Port Forward ایجاد یا تغییر نمی‌دهد.
-- سیاست Firewall، NAT، Port Forward، Routing و Access Control کاملاً در اختیار مدیر RouterOS است؛ Mikrozia هیچ Rule شبکه‌ای ایجاد یا تغییر نمی‌دهد.
+1. پنل را در آدرس `http://<YOUR_ROUTER_IP>:2053` باز کنید (پس از باز کردن دسترسی پورت `2053` در RouterOS) و با `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` وارد شوید.
+2. به مسیر **Settings → RouterOS → Connection & NAT** بروید و اطلاعات زیر را وارد کنید:
+   - **RouterOS API Host:** `172.16.10.1`
+   - **API Port:** `8728`
+   - **Username:** `mikrozia-nat`
+   - **Password:** `YOUR_STRONG_API_PASSWORD`
+   - روی **Test Connection** کلیک کنید و سپس **Save** را بزنید *(در صورت تمایل **Managed NAT** را هم فعال کنید تا رول‌های پورت‌فوروارد اینباندها خودکار همگام‌سازی شوند)*.
+3. به مسیر **Settings → General → Certificates** بروید و تنها با یک کلیک برای دامنهٔ خود گواهی SSL از Let's Encrypt دریافت کنید (**HTTP-01** با پورت 80 موقت خودکار یا **Cloudflare DNS-01**).
 
-## به‌روزرسانی
+---
 
-Image نسخه‌دار جدید را دریافت کنید، کانتینر را با همان Mountهای `/etc/x-ui` و
-`/root/cert` دوباره بسازید و Image قبلی را تا تأیید نسخه جدید نگه دارید. به‌روزرسان
-نرم‌افزاری داخل کانتینر وجود ندارد و RootFS ایمیج نباید از داخل بازنویسی شود.
+## پشتیبانی، جامعه و اطلاع‌رسانی
 
-## Upstream و مجوز
+برای راهنمایی در نصب RouterOS، گواهی SSL، Managed NAT یا اطلاع از نسخه‌های جدید Mikrozia:
 
-- Upstream: [EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia) (forked from MHSanaei/3x-ui v3.11.0)
-- Xray: [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
-- License: GPL-3.0
+- **ربات رسمی تلگرام:** **[@mikrozia_bot](https://t.me/mikrozia_bot)** — پشتیبانی کاربران، راهنمای عیب‌یابی، منابع آموزشی و اعلان انتشار نسخه‌های جدید.
+- **مستندات کامل:** [https://echodev7.github.io/Mikrozia/](https://echodev7.github.io/Mikrozia/)
+- **راهنمای جامع نصب و عیب‌یابی CHR (فارسی):** [docs/MIKROZIA_CHR_INSTALL_FA.md](docs/MIKROZIA_CHR_INSTALL_FA.md)
+- **گزارش باگ و پیشنهاد ویژگی:** [GitHub Issues](https://github.com/EchoDev7/Mikrozia/issues)
+
+---
+
+## قرارداد اجرا (Runtime Contract)
+
+| مورد | مقدار |
+|---|---|
+| دیتابیس و تنظیمات پنل | `/etc/x-ui` (مانت `MIKROZIA_DATA`) |
+| گواهی‌های TLS و وضعیت ACME | `/root/cert` (مانت `MIKROZIA_CERT`) |
+| `HOME` | `/root` |
+| پورت داخلی پنل | `2053/TCP` |
+| پورت داخلی سابسکریپشن | `2096/TCP` |
+| ابزارهای فایروال میزبان در ایمیج | ندارد |
+| لاگ‌ها | `stdout`/`stderr` ← لاگ کانتینر RouterOS |
+| اجرا هنگام بوت | فعال (`start-on-boot=yes`) |
+| محدودیت حافظه (`high / max`) | `512M / 1024M` |
+
+مسیر استاندارد گواهی ACME برای `vpn.yourdomain.com`:
+
+```text
+/root/cert/vpn.yourdomain.com/fullchain.pem
+/root/cert/vpn.yourdomain.com/privkey.pem
+```
+
+### چرخهٔ حیات کانتینر و CLI ابزار `x-ui`
+
+#### ورود به شل کانتینر
+
+از طریق **SSH** به روتر میکروتیک متصل شوید یا در **WinBox / WebFig** پنجرهٔ **New Terminal** را باز کرده و دستور زیر را اجرا کنید:
+
+```routeros
+/container/shell [find where comment="[Mikrozia:container] Container"]
+```
+
+> **نکته:** اگر کامنت کانتینر خود را تغییر داده‌اید، با `/container/print` شمارهٔ آن را (مثلاً `0`) ببینید و با `/container/shell 0` وارد شوید.
+> برای خروج از شل کانتینر و بازگشت به RouterOS بدون متوقف کردن میکروزیا، `exit` تایپ کنید یا `Ctrl+D` بزنید.
+
+#### دستورات `x-ui` داخل کانتینر
+
+پس از ورود به شل، با دستور `x-ui` منوی تعاملی (`0–16`) باز می‌شود یا می‌توانید هر زیرفرمان را مستقیم اجرا کنید:
+
+| دستور | عملکرد در RouterOS Container |
+|---|---|
+| `x-ui` | باز کردن منوی تعاملی مدیریت (`0–16`: تنظیمات، پورت/مسیر، ری‌لود/ری‌استارت، وضعیت، لاگ‌ها، گواهی‌های TLS/ACME، ابزارهای دیتابیس) |
+| `x-ui version` | نمایش نسخهٔ در حال اجرای Mikrozia |
+| `x-ui status` | نمایش وضعیت اجرای پنل و هستهٔ Xray |
+| `x-ui restart` | بارگذاری مجدد وب‌سرور پنل (`SIGHUP`) و ری‌استارت Xray (`SIGUSR1`) بدون توقف کانتینر |
+| `x-ui restart-xray` | ری‌استارت فقط هستهٔ Xray (`SIGUSR1`) |
+| `x-ui start` / `stop` / `enable` / `disable` | هرگز چرخهٔ کانتینر را تغییر نمی‌دهد؛ دستور معادل RouterOS `/container/...` را برای `[find where comment="[Mikrozia:container] Container"]` چاپ می‌کند |
+| `x-ui settings` | نمایش تنظیمات فعلی پنل (مقادیر محرمانه مخفی می‌شوند) |
+| `x-ui setting [flags]` | پیکربندی مستقیم تنظیمات از طریق خط فرمان |
+| `x-ui log` | مشاهدهٔ لاگ‌های برنامهٔ پنل |
+| `x-ui cert [flags]` | تنظیم مسیر فایل گواهی و کلید خصوصی TLS |
+| `x-ui acme <command>` | صدور، تمدید یا بررسی گواهی‌های ACME زیر `/root/cert` |
+| `x-ui routeros-api` | چاپ دستورات آمادهٔ راه‌اندازی اکانت `mikrozia-nat` برای RouterOS API |
+| `x-ui migrateDB [file]` | تبدیل SQLite `.db` ↔ `.dump` (تشخیص خودکار جهت) |
+
+#### مدیریت چرخهٔ کانتینر از RouterOS
+
+برای ری‌استارت، توقف، اجرا یا مشاهدهٔ لحظه‌ای لاگ‌های کانتینر از ترمینال RouterOS یا WinBox:
+
+```routeros
+/container/restart [find where comment="[Mikrozia:container] Container"]
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/start [find where comment="[Mikrozia:container] Container"]
+/log/print follow-only where topics~"container"
+```
+
+---
+
+## به‌روزرسانی و بازگشت به نسخهٔ قبل (Rollback)
+
+دیتابیس و گواهی‌های TLS روی مانت‌های دائمی ذخیره می‌شوند و هر نسخه `root-dir` مجزای خود را دارد:
+
+- **به‌روزرسانی درون‌پنلی (توصیه‌شده):** به **Settings → RouterOS → Updates** بروید، ایمیج نسخهٔ جدید را آماده کرده و با یک کلیک جابه‌جایی (همراه با گزینهٔ پاکسازی خودکار کانتینر قبلی) را انجام دهید.
+- **به‌روزرسانی دستی / بازگشت فوری:**
+  1. از پوشه‌های `containers/mikrozia/data` و `containers/mikrozia/cert` بکاپ بگیرید.
+  2. کانتینر در حال اجرا را متوقف کنید.
+  3. کانتینر جدید را با تگ نسخهٔ جدید و یک `root-dir` تازه بسازید و همان `MIKROZIA_DATA`، `MIKROZIA_CERT` و `MIKROZIA_ENV` را متصل کنید.
+  4. کانتینر جدید را اجرا و بررسی کنید و تا زمان اطمینان، کانتینر قبلی را برای بازگشت فوری نگه دارید.
+
+هرگز از روش‌های به‌روزرسانی درجا برای بازنویسی RootFS کانتینر استفاده نکنید.
+
+---
+
+## محدودیت‌ها
+
+- ایمیج به‌طور عمدی فاقد Fail2ban، iptables، nftables و UFW است.
+- محدودیت IP مبتنی بر Fail2ban در RouterOS Container در دسترس نیست (داده‌های ذخیره‌شدهٔ کاربران به‌صورت امن حفظ می‌شوند). محدودیت حجم و تاریخ انقضا به‌طور کامل کار می‌کنند.
+- دستور استاندارد `docker compose` به‌طور مستقیم درون `/container` میکروتیک اجرا نمی‌شود.
+- ویژگی‌های وابسته به کرنل میزبان (مانند Kernel BBR sysctl، Kernel AmneziaWG و TUN/TProxy) فرض نمی‌شوند و به جای آن‌ها از پیاده‌سازی‌های فضای کاربر (`amneziawg-go`، TUIC/QUIC BBR) استفاده می‌شود.
+
+---
+
+## پروژهٔ بالادست و مجوز
+
+- مخزن: [EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia) (فورک اولیه از MHSanaei/3x-ui نسخهٔ v3.11.0)
+- هستهٔ Xray: [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
+- ربات پشتیبانی و اطلاع‌رسانی: [@mikrozia_bot](https://t.me/mikrozia_bot)
+- ساخت از سورس و مشارکت: [CONTRIBUTING.md](CONTRIBUTING.md)
+- مجوز: [GPL-3.0](LICENSE)
