@@ -1,26 +1,28 @@
 # Security Policy
 
-## Reporting a vulnerability
+## Reporting a Vulnerability
 
-Do not open a public issue for anything you believe is exploitable — an
-authentication bypass, remote code execution, injection, secret or
-credential exposure, privilege escalation. A public report gives attackers
-a head start against every Mikrozia deployment.
+Do not open a public issue for anything you believe is exploitable — such as an
+authentication bypass, remote code execution, injection, secret or credential
+exposure, or privilege escalation. A public report gives attackers a head start
+against every Mikrozia deployment.
 
-Instead, use GitHub's private vulnerability reporting: open this
-repository's **Security** tab and click **Report a vulnerability**. Include
-the affected Mikrozia version, reproduction steps, and the impact you see.
-You will receive replies in the advisory thread.
+Instead, use GitHub's private vulnerability reporting: open the **Security** tab
+on [EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia/security) and click
+**Report a vulnerability**. Include the affected Mikrozia image tag,
+reproduction steps, and the impact you observed. You will receive replies
+directly in the private advisory thread.
 
-If you cannot use GitHub's private reporting, email the security contact
-at ho3ein.sanaei@gmail.com. Automated reports from Anthropic's OSS Scanner
-also go to this address.
+For non-sensitive questions or general support, you can also reach us via our
+official Telegram bot: [@mikrozia_bot](https://t.me/mikrozia_bot).
 
-There is no bug-bounty program. Fixes ship in the next release, and the
-advisory is published after a fixed version is available.
+There is no bug-bounty program. Security fixes ship in the next versioned
+Mikrozia container image, and advisories are published after a fixed release is
+available.
 
-## Supported versions
+## Supported Versions
 
-Only the latest release receives security fixes. Update with the install
-script or your package channel and confirm the problem still exists before
-reporting.
+Only the latest versioned Mikrozia release (`echodev7/mikrozia:v<major>.<minor>.<patch>-mikrozia`)
+receives security fixes. Before reporting a security issue, update your RouterOS
+container to the latest release image (reusing your persistent `MIKROZIA_DATA`
+and `MIKROZIA_CERT` mounts) and confirm whether the problem still reproduces.
