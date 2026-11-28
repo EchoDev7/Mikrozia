@@ -1,37 +1,58 @@
 [English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md) | [Türkçe](/README.tr_TR.md) | [Upstream history](/README.upstream.md)
 
 <p align="center">
-  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="260" />
+  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="280" />
 </p>
 
-# Mikrozia — RouterOS Container Control Panel
+<h1 align="center">Mikrozia — RouterOS-Native Xray Control Panel</h1>
 
-[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-blue.svg?logo=docker)](https://hub.docker.com/r/echodev7/mikrozia)
-[![Release](https://img.shields.io/badge/release-v2.1.0--mikrozia-green.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
-[![RouterOS](https://img.shields.io/badge/RouterOS-7.25%2B-red.svg)](https://mikrotik.com)
-[![License](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+<p align="center">
+  <strong>An independent, immutable, multi-architecture Xray &amp; AmneziaWG control panel purpose-built for MikroTik RouterOS Container (CHR &amp; ARM).</strong>
+</p>
 
-Mikrozia is an independent Xray control panel and runtime package built specifically for **MikroTik RouterOS Container**, with **CHR x86_64** as the first-class reference platform.
+<p align="center">
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
+  <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
+</p>
 
-- **Documentation:** [Mikrozia Docs](https://echodev7.github.io/Mikrozia/)
-- **Persian CHR Install & Troubleshooting Guide:** [docs/MIKROZIA_CHR_INSTALL_FA.md](docs/MIKROZIA_CHR_INSTALL_FA.md)
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/">Documentation</a> ·
+  <a href="docs/MIKROZIA_CHR_INSTALL_FA.md">Persian CHR Guide</a> ·
+  <a href="https://github.com/EchoDev7/Mikrozia/releases">Releases</a> ·
+  <a href="https://t.me/mikrozia_bot">Support &amp; Updates Bot (@mikrozia_bot)</a>
+</p>
 
-## Highlights
+---
 
-- **Multi-architecture OCI images** published to Docker Hub (`linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`) with pinned, checksum-verified Xray, sidecar, Geo, and ACME binaries — no systemd, no host firewall tools, and no in-place self-updater.
-- **Persistent mounts for user data:** Database/settings on `/etc/x-ui` and TLS certificates/ACME state on `/root/cert` survive image replacement and rollback.
-- **Environment-owned administrator account:** `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` are the sole authoritative source for the panel admin account (no default `admin/admin` and no credentials printed to logs).
-- **Live RouterOS telemetry in Overview:** Real-time RouterOS CPU, RAM, container status/logs, SSL certificate expiry, and live **Port 80 open/closed status** inside the SSL Certificate card.
-- **Opt-in Managed RouterOS NAT Integration:** Off by default (RouterOS firewall and NAT policy remain operator-owned). When explicitly enabled with a dedicated RouterOS API account:
-  - Reconciles only Mikrozia-owned `mikrozia:managed:inbound:*` dst-nat rules with conflict detection and rollback.
-  - Displays live per-inbound NAT badges (**NAT Active**, **NAT Disabled**, **Missing / Drift**) with real RouterOS byte/packet counters and one-click **Sync** on the Inbounds page.
-  - Supports automatic WAN `in-interface` detection (works across `ether1`, `pppoe-out1`, `lte1`, VLANs, etc.), live managed rule inspection, and orphaned rule cleanup.
-  - Includes optional Panel (`2053`) & Subscription (`2096`) port NAT sync (`mikrozia:managed:service:panel` / `sub`) gated by explicit two-step confirmation.
-- **Read-only RouterOS Pre-flight Diagnostics:** Inspects RouterOS free disk space, VETH interface status, container gateway IP, active outbound `srcnat` masquerade, and inbound port conflicts with manual `dstnat` rules without modifying router configuration.
-- **Built-in ACME TLS issuance & renewal:** Supports **HTTP-01** (manual renewal with operator-owned temporary port 80 reachability) and **Cloudflare DNS-01** (automatic renewal via the panel's internal scheduler).
-- **Userspace AmneziaWG & full Xray protocol suite:** Runs `amneziawg-go` entirely in userspace alongside VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP, Reality, and more.
+## Why Mikrozia?
 
-> **Network ownership:** By default, Mikrozia never creates or modifies RouterOS firewall, NAT, port-forward, masquerade, routing, or access-control rules. Managed RouterOS NAT Integration is strictly opt-in, scoped only to Mikrozia-tagged rules, and never touches operator-created rules.
+Mikrozia is engineered from the ground up around the **MikroTik RouterOS Container** contract — with **CHR `x86_64`** as the first-class reference platform alongside `arm64/v8` and `arm/v7`. Every binary is pinned and checksum-verified at image build time, user data lives exclusively on persistent mounts, and RouterOS integration stays transparent, auditable, and strictly opt-in.
+
+### Key Features in `v2.1.0-mikrozia`
+
+- **RouterOS-Native Overview Dashboard:**
+  - Symmetrical **2×3 KPI grid** (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`) with click-through quick navigation to Clients, Inbounds, and Certificate settings.
+  - Full-width **Live 60s Throughput Sparkline** (`Overall Speed`) reading exact 1s upload/download rates from MikroTik `/interface/monitor-traffic` and persistent `Sent/Received` byte totals from `/interface/print` on `veth` (matching WinBox/WebFig and surviving container upgrades).
+  - **RouterOS & NAT Health strip** displaying board/architecture, RouterOS version, live Managed NAT sync/drift status, RouterOS host uptime, and container + WAN network addresses behind a privacy eye-toggle.
+  - **Actionable Alerts & Update Badge:** Silent when healthy; surfaces direct-action alerts for resource pressure, RouterOS API errors, Managed NAT drift, SSL expiry (< 14 days), Port 80 left open with active SSL, RouterOS clock skew (> 60s), and new Mikrozia releases.
+- **In-Panel SSL Certificate Issuance & Renewal (ACME / Let's Encrypt):**
+  - Issue and renew TLS certificates directly inside **Settings → General → Certificates** using the bundled, checksum-verified `acme.sh` client — stored persistently under `/root/cert/<domain>/`.
+  - **HTTP-01 (Port 80):** One-click issuance with optional **automatic temporary Port 80 NAT rule** (`mikrozia:managed:acme:http01`) — pre-flight checks `/ip/service` (`www:80`) and unmanaged NAT conflicts, opens Port 80 only for the challenge, and unconditionally removes it via `defer` (plus automatic orphan cleanup on container startup).
+  - **Cloudflare DNS-01 (Auto-Renew):** Least-privilege Cloudflare API token (`Zone:DNS:Edit`) with automatic renewal via Mikrozia's built-in scheduler and zero Port 80 exposure.
+  - **Flexible Targets (`Panel + Subscription` / `Panel Only` / `Subscription Only`):** Start with one shared domain or separate your Subscription domain at any time; renewals automatically preserve separate Panel and Subscription certificates and live-reload TLS listeners with atomic rollback on failure.
+- **Unified RouterOS API Integration & Opt-in Managed NAT:**
+  - Configure one dedicated RouterOS API account in **Settings → RouterOS** to power live telemetry, container status/logs/restart, read-only pre-flight diagnostics, Managed NAT, and in-panel Docker Hub updates.
+  - **Managed NAT (Opt-in):** Off by default. When enabled, reconciles only Mikrozia-tagged rules (`mikrozia:managed:inbound:*` and optional `mikrozia:managed:service:panel|sub`), displays live per-inbound NAT badges with RouterOS byte/packet counters, supports automatic WAN interface detection, and never touches operator-owned firewall/NAT rules.
+- **Zero-SSH In-Panel Updates:** Stage, cut over, and auto-clean previous container versions directly from **Settings → RouterOS → Updates** while reusing your persistent mounts.
+- **Environment-Owned Admin Account:** `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` are the sole authoritative source for the panel administrator account (no default credentials and no plaintext secrets printed to logs).
+- **Userspace AmneziaWG & Full Xray Protocol Suite:** Runs `amneziawg-go` purely in userspace alongside VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP, and Reality.
+
+> **Network ownership:** By default, Mikrozia never creates or modifies RouterOS firewall, NAT, port-forward, masquerade, routing, or access-control rules. Managed RouterOS NAT Integration and temporary ACME Port 80 handling are strictly opt-in, scoped exclusively to Mikrozia-tagged rules, and never modify operator-created rules.
+
+---
 
 ## Current Release
 
@@ -39,33 +60,33 @@ Mikrozia is an independent Xray control panel and runtime package built specific
 echodev7/mikrozia:v2.1.0-mikrozia
 ```
 
-Published architectures:
+Published multi-architecture OCI images (built, started, and smoke-tested in CI):
 
-- `linux/amd64` (CHR reference platform)
-- `linux/arm64/v8`
-- `linux/arm/v7`
+| Architecture | Target Platform |
+|---|---|
+| `linux/amd64` | MikroTik CHR `x86_64` (reference platform) |
+| `linux/arm64/v8` | ARM64 routers (e.g., RB5009, CCR2004, CCR2116, hAP ax²) |
+| `linux/arm/v7` | ARM 32-bit routers with container support |
 
-All three architectures are built, started, and smoke-tested in CI against the runtime contract (versions, mounts, Geo assets, and absence of host firewall tools). Always pin a versioned tag in production instead of `latest`.
+Always pin a versioned tag in production instead of `latest`.
+
+---
 
 ## Requirements (CHR / RouterOS)
 
-- RouterOS `7.25.0` or newer (Stable channel)
-- Matching RouterOS `container` extra package (exact same version)
-- Device Mode enabled with `container=yes` (requires cold reboot)
-- At least 2 GiB RAM and 2 GiB free storage
-- CHR `x86_64` for the beginner reference installation path
+- **RouterOS `7.25.0` or newer** (Stable channel) with the matching `container` extra package
+- **Device Mode** enabled with `container=yes` (requires cold reboot)
+- At least **2 GiB RAM** and **2 GiB free storage** (CHR `x86_64` recommended for first-time setup)
+
+---
 
 ## Quick Install (RouterOS 7.25+)
 
-1. Install RouterOS and the matching `container` package.
-2. Enable container Device Mode and cold-reboot CHR.
-3. Run the following commands in order in RouterOS Terminal or WinBox.
+Run the following steps in **RouterOS Terminal** or **WinBox**. If `172.16.10.0/24` or the default names are already in use, adjust them consistently across all commands.
 
-> This path follows the current RouterOS `7.25` container contract. Clean-CHR acceptance for `P1-CHR-01` is still tracked in the project ledger; test the full path on a temporary CHR before production use.
+> **Need interactive help during installation?** Open our official Telegram bot **[@mikrozia_bot](https://t.me/mikrozia_bot)** for guided setup, troubleshooting, and release notifications. *(Clean-CHR acceptance for `P1-CHR-01` is tracked in the project ledger; always test on a temporary CHR before production deployment.)*
 
-If `172.16.10.0/24`, the default bridge/VETH names, or storage paths are already in use, update them consistently across all commands. Mikrozia-owned container objects are tagged with `[Mikrozia:container]`.
-
-Create persistent and temporary directories:
+### 1. Create Persistent Directories
 
 ```routeros
 /file/add name=containers type=directory
@@ -75,9 +96,9 @@ Create persistent and temporary directories:
 /file/add name=containers/mikrozia/tmp type=directory
 ```
 
-Skip any `/file/add` line for a directory that already exists. RouterOS creates the versioned root directory during extraction.
+*(Skip any `/file/add` line for a directory that already exists.)*
 
-Create Bridge and VETH:
+### 2. Create Bridge & Container VETH
 
 ```routeros
 /interface/bridge/add name=br-mikrozia comment="[Mikrozia:container] Bridge"
@@ -86,7 +107,7 @@ Create Bridge and VETH:
 /interface/bridge/port/add bridge=br-mikrozia interface=veth-mikrozia comment="[Mikrozia:container] Bridge Port"
 ```
 
-Create persistent mounts and environment variables:
+### 3. Configure Persistent Mounts & Admin Environment
 
 ```routeros
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
@@ -97,75 +118,92 @@ Create persistent mounts and environment variables:
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_PASSWORD value="YOUR_STRONG_PASSWORD" comment="[Mikrozia:container] Environment"
 ```
 
-> **Sensitivity notice:** RouterOS container environment variables are configuration, not a secret store. Anyone able to read or export RouterOS configuration can read `/container/envs`. `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` are the authoritative admin account settings and must be supplied **together**; supplying only one fails closed at startup. Mikrozia never prints these values to logs or returns them via API.
+> **Sensitivity notice:** RouterOS container environment variables are configuration, not a secret store. Anyone who can read or export RouterOS configuration can read `/container/envs`. `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` must be supplied **together**; supplying only one fails closed at startup. Mikrozia never prints these values to logs or returns them via API.
 
-Configure Docker Hub registry and create the versioned container:
+### 4. Pull, Verify & Start the Container
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
 /container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
-Monitor extraction:
+Wait for extraction to finish, then start:
 
 ```routeros
 /container/print detail
 /log/print follow-only where topics~"container"
-```
-
-Start the container once extraction finishes:
-
-```routeros
 /container/start [find where comment="[Mikrozia:container] Container"]
 ```
 
-These commands create only the Bridge/VETH, mounts, environment, and container. They do not create or modify any RouterOS firewall, NAT, port-forward, or routing rules.
+### 5. First-Time Panel Setup
+
+1. Open the panel at `http://<YOUR_ROUTER_IP>:2053` (after adding your preferred NAT/access rule for port `2053`) and sign in with `MIKROZIA_ADMIN_USERNAME` / `MIKROZIA_ADMIN_PASSWORD`.
+2. *(Optional)* Go to **Settings → RouterOS** to connect your dedicated RouterOS API account for live telemetry, Managed NAT, and in-panel updates.
+3. Go to **Settings → General → Certificates** to issue a Let's Encrypt SSL certificate for your domain in one click (HTTP-01 or Cloudflare DNS-01).
+
+---
+
+## Support, Community & Announcements
+
+Need help with RouterOS setup, SSL certificates, Managed NAT, or want to stay updated on new Mikrozia releases?
+
+- **Official Telegram Bot:** **[@mikrozia_bot](https://t.me/mikrozia_bot)** — user support, troubleshooting assistance, setup resources, and release notifications.
+- **Full Documentation:** [https://echodev7.github.io/Mikrozia/](https://echodev7.github.io/Mikrozia/)
+- **Persian CHR Install & Troubleshooting Guide:** [docs/MIKROZIA_CHR_INSTALL_FA.md](docs/MIKROZIA_CHR_INSTALL_FA.md)
+- **Bug Reports & Feature Requests:** [GitHub Issues](https://github.com/EchoDev7/Mikrozia/issues)
+
+---
 
 ## Runtime Contract
 
 | Item | Value |
 |---|---|
-| Database & panel settings | `/etc/x-ui` |
-| TLS certificates & ACME state | `/root/cert` |
+| Database & panel settings | `/etc/x-ui` (`MIKROZIA_DATA` mount) |
+| TLS certificates & ACME state | `/root/cert` (`MIKROZIA_CERT` mount) |
 | `HOME` | `/root` |
 | Internal panel port | `2053/TCP` |
 | Internal subscription port | `2096/TCP` |
 | Host firewall tools in image | None |
-| Logs | `stdout`/`stderr` → RouterOS log |
+| Logs | `stdout`/`stderr` → RouterOS container log |
 | Start on boot | Enabled |
 | Memory high / max | `512M / 1024M` |
 
-Example TLS certificate paths for `vpn.yourdomain.com`:
+Standard ACME certificate paths for `panel.yourdomain.com`:
 
 ```text
-/root/cert/vpn.yourdomain.com/fullchain.pem
-/root/cert/vpn.yourdomain.com/privkey.pem
+/root/cert/panel.yourdomain.com/fullchain.pem
+/root/cert/panel.yourdomain.com/privkey.pem
 ```
 
 ### Container Lifecycle & `x-ui` CLI
 
-- `x-ui start`, `x-ui stop`, `x-ui enable`, and `x-ui disable` inside the container do not mutate the container lifecycle; they print the equivalent RouterOS commands targeting `[find where comment="[Mikrozia:container] Container"]`.
-- `x-ui restart` reloads the panel web server (`SIGHUP`) and restarts Xray (`SIGUSR1`) inside the container without stopping the container; `x-ui restart-xray` restarts Xray only.
-- For a full container restart from Terminal or WinBox, run: `/container/restart [find where comment="[Mikrozia:container] Container"]`.
+- `x-ui start`, `x-ui stop`, `x-ui enable`, and `x-ui disable` inside the container never mutate the container lifecycle; they print the equivalent RouterOS commands targeting `[find where comment="[Mikrozia:container] Container"]`.
+- `x-ui restart` reloads the panel web server (`SIGHUP`) and restarts Xray (`SIGUSR1`) inside the container without stopping it; `x-ui restart-xray` restarts Xray only.
+- For a full container restart from Terminal or WinBox: `/container/restart [find where comment="[Mikrozia:container] Container"]`.
+
+---
 
 ## Updating & Rollback
 
-Database state and TLS certificates live on persistent mounts, while each version uses its own `root-dir`:
+Database state and TLS certificates live on persistent mounts, while each version uses its own versioned `root-dir`:
 
-1. Back up `containers/mikrozia/data` and `containers/mikrozia/cert`.
-2. Stop the running container.
-3. Add a new container with the new versioned tag and a new `root-dir`, reusing `MIKROZIA_DATA`, `MIKROZIA_CERT`, and `MIKROZIA_ENV`.
-4. Start and verify the new container.
-5. Keep the previous container until verified so rollback is instant.
+- **In-Panel Update (Recommended):** Open **Settings → RouterOS → Updates**, stage the new versioned image, and trigger one-click cutover with optional automatic cleanup of the previous container.
+- **Manual Update / Instant Rollback:**
+  1. Back up `containers/mikrozia/data` and `containers/mikrozia/cert`.
+  2. Stop the running container.
+  3. Add a new container with the new versioned tag and a new `root-dir`, reusing `MIKROZIA_DATA`, `MIKROZIA_CERT`, and `MIKROZIA_ENV`.
+  4. Start and verify the new container, keeping the previous container until verified for instant rollback.
 
 Never use an in-place updater to overwrite the container RootFS.
+
+---
 
 ## Releases & Local Docker Build
 
 - Release workflow: `.github/workflows/docker.yml`
 - Required GitHub Secrets: `DOCKER_HUB_USERNAME`, `DOCKER_HUB_TOKEN`
 - Release tag format: `v<major>.<minor>.<patch>-mikrozia` (e.g. `v2.1.0-mikrozia`)
-- CI tests and smoke-tests all three published architectures before publishing `amd64`, `arm64`, and `arm/v7` images with SBOM, provenance, and digests to `echodev7/mikrozia`.
+- CI builds and smoke-tests all three architectures before publishing `amd64`, `arm64`, and `arm/v7` images with SBOM, provenance, and digests to `echodev7/mikrozia`.
 
 To build the Docker image locally, pass the pinned version files as build arguments:
 
@@ -179,7 +217,7 @@ docker build \
 
 ## Limitations
 
-- The image contains no Fail2ban, iptables, nftables, or UFW.
+- The image intentionally contains no Fail2ban, iptables, nftables, or UFW.
 - Fail2ban-based IP Limit enforcement is unavailable in RouterOS Container (stored user data is preserved safely). Traffic quotas and expiry work normally.
 - Standard `docker compose` does not run directly inside RouterOS `/container`.
 - Host-kernel features (kernel BBR sysctl, kernel AmneziaWG, TUN/TProxy) are not assumed; userspace equivalents (`amneziawg-go`, TUIC/QUIC BBR) are used instead.
@@ -198,4 +236,5 @@ bash -n x-ui.sh
 
 - Repository: [EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia) (originally forked from MHSanaei/3x-ui v3.11.0)
 - Xray: [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
+- Support & Announcements Bot: [@mikrozia_bot](https://t.me/mikrozia_bot)
 - License: [GPL-3.0](LICENSE)
