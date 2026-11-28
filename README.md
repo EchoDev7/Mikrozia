@@ -1,11 +1,7 @@
 [English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md) | [Türkçe](/README.tr_TR.md) | [Upstream history](/README.upstream.md)
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="media/mikrozia-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="media/mikrozia-light.svg" />
-    <img src="media/mikrozia-dark.svg" alt="Mikrozia" width="220" />
-  </picture>
+  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="260" />
 </p>
 
 # Mikrozia — RouterOS Container Control Panel
