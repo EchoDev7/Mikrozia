@@ -43,7 +43,7 @@ RUN go build -ldflags "-w -s -X 'github.com/echodev7/mikrozia/v3/internal/config
 RUN ./DockerInit.sh "$TARGETARCH" "$TARGETVARIANT" "$XRAY_VERSION" "$MTG_VERSION"
 
 # ========================================================
-# Stage: Final Image of 3x-ui
+# Stage: Final Image of Mikrozia
 # ========================================================
 FROM alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ARG MIKROZIA_VERSION
