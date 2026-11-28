@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 📖 Project Wiki
-    url: https://github.com/EchoDev7/Mikrozia/wiki
-    about: Setup, install, configuration, and "how do I…" guides live here. Please check before opening a question.
+  - name: 📖 Mikrozia Documentation
+    url: https://echodev7.github.io/Mikrozia/
+    about: Setup, RouterOS installation, SSL/ACME, Managed NAT, and troubleshooting guides.
+  - name: 🤖 Official Telegram Support Bot (@mikrozia_bot)
+    url: https://t.me/mikrozia_bot
+    about: Interactive support, installation help, and release notifications.
   - name: 🔍 Search existing issues
     url: https://github.com/EchoDev7/Mikrozia/issues?q=is%3Aissue
     about: Your bug, feature, or question may already be tracked. Comment on the existing one rather than opening a duplicate.
