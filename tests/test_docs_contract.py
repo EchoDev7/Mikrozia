@@ -31,7 +31,6 @@ class DocsContractTests(unittest.TestCase):
             "README.zh_CN.md",
         )
         cls.historical = (
-            "README.upstream.md",
             "docs/MIKROZIA_CHR_FIELD_LESSONS_v1.md",
             "docs/MIKROZIA_PHASE_3_DEPLOYMENT_PLAN.md",
             "docs/MIKROZIA_ROUTEROS_COMPATIBILITY_ASSESSMENT.md",
