@@ -187,18 +187,56 @@ Need help with RouterOS setup, SSL certificates, Managed NAT, or want to stay up
 | Start on boot | Enabled |
 | Memory high / max | `512M / 1024M` |
 
-Standard ACME certificate paths for `panel.yourdomain.com`:
+Standard ACME certificate paths for `vpn.yourdomain.com`:
 
 ```text
-/root/cert/panel.yourdomain.com/fullchain.pem
-/root/cert/panel.yourdomain.com/privkey.pem
+/root/cert/vpn.yourdomain.com/fullchain.pem
+/root/cert/vpn.yourdomain.com/privkey.pem
 ```
 
 ### Container Lifecycle & `x-ui` CLI
 
-- `x-ui start`, `x-ui stop`, `x-ui enable`, and `x-ui disable` inside the container never mutate the container lifecycle; they print the equivalent RouterOS commands targeting `[find where comment="[Mikrozia:container] Container"]`.
-- `x-ui restart` reloads the panel web server (`SIGHUP`) and restarts Xray (`SIGUSR1`) inside the container without stopping it; `x-ui restart-xray` restarts Xray only.
-- For a full container restart from Terminal or WinBox: `/container/restart [find where comment="[Mikrozia:container] Container"]`.
+#### Entering the Container Shell
+
+Connect to your MikroTik router via **SSH** or open **New Terminal** in **WinBox / WebFig**, then attach to the running Mikrozia container:
+
+```routeros
+/container/shell [find where comment="[Mikrozia:container] Container"]
+```
+
+> **Tip:** If your container uses a different comment, run `/container/print` to see its index number (for example `0`) and enter with `/container/shell 0`.
+> To leave the container shell and return to RouterOS without stopping Mikrozia, type `exit` or press `Ctrl+D`.
+
+#### `x-ui` CLI Commands (Inside the Container)
+
+Once inside the shell, run `x-ui` for the interactive management menu (`0–16`) or invoke any subcommand directly:
+
+| Command | Behavior in RouterOS Container |
+|---|---|
+| `x-ui` | Opens the interactive management menu (`0–16`: settings, port/base-path, reload/restart, status, logs, TLS/ACME certificates, database tools) |
+| `x-ui version` | Shows the running Mikrozia release version |
+| `x-ui status` | Shows panel and Xray runtime status |
+| `x-ui restart` | Reloads the panel web server (`SIGHUP`) and restarts Xray (`SIGUSR1`) without stopping the container |
+| `x-ui restart-xray` | Restarts Xray only (`SIGUSR1`) |
+| `x-ui start` / `stop` / `enable` / `disable` | Never mutates the container lifecycle; prints the equivalent RouterOS `/container/...` command targeting `[find where comment="[Mikrozia:container] Container"]` |
+| `x-ui settings` | Displays current panel settings (secrets redacted) |
+| `x-ui setting [flags]` | Direct non-interactive CLI setting configuration |
+| `x-ui log` | Views panel application logs |
+| `x-ui cert [flags]` | Configures panel TLS certificate and private key paths |
+| `x-ui acme <command>` | Issues, renews, or inspects ACME TLS certificates under `/root/cert` |
+| `x-ui routeros-api` | Prints the copy-paste RouterOS API setup commands for `mikrozia-nat` |
+| `x-ui migrateDB [file]` | Converts SQLite `.db` ↔ `.dump` (auto-detects direction) |
+
+#### Container Lifecycle from RouterOS
+
+To start, stop, restart, or follow logs of the container from RouterOS Terminal or WinBox:
+
+```routeros
+/container/restart [find where comment="[Mikrozia:container] Container"]
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/start [find where comment="[Mikrozia:container] Container"]
+/log/print follow-only where topics~"container"
+```
 
 ---
 

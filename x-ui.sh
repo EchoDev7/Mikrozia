@@ -1060,6 +1060,20 @@ network_policy_notice() {
     before_show_menu
 }
 
+routeros_api_guide() {
+    echo ""
+    echo -e "${blue}RouterOS API Setup (Unified Account for Mikrozia v2.1+)${plain}"
+    echo -e "Run these commands in RouterOS Terminal or WinBox:"
+    echo -e "  ${green}/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp${plain}"
+    echo -e "  ${green}/user/add name=mikrozia-nat group=mikrozia-nat password=\"YOUR_STRONG_API_PASSWORD\"${plain}"
+    echo -e "  ${green}/ip/service/set api disabled=no port=8728 address=172.16.10.0/24${plain}"
+    echo ""
+    echo -e "Then configure in Panel → ${green}Settings → RouterOS → Connection & NAT${plain}:"
+    echo -e "  Host: ${green}172.16.10.1${plain}  |  Port: ${green}8728${plain}  |  Username: ${green}mikrozia-nat${plain}"
+    echo -e "Support & Updates Bot: ${blue}https://t.me/mikrozia_bot${plain}"
+    echo ""
+}
+
 show_usage() {
     echo -e "┌────────────────────────────────────────────────────────────────┐
 │  ${blue}x-ui control menu usages (subcommands):${plain}                       │
@@ -1072,42 +1086,43 @@ show_usage() {
 │  ${blue}x-ui restart-xray${plain}          - Restart Xray Only                │
 │  ${blue}x-ui status${plain}                - Current Status                   │
 │  ${blue}x-ui settings${plain}              - Current Settings                 │
-│  ${blue}x-ui setting [flags]${plain}        - Direct CLI setting configuration │
+│  ${blue}x-ui setting [flags]${plain}       - Direct CLI setting configuration │
 │  ${blue}x-ui enable${plain}                - Show RouterOS Enable Autostart   │
 │  ${blue}x-ui disable${plain}               - Show RouterOS Disable Autostart  │
 │  ${blue}x-ui log${plain}                   - Check logs                       │
-│  ${blue}x-ui cert [flags]${plain}          - Configure certificate file paths  │
-│  ${blue}x-ui acme <command>${plain}          - Issue, renew, inspect certs      │
+│  ${blue}x-ui cert [flags]${plain}          - Configure certificate file paths │
+│  ${blue}x-ui acme <command>${plain}        - Issue, renew, inspect certs      │
+│  ${blue}x-ui routeros-api${plain}          - Show RouterOS API setup commands │
 │  ${blue}x-ui migrateDB [file]${plain}      - Convert .db <-> .dump (SQLite)   │
 └────────────────────────────────────────────────────────────────┘"
 }
 
 show_menu() {
     echo -e "
-╔────────────────────────────────────────────────╗
-│  ${green}Mikrozia Panel Management Script${plain}             │
-│  ${green}0.${plain} Exit Script                               │
-│────────────────────────────────────────────────│
+╔────────────────────────────────────────────────────╗
+│  ${green}Mikrozia Panel Management Script${plain}                  │
+│  ${green}0.${plain} Exit Script                                    │
+│────────────────────────────────────────────────────│
 │  ${green}1.${plain} Environment-Managed Admin Credentials          │
-│  ${green}2.${plain} Reset Web Base Path                       │
-│  ${green}3.${plain} Reset Settings                            │
-│  ${green}4.${plain} Change Port                              │
-│  ${green}5.${plain} View Current Settings                    │
-│────────────────────────────────────────────────│
-│  ${green}6.${plain} Show RouterOS Start Command                │
-│  ${green}7.${plain} Show RouterOS Stop Command                 │
-│  ${green}8.${plain} Reload Panel & Restart Xray                │
-│  ${green}9.${plain} Restart Xray Only                          │
-│  ${green}10.${plain} Check Status                             │
-│  ${green}11.${plain} Logs Management                          │
-│────────────────────────────────────────────────│
-│  ${green}12.${plain} Show RouterOS Enable Autostart Command    │
-│  ${green}13.${plain} Show RouterOS Disable Autostart Command   │
-│────────────────────────────────────────────────│
+│  ${green}2.${plain} Reset Web Base Path                            │
+│  ${green}3.${plain} Reset Settings                                 │
+│  ${green}4.${plain} Change Port                                    │
+│  ${green}5.${plain} View Current Settings                          │
+│────────────────────────────────────────────────────│
+│  ${green}6.${plain} Show RouterOS Start Command                    │
+│  ${green}7.${plain} Show RouterOS Stop Command                     │
+│  ${green}8.${plain} Reload Panel & Restart Xray                    │
+│  ${green}9.${plain} Restart Xray Only                              │
+│  ${green}10.${plain} Check Status                                  │
+│  ${green}11.${plain} Logs Management                               │
+│────────────────────────────────────────────────────│
+│  ${green}12.${plain} Show RouterOS Enable Autostart Command        │
+│  ${green}13.${plain} Show RouterOS Disable Autostart Command       │
+│────────────────────────────────────────────────────│
 │  ${green}14.${plain} TLS Certificates                              │
-│  ${green}15.${plain} RouterOS Network Policy Notice            │
-│  ${green}16.${plain} Database Tools                            │
-╚────────────────────────────────────────────────╝
+│  ${green}15.${plain} RouterOS Network Policy Notice                │
+│  ${green}16.${plain} Database Tools                                │
+╚────────────────────────────────────────────────────╝
 "
     show_status
     echo && read -rp "Please enter your selection [0-16]: " num
@@ -1204,6 +1219,9 @@ if [[ $# -gt 0 ]]; then
             ;;
         "log")
             check_install 0 && show_log 0
+            ;;
+        "routeros-api")
+            routeros_api_guide
             ;;
         "migrateDB")
             migrate_db "$2" "$3"
