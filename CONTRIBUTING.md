@@ -294,6 +294,32 @@ CI runs this for you nightly (and on demand) via `.github/workflows/mutation.yml
 
 `.github/workflows/ci.yml` runs per PR: `go-test` (with `-shuffle -count=1`), a `race` job (`-race -shuffle -count=1`), a `fuzz-smoke` job on the critical parsers, and the frontend `typecheck`/`lint`/`format:check`/`test`/`build`/`build-storybook`. Snapshots are regression guards — regenerate them (`npx vitest run -u`) only for intentional output changes, never to make a red test green.
 
+## Releases & Local Docker Build
+
+- Release workflow: `.github/workflows/docker.yml`
+- Required GitHub Secrets: `DOCKER_HUB_USERNAME`, `DOCKER_HUB_TOKEN`
+- Release tag format: `v<major>.<minor>.<patch>-mikrozia` (e.g. `v2.1.0-mikrozia`)
+- CI builds and smoke-tests all three architectures before publishing `amd64`, `arm64`, and `arm/v7` images with SBOM, provenance, and digests to `echodev7/mikrozia`.
+
+To build the Docker image locally, pass the pinned version files as build arguments:
+
+```bash
+docker build \
+  --build-arg MIKROZIA_VERSION="$(cat MIKROZIA_VERSION)" \
+  --build-arg XRAY_VERSION="$(tr -d '[:space:]' < XRAY_VERSION)" \
+  --build-arg MTG_VERSION="$(tr -d '[:space:]' < MTG_VERSION)" \
+  -t mikrozia:local .
+```
+
+To run the RouterOS container contract tests and shell syntax checks locally:
+
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py'
+bash -n DockerEntrypoint.sh
+sh -n DockerInit.sh
+bash -n x-ui.sh
+```
+
 ## Sending a pull request
 
 1. Branch off `main` (e.g. `feat/short-description`).

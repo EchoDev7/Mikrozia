@@ -314,10 +314,10 @@ class TestContainerFixes(unittest.TestCase):
         self.assertIn('grep -Fq "${mtg_no_v}"', docker_yml_content, "docker.yml smoke test must verify pinned mtg version output")
         self.assertIn("test ! -e /app/scripts/build/verify-mtg-checksum.sh", docker_yml_content, "docker.yml smoke test must verify helper script is excluded from runtime image")
 
-        readme_path = os.path.join(self.repo_root, "README.md")
-        with open(readme_path, "r", encoding="utf-8") as f:
-            readme_content = f.read()
-        self.assertIn('--build-arg MTG_VERSION="$(tr -d \'[:space:]\' < MTG_VERSION)"', readme_content, "README.md local build instructions must include MTG_VERSION build-arg")
+        contributing_path = os.path.join(self.repo_root, "CONTRIBUTING.md")
+        with open(contributing_path, "r", encoding="utf-8") as f:
+            contributing_content = f.read()
+        self.assertIn('--build-arg MTG_VERSION="$(tr -d \'[:space:]\' < MTG_VERSION)"', contributing_content, "CONTRIBUTING.md local build instructions must include MTG_VERSION build-arg")
 
     def test_21_verify_mtg_checksum_behavior(self):
         """Verifies verify-mtg-checksum.sh passes on valid manifest entries and fails closed on all invalid cases."""

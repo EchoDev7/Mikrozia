@@ -255,23 +255,6 @@ Never use an in-place updater to overwrite the container RootFS.
 
 ---
 
-## Releases & Local Docker Build
-
-- Release workflow: `.github/workflows/docker.yml`
-- Required GitHub Secrets: `DOCKER_HUB_USERNAME`, `DOCKER_HUB_TOKEN`
-- Release tag format: `v<major>.<minor>.<patch>-mikrozia` (e.g. `v2.1.0-mikrozia`)
-- CI builds and smoke-tests all three architectures before publishing `amd64`, `arm64`, and `arm/v7` images with SBOM, provenance, and digests to `echodev7/mikrozia`.
-
-To build the Docker image locally, pass the pinned version files as build arguments:
-
-```bash
-docker build \
-  --build-arg MIKROZIA_VERSION="$(cat MIKROZIA_VERSION)" \
-  --build-arg XRAY_VERSION="$(tr -d '[:space:]' < XRAY_VERSION)" \
-  --build-arg MTG_VERSION="$(tr -d '[:space:]' < MTG_VERSION)" \
-  -t mikrozia:local .
-```
-
 ## Limitations
 
 - The image intentionally contains no Fail2ban, iptables, nftables, or UFW.
@@ -279,19 +262,10 @@ docker build \
 - Standard `docker compose` does not run directly inside RouterOS `/container`.
 - Host-kernel features (kernel BBR sysctl, kernel AmneziaWG, TUN/TProxy) are not assumed; userspace equivalents (`amneziawg-go`, TUIC/QUIC BBR) are used instead.
 
-## Testing
-
-```bash
-go test ./...
-python3 -m unittest discover -s tests -p 'test_*.py'
-bash -n DockerEntrypoint.sh
-sh -n DockerInit.sh
-bash -n x-ui.sh
-```
-
 ## Upstream & License
 
 - Repository: [EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia) (originally forked from MHSanaei/3x-ui v3.11.0)
 - Xray: [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
 - Support & Announcements Bot: [@mikrozia_bot](https://t.me/mikrozia_bot)
+- Building from Source & Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 - License: [GPL-3.0](LICENSE)
