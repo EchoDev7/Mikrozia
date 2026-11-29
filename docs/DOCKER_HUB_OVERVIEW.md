@@ -3,11 +3,19 @@
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-blue.svg?logo=docker)](https://hub.docker.com/r/echodev7/mikrozia)
 [![Release](https://img.shields.io/badge/release-v2.1.0--mikrozia-green.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
 [![RouterOS](https://img.shields.io/badge/RouterOS-7.25%2B-red.svg)](https://mikrotik.com)
+[![Telegram](https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white)](https://t.me/mikrozia_bot)
 [![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64%20%7C%20armv7-lightgrey.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
 
-**Mikrozia** is a production-hardened, multi-architecture control panel for **Xray-core** engineered specifically to run inside the **MikroTik RouterOS Container** subsystem (CHR, x86_64, and ARM RouterBOARDs).
+**Mikrozia** is an independent, immutable, multi-architecture control panel for **Xray-core** and **AmneziaWG** engineered specifically to run inside the **MikroTik RouterOS Container** subsystem (CHR `x86_64` and ARM RouterBOARDs).
 
-Standard Docker images cannot run reliably on RouterOS due to non-systemd init, ephemeral root filesystems, absent iptables/fail2ban kernel modules, and missing persistent mounts. Mikrozia solves these hurdles by providing a lightweight Alpine base, zero container-level firewall pollution, persistent volume mounts, a pinned in-image ACME client with persistent TLS certificate storage, and a seamless RouterOS runtime contract.
+> **Support & Release Notifications:** Join our official Telegram bot **[@mikrozia_bot](https://t.me/mikrozia_bot)** · [Documentation](https://echodev7.github.io/Mikrozia/) · [GitHub](https://github.com/EchoDev7/Mikrozia) · [Persian CHR Guide](https://github.com/EchoDev7/Mikrozia/blob/main/docs/MIKROZIA_CHR_INSTALL_FA.md)
+
+### Highlights in `v2.1.0-mikrozia`
+
+- **RouterOS-Native Overview Dashboard:** Symmetrical 2×3 KPI grid (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`), live 60s `Overall Speed` sparkline reading exact `veth` traffic from RouterOS, RouterOS & NAT health strip, and actionable alerts.
+- **In-Panel SSL Certificate Issuance (ACME / Let's Encrypt):** Issue and renew TLS certificates inside **Settings → General → Certificates** using **HTTP-01** (with optional automatic temporary Port 80 NAT rule) or **Cloudflare DNS-01** (auto-renew), with separate or shared targets (`Panel + Subscription` / `Panel Only` / `Subscription Only`).
+- **Unified RouterOS API & Opt-in Managed NAT:** One dedicated `mikrozia-nat` account powers live telemetry, container logs/restart, Managed NAT (`mikrozia:managed:*` rules only), pre-flight diagnostics, and **Zero-SSH In-Panel Updates** (**Settings → RouterOS → Updates**).
+- **Userspace AmneziaWG & Full Xray Suite:** Runs `amneziawg-go` in userspace alongside VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP, and Reality — zero host-kernel assumptions.
 
 ---
 
@@ -194,6 +202,29 @@ Verify that the status is now `running`:
 /container/print detail where comment="[Mikrozia:container] Container"
 ```
 
+### Step 6: Connect RouterOS API (Required for Full Panel Functionality)
+
+Live RouterOS telemetry (`CPU`, `RAM`, `Uptime`, exact `veth` `Overall Speed`), container logs/restart, one-click SSL Port 80 handling, Managed NAT, pre-flight diagnostics, and in-panel Docker Hub updates all use one dedicated RouterOS API account restricted exclusively to the container subnet (never exposed to WAN):
+
+```routeros
+/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
+/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_STRONG_API_PASSWORD"
+/ip/service/set api disabled=no port=8728 address=172.16.10.0/24
+```
+
+> If your RouterOS `input` firewall drops traffic from `br-mikrozia`, allow `172.16.10.0/24` to reach TCP port `8728` on the router.
+
+### Step 7: First-Time Panel Setup
+
+1. Open `http://<YOUR_ROUTER_IP>:2053` (after exposing port `2053` through your preferred RouterOS access rule) and sign in with `MIKROZIA_ADMIN_USERNAME` / `MIKROZIA_ADMIN_PASSWORD`.
+2. Open **Settings → RouterOS → Connection & NAT** and enter:
+   - **RouterOS API Host:** `172.16.10.1`
+   - **API Port:** `8728`
+   - **Username:** `mikrozia-nat`
+   - **Password:** `YOUR_STRONG_API_PASSWORD`
+   - Click **Test Connection**, then **Save** *(optionally enable **Managed NAT** to let Mikrozia sync inbound port-forwarding rules automatically)*.
+3. Open **Settings → General → Certificates** to issue a Let's Encrypt SSL certificate in one click (**HTTP-01** or **Cloudflare DNS-01**) for `Panel + Subscription`, `Panel Only`, or `Subscription Only`.
+
 ---
 
 ## Required Network Inputs (operator-owned)
@@ -273,6 +304,26 @@ compete:
 
 > **RouterOS Container Lifecycle Note**: Inside the container, `x-ui restart` reloads the panel web service (`SIGHUP`) and restarts Xray (`SIGUSR1`) without restarting the container itself; `x-ui restart-xray` restarts only Xray. Commands such as `x-ui start`, `x-ui stop`, `x-ui enable`, and `x-ui disable` print the corresponding RouterOS `/container/...` commands (including `start-on-boot=yes|no restart-policy=always|no`) because full container lifecycle is managed by RouterOS.
 
+### Entering the Container Shell & `x-ui` CLI
+
+Connect to your MikroTik router via **SSH** or open **New Terminal** in **WinBox / WebFig**:
+
+```routeros
+/container/shell [find where comment="[Mikrozia:container] Container"]
+```
+
+Type `exit` (or `Ctrl+D`) to leave the shell without stopping Mikrozia. Inside the shell:
+
+| Command | Behavior in RouterOS Container |
+| --- | --- |
+| `x-ui` | Interactive management menu (`0–16`) |
+| `x-ui version` / `status` | Show running Mikrozia version or panel/Xray status |
+| `x-ui restart` / `restart-xray` | Reload panel (`SIGHUP`) & restart Xray (`SIGUSR1`), or Xray only |
+| `x-ui settings` / `log` | View redacted panel settings or application logs |
+| `x-ui acme <command>` | Issue, renew, or inspect ACME certificates under `/root/cert` |
+| `x-ui routeros-api` | Print copy-paste `mikrozia-nat` RouterOS API setup commands |
+| `x-ui migrateDB [file]` | Convert SQLite `.db` ↔ `.dump` |
+
 ---
 
 ## TLS Certificates
@@ -310,7 +361,8 @@ Mikrozia never creates RouterOS firewall or NAT rules for certificate validation
 
 ## Safe Upgrade Procedure
 
-When upgrading to a new Mikrozia version, never overwrite an active rootfs. Follow this zero-downtime-ready procedure:
+- **In-Panel Update (Recommended):** Open **Settings → RouterOS → Updates**, stage the new versioned image, and trigger one-click cutover with optional automatic cleanup of the previous container.
+- **Manual Zero-Downtime Upgrade / Instant Rollback:** Never overwrite an active rootfs:
 
 1. **Backup SQLite Database and Certificates**:
 
@@ -321,7 +373,7 @@ When upgrading to a new Mikrozia version, never overwrite an active rootfs. Foll
    Copy `containers/mikrozia/data/x-ui.db` and `containers/mikrozia/cert/` to a safe location via WinBox Files or SFTP.
 
 2. **Add New Container**:
-   Create a new container with the new version tag and a separate `root-dir` (e.g. `containers/mikrozia/root-v2-mikrozia`), referencing the same `MIKROZIA_MOUNTS`.
+   Create a new container with the new version tag and a separate `root-dir` (e.g. `containers/mikrozia/root-v2.1.0-mikrozia`), referencing the same `MIKROZIA_DATA,MIKROZIA_CERT` mountlists and `MIKROZIA_ENV`.
 
 3. **Start and Validate**:
    Start the new container. Since the SQLite database is mounted into `/etc/x-ui`, all clients, traffic quotas, and inbounds load immediately.
@@ -355,8 +407,12 @@ When upgrading to a new Mikrozia version, never overwrite an active rootfs. Foll
 
 ---
 
-## Upstream & License
+## Support, Source & License
 
-- **Upstream 3x-ui**: [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui)
-- **Core Engine**: [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
-- **License**: GNU General Public License v3.0 (GPL-3.0)
+- **Official Telegram Support & Updates Bot:** [@mikrozia_bot](https://t.me/mikrozia_bot)
+- **Repository & Issue Tracker:** [github.com/EchoDev7/Mikrozia](https://github.com/EchoDev7/Mikrozia)
+- **Full Documentation:** [https://echodev7.github.io/Mikrozia/](https://echodev7.github.io/Mikrozia/)
+- **Persian CHR Install Guide:** [MIKROZIA_CHR_INSTALL_FA.md](https://github.com/EchoDev7/Mikrozia/blob/main/docs/MIKROZIA_CHR_INSTALL_FA.md)
+- **Upstream 3x-ui:** [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui)
+- **Core Engine:** [XTLS/Xray-core](https://github.com/XTLS/Xray-core)
+- **License:** GNU General Public License v3.0 (GPL-3.0)
