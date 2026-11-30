@@ -42,6 +42,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "ldapUserAttr": "",
     "ldapUserFilter": "",
     "ldapVlessField": "",
+    "mcpEnable": false,
     "nodeDownThreshold": 1,
     "outboundDownThreshold": 1,
     "pageSize": 0,
@@ -114,6 +115,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subHappTunType": "",
     "subHideSettings": false,
     "subHostSortMode": "inbound-first",
+    "subHwidRejectWithConfig": false,
     "subIncyAnnounceUrl": "",
     "subIncyAppAutoDetect": false,
     "subIncyBannerBgColor": "",
@@ -163,6 +165,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "subPort": 1,
     "subProfileMode": "",
     "subProfileUrl": "",
+    "subRateLimit": 1,
+    "subRateLimitEnable": false,
     "subRoutingRules": "",
     "subShowIdentityOnAllLinks": false,
     "subSupportUrl": "",
@@ -242,6 +246,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "ldapUserAttr": "",
     "ldapUserFilter": "",
     "ldapVlessField": "",
+    "mcpEnable": false,
     "nodeDownThreshold": 1,
     "outboundDownThreshold": 1,
     "pageSize": 0,
@@ -314,6 +319,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subHappTunType": "",
     "subHideSettings": false,
     "subHostSortMode": "inbound-first",
+    "subHwidRejectWithConfig": false,
     "subIncyAnnounceUrl": "",
     "subIncyAppAutoDetect": false,
     "subIncyBannerBgColor": "",
@@ -363,6 +369,8 @@ export const EXAMPLES: Record<string, unknown> = {
     "subPort": 1,
     "subProfileMode": "",
     "subProfileUrl": "",
+    "subRateLimit": 1,
+    "subRateLimitEnable": false,
     "subRoutingRules": "",
     "subShowIdentityOnAllLinks": false,
     "subSupportUrl": "",
@@ -1153,6 +1161,42 @@ export const EXAMPLES: Record<string, unknown> = {
     "tls13": true,
     "tlsVersion": "1.3",
     "x25519": true
+  },
+  "RealityWatchEntry": {
+    "auto": true,
+    "spares": [
+      "www.example.com:443"
+    ]
+  },
+  "RealityWatchEvent": {
+    "at": 1793000000,
+    "from": "old.example.com:443",
+    "reason": "TLS handshake failed: EOF",
+    "to": "www.example.com:443"
+  },
+  "RealityWatchStatus": {
+    "auto": true,
+    "checkedAt": 1793000000,
+    "events": [
+      {
+        "at": 1793000000,
+        "from": "old.example.com:443",
+        "reason": "TLS handshake failed: EOF",
+        "to": "www.example.com:443"
+      }
+    ],
+    "fails": 0,
+    "inboundId": 3,
+    "latencyMs": 180,
+    "ok": true,
+    "reason": "",
+    "serverNames": [
+      "old.example.com"
+    ],
+    "spares": [
+      "www.example.com:443"
+    ],
+    "target": "old.example.com:443"
   },
   "RouterOSAPIStatus": {
     "architectureName": "x86_64",

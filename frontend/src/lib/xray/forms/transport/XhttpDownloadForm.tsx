@@ -1,9 +1,8 @@
 import { useId } from 'react';
-import { Form, Input, InputNumber, Switch } from 'antd';
+import { Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useFormContext, useWatch } from 'react-hook-form';
 
-import { NativeSelect } from '@/components/form/NativeSelect';
 import { FormField } from '@/components/form/rhf';
 import { UTLS_FINGERPRINT } from '@/schemas/primitives';
 
@@ -97,7 +96,7 @@ export function XhttpDownloadForm({ mode }: { mode?: string }) {
                 setValue(root + '.realitySettings', { fingerprint: 'chrome' });
             }}
           >
-            <NativeSelect
+            <Select
               options={['none', 'tls', 'reality'].map((value) => ({ value, label: value }))}
             />
           </FormField>
@@ -132,7 +131,7 @@ export function XhttpDownloadForm({ mode }: { mode?: string }) {
                 name={root + '.realitySettings.fingerprint'}
                 label={t('pages.inbounds.form.fingerprint')}
               >
-                <NativeSelect options={REALITY_FINGERPRINT_OPTIONS} />
+                <Select options={REALITY_FINGERPRINT_OPTIONS} />
               </FormField>
               <FormField
                 name={root + '.realitySettings.shortId'}
