@@ -72,20 +72,23 @@ func (j *AmneziaWGJob) desiredOutboundInstances() ([]amneziawgnet.OutboundDesire
 	if err != nil {
 		return nil, err
 	}
-	if template == "" {
-		return nil, nil
-	}
-	cfg := &xray.Config{}
-	if err := json.Unmarshal([]byte(template), cfg); err != nil {
-		return nil, err
-	}
-	if len(cfg.OutboundConfigs) == 0 {
-		return nil, nil
-	}
 	var raws []json.RawMessage
-	if err := json.Unmarshal(cfg.OutboundConfigs, &raws); err != nil {
+	if template != "" {
+		cfg := &xray.Config{}
+		if err := json.Unmarshal([]byte(template), cfg); err != nil {
+			return nil, err
+		}
+		if len(cfg.OutboundConfigs) > 0 {
+			if err := json.Unmarshal(cfg.OutboundConfigs, &raws); err != nil {
+				return nil, err
+			}
+		}
+	}
+	subscribed, err := (&service.OutboundSubscriptionService{}).ActiveAmneziaWGOutbounds()
+	if err != nil {
 		return nil, err
 	}
+	raws = append(raws, subscribed...)
 	out := make([]amneziawgnet.OutboundDesired, 0, len(raws))
 	for _, raw := range raws {
 		if !amneziawg.IsAmneziaWGOutbound(raw) {
