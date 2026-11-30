@@ -798,7 +798,8 @@
         "autoSystemWfpBlockLeakTooltip": "فقط ویندوز، همراه با مسیریابی خودکار سیستم: dns ترافیک DNS را داخل TUN نگه می‌دارد (به سرور DNS نیاز دارد) و misconfigtun نسخه‌ای از IP را که هیچ مسیری به TUN نمی‌فرستد مسدود می‌کند.",
         "maxVersion": "حداکثر نسخه",
         "headerName": "نام هدر",
-        "headerValue": "مقدار هدر"
+        "headerValue": "مقدار هدر",
+        "separateDownload": "استفاده از مسیر دانلود جداگانه"
       },
       "info": {
         "mode": "حالت",

@@ -798,7 +798,8 @@
         "autoSystemWfpBlockLeakTooltip": "Khusus Windows, bersama Auto system routes: dns menjaga DNS tetap di dalam TUN (butuh server DNS), misconfigtun memblokir versi IP yang tidak dikirim rute mana pun ke TUN.",
         "maxVersion": "Versi maksimum",
         "headerName": "Nama header",
-        "headerValue": "Nilai header"
+        "headerValue": "Nilai header",
+        "separateDownload": "Gunakan jalur unduh terpisah"
       },
       "info": {
         "mode": "Mode",

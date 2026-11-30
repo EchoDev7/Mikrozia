@@ -798,7 +798,8 @@
         "autoSystemWfpBlockLeakTooltip": "Somente Windows, com Auto system routes: dns mantém o DNS dentro do TUN (precisa de servidores DNS) e misconfigtun bloqueia uma versão de IP que nenhuma rota envia ao TUN.",
         "maxVersion": "Versão máxima",
         "headerName": "Nome do cabeçalho",
-        "headerValue": "Valor do cabeçalho"
+        "headerValue": "Valor do cabeçalho",
+        "separateDownload": "Usar canal de download separado"
       },
       "info": {
         "mode": "Modo",

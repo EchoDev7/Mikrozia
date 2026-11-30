@@ -799,7 +799,8 @@
         "autoSystemWfpBlockLeakTooltip": "Только Windows, вместе с авто-маршрутами системы: dns удерживает DNS внутри TUN (нужны DNS-серверы), misconfigtun блокирует версию IP, которую ни один маршрут не ведёт в TUN.",
         "maxVersion": "Максимальная версия",
         "headerName": "Имя заголовка",
-        "headerValue": "Значение заголовка"
+        "headerValue": "Значение заголовка",
+        "separateDownload": "Использовать отдельный канал загрузки"
       },
       "info": {
         "mode": "Режим",

@@ -798,7 +798,8 @@
         "autoSystemWfpBlockLeakTooltip": "Chỉ Windows, cùng với Auto system routes: dns giữ DNS bên trong TUN (cần máy chủ DNS), misconfigtun chặn phiên bản IP mà không tuyến nào đưa vào TUN.",
         "maxVersion": "Phiên bản tối đa",
         "headerName": "Tên header",
-        "headerValue": "Giá trị header"
+        "headerValue": "Giá trị header",
+        "separateDownload": "Dùng kênh tải xuống riêng"
       },
       "info": {
         "mode": "Chế độ",
