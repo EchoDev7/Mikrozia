@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "Límite de frecuencia de suscripciones",
       "subRateLimitEnableDesc": "Limita la frecuencia con la que cada IP de cliente puede obtener las URL de suscripción. Las solicitudes que superan el límite reciben HTTP 429 con una pista Retry-After. Los CIDR de proxy confiables (ajustes generales) deciden por qué dirección se cuenta a un cliente.",
       "subRateLimit": "Solicitudes por minuto",
-      "subRateLimitDesc": "El número máximo de descargas de suscripción por IP de cliente y minuto mientras el límite está activo."
+      "subRateLimitDesc": "El número máximo de descargas de suscripción por IP de cliente y minuto mientras el límite está activo.",
+      "subHwidRejectWithConfig": "Reemplazar configuraciones al rechazar el HWID",
+      "subHwidRejectWithConfigDesc": "Devolver HTTP 200 con un nodo no funcional en lugar de 404 si falta el HWID o se alcanza el límite de dispositivos. Las aplicaciones compatibles pueden reemplazar los nodos guardados al actualizar; las configuraciones copiadas siguen siendo válidas. Eliminar un dispositivo libera una plaza, pero no lo bloquea permanentemente."
     },
     "xray": {
       "save": "Guardar configuración",

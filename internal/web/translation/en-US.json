@@ -2167,7 +2167,9 @@
       "subRateLimitEnable": "Subscription rate limit",
       "subRateLimitEnableDesc": "Limit how often each client IP may fetch subscription URLs. Requests over the limit get HTTP 429 with a Retry-After hint. Trusted proxy CIDRs (General settings) decide which address a client is counted by.",
       "subRateLimit": "Requests per minute",
-      "subRateLimitDesc": "The maximum number of subscription fetches per client IP and minute while the rate limit is on."
+      "subRateLimitDesc": "The maximum number of subscription fetches per client IP and minute while the rate limit is on.",
+      "subHwidRejectWithConfig": "Replace configs when HWID is rejected",
+      "subHwidRejectWithConfigDesc": "Return HTTP 200 with a non-working node instead of 404 when HWID is missing or the device limit is reached. Compatible apps can replace saved nodes on update; copied configs remain valid. Deleting a device frees a slot and does not permanently ban it."
     },
     "xray": {
       "save": "Save",

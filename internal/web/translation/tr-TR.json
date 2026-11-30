@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "Abonelik hız sınırı",
       "subRateLimitEnableDesc": "Her istemci IP'sinin abonelik URL'lerini ne sıklıkla çekebileceğini sınırlar. Limiti aşan istekler Retry-After ipucuyla HTTP 429 alır. Güvenilir proxy CIDR'leri (genel ayarlar) bir istemcinin hangi adresle sayılacağını belirler.",
       "subRateLimit": "Dakika başına istek",
-      "subRateLimitDesc": "Hız sınırı açıkken istemci IP başına dakikada izin verilen maksimum abonelik çekme sayısı."
+      "subRateLimitDesc": "Hız sınırı açıkken istemci IP başına dakikada izin verilen maksimum abonelik çekme sayısı.",
+      "subHwidRejectWithConfig": "HWID reddedildiğinde yapılandırmaları değiştir",
+      "subHwidRejectWithConfigDesc": "HWID eksikse veya cihaz sınırına ulaşılmışsa 404 yerine çalışmayan bir düğümle HTTP 200 döndürür. Uyumlu uygulamalar güncellemede kayıtlı düğümleri değiştirebilir; kopyalanan yapılandırmalar geçerli kalır. Cihazı silmek yer açar ancak cihazı kalıcı olarak engellemez."
     },
     "xray": {
       "save": "Kaydet",

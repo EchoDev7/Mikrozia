@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "Limite de taxa de assinaturas",
       "subRateLimitEnableDesc": "Limita a frequência com que cada IP de cliente pode buscar URLs de assinatura. Solicitações acima do limite recebem HTTP 429 com uma dica Retry-After. Os CIDRs de proxy confiáveis (configurações gerais) definem por qual endereço um cliente é contado.",
       "subRateLimit": "Solicitações por minuto",
-      "subRateLimitDesc": "O número máximo de buscas de assinatura por IP de cliente e minuto enquanto o limite estiver ativo."
+      "subRateLimitDesc": "O número máximo de buscas de assinatura por IP de cliente e minuto enquanto o limite estiver ativo.",
+      "subHwidRejectWithConfig": "Substituir configurações quando o HWID for rejeitado",
+      "subHwidRejectWithConfigDesc": "Retornar HTTP 200 com um nó sem conexão em vez de 404 quando faltar o HWID ou o limite de dispositivos for atingido. Aplicativos compatíveis podem substituir os nós salvos ao atualizar; configurações copiadas continuam válidas. Excluir um dispositivo libera uma vaga, mas não o bloqueia permanentemente."
     },
     "xray": {
       "importRules": "Importar regras",

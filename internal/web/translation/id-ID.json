@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "Batas laju langganan",
       "subRateLimitEnableDesc": "Membatasi seberapa sering setiap IP klien dapat mengambil URL langganan. Permintaan di atas batas mendapat HTTP 429 dengan petunjuk Retry-After. CIDR proxy tepercaya (pengaturan umum) menentukan alamat yang dipakai menghitung klien.",
       "subRateLimit": "Permintaan per menit",
-      "subRateLimitDesc": "Jumlah maksimum pengambilan langganan per IP klien per menit selama batas laju aktif."
+      "subRateLimitDesc": "Jumlah maksimum pengambilan langganan per IP klien per menit selama batas laju aktif.",
+      "subHwidRejectWithConfig": "Ganti konfigurasi saat HWID ditolak",
+      "subHwidRejectWithConfigDesc": "Kembalikan HTTP 200 dengan node yang tidak berfungsi alih-alih 404 jika HWID tidak ada atau batas perangkat tercapai. Aplikasi yang kompatibel dapat mengganti node tersimpan saat pembaruan; konfigurasi yang disalin tetap berlaku. Menghapus perangkat membebaskan slot, tetapi tidak memblokirnya secara permanen."
     },
     "xray": {
       "save": "Simpan",

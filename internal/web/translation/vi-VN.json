@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "Giới hạn tốc độ gói đăng ký",
       "subRateLimitEnableDesc": "Giới hạn tần suất mỗi IP khách hàng có thể tải các URL gói đăng ký. Các yêu cầu vượt giới hạn nhận HTTP 429 kèm gợi ý Retry-After. Các CIDR proxy đáng tin (cài đặt chung) quyết định địa chỉ nào được dùng để đếm khách hàng.",
       "subRateLimit": "Yêu cầu mỗi phút",
-      "subRateLimitDesc": "Số lần tải gói đăng ký tối đa cho mỗi IP khách hàng mỗi phút khi giới hạn tốc độ đang bật."
+      "subRateLimitDesc": "Số lần tải gói đăng ký tối đa cho mỗi IP khách hàng mỗi phút khi giới hạn tốc độ đang bật.",
+      "subHwidRejectWithConfig": "Thay cấu hình khi HWID bị từ chối",
+      "subHwidRejectWithConfigDesc": "Trả về HTTP 200 với nút không hoạt động thay vì 404 khi thiếu HWID hoặc đạt giới hạn thiết bị. Ứng dụng tương thích có thể thay các nút đã lưu khi cập nhật; cấu hình đã sao chép vẫn còn hiệu lực. Xóa thiết bị giải phóng một chỗ nhưng không chặn thiết bị vĩnh viễn."
     },
     "xray": {
       "importRules": "Nhập quy tắc",

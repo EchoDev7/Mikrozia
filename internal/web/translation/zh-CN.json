@@ -2046,7 +2046,9 @@
       "subRateLimitEnable": "订阅请求限速",
       "subRateLimitEnableDesc": "限制每个客户端 IP 获取订阅 URL 的频率。超过限制的请求会收到带有 Retry-After 提示的 HTTP 429。可信代理 CIDR（常规设置）决定客户端按哪个地址计数。",
       "subRateLimit": "每分钟请求数",
-      "subRateLimitDesc": "限速开启时，每个客户端 IP 每分钟允许获取订阅的最大次数。"
+      "subRateLimitDesc": "限速开启时，每个客户端 IP 每分钟允许获取订阅的最大次数。",
+      "subHwidRejectWithConfig": "HWID 被拒绝时替换配置",
+      "subHwidRejectWithConfigDesc": "缺少 HWID 或达到设备上限时，返回 HTTP 200 和不可用节点，而非 404。兼容的应用可在更新时替换已保存的节点；已复制的配置仍然有效。删除设备会释放名额，但不会永久封禁该设备。"
     },
     "xray": {
       "importRules": "导入规则",

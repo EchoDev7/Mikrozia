@@ -2167,7 +2167,9 @@
       "subRateLimitEnable": "Rýchlostný limit predplatných",
       "subRateLimitEnableDesc": "Obmedzuje, ako často môže každá IP adresa klienta sťahovať URL adresy predplatných. Požiadavky nad limit dostanú HTTP 429 s hintom Retry-After. Dôveryhodné proxy CIDR (všeobecné nastavenia) určujú, podľa ktorej adresy sa klient počíta.",
       "subRateLimit": "Požiadaviek za minútu",
-      "subRateLimitDesc": "Maximálny počet stiahnutí predplatného na IP adresu klienta a minútu, kým je rýchlostný limit zapnutý."
+      "subRateLimitDesc": "Maximálny počet stiahnutí predplatného na IP adresu klienta a minútu, kým je rýchlostný limit zapnutý.",
+      "subHwidRejectWithConfig": "Nahradiť konfigurácie pri odmietnutí HWID",
+      "subHwidRejectWithConfigDesc": "Pri chýbajúcom HWID alebo dosiahnutí limitu zariadení vrátiť HTTP 200 s nefunkčným uzlom namiesto 404. Kompatibilné aplikácie môžu pri aktualizácii nahradiť uložené uzly; skopírované konfigurácie zostávajú platné. Odstránenie zariadenia uvoľní miesto, ale nezablokuje ho natrvalo."
     },
     "xray": {
       "save": "Uložiť",
