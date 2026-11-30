@@ -14326,6 +14326,119 @@
         }
       }
     },
+    "/panel/api/setting/acmeStatus": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Return bundled ACME client availability, active panel/subscription certificate domains, expiry days, Cloudflare DNS-01 configuration, and Port 80 NAT status.",
+        "operationId": "get_panel_api_setting_acmeStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "acmeInstalled": true,
+                    "domain": "panel.example.com",
+                    "daysLeft": 82
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/acmeIssue": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Issue a Let's Encrypt TLS certificate via HTTP-01 (with optional temporary RouterOS Port 80 NAT rule) or Cloudflare DNS-01, and apply it to panel, sub, or both.",
+        "operationId": "post_panel_api_setting_acmeIssue",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Certificate issued and applied",
+                  "obj": {
+                    "domain": "panel.example.com",
+                    "target": "both"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/acmeRenew": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Renew an existing Let's Encrypt TLS certificate under /root/cert and reload affected panel/subscription TLS listeners.",
+        "operationId": "post_panel_api_setting_acmeRenew",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Certificate renewed",
+                  "obj": {
+                    "domain": "panel.example.com"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/setting/routerosUpdateStage": {
       "post": {
         "tags": [

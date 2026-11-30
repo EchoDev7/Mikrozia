@@ -2074,6 +2074,30 @@ export const sections: readonly Section[] = [
           '{\n  "success": true,\n  "obj": {\n    "currentVersion": "v1.0.9-mikrozia",\n    "latestVersion": "v1.0.10-mikrozia",\n    "updateAvailable": true\n  }\n}',
       },
       {
+        method: 'GET',
+        path: '/panel/api/setting/acmeStatus',
+        summary:
+          'Return bundled ACME client availability, active panel/subscription certificate domains, expiry days, Cloudflare DNS-01 configuration, and Port 80 NAT status.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "acmeInstalled": true,\n    "domain": "panel.example.com",\n    "daysLeft": 82\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/acmeIssue',
+        summary:
+          "Issue a Let's Encrypt TLS certificate via HTTP-01 (with optional temporary RouterOS Port 80 NAT rule) or Cloudflare DNS-01, and apply it to panel, sub, or both.",
+        response:
+          '{\n  "success": true,\n  "msg": "Certificate issued and applied",\n  "obj": {\n    "domain": "panel.example.com",\n    "target": "both"\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/acmeRenew',
+        summary:
+          "Renew an existing Let's Encrypt TLS certificate under /root/cert and reload affected panel/subscription TLS listeners.",
+        response:
+          '{\n  "success": true,\n  "msg": "Certificate renewed",\n  "obj": {\n    "domain": "panel.example.com"\n  }\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/setting/routerosUpdateStage',
         summary:

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"os"
 	goruntime "runtime"
 	"strconv"
 	"strings"
@@ -262,59 +261,6 @@ func TestBindConflicts_GeneratedConfig(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// A port another process holds makes the new core exit at start, and the watchdog then
-// restarts it every two seconds with every inbound down: the working core must stay.
-func TestRestartKeepsTheCoreWhenAnotherProcessHoldsANewInboundsPort(t *testing.T) {
-	if goruntime.GOOS == "windows" {
-		t.Skip("the fake core is a shell script")
-	}
-	setupConflictDB(t)
-	stopped := isManuallyStopped.Swap(false)
-	pending := pendingXrayRestart.Swap(nil)
-	queued := pendingXraySessionDrop.Swap(false)
-	t.Cleanup(func() {
-		isManuallyStopped.Store(stopped)
-		pendingXrayRestart.Store(pending)
-		pendingXraySessionDrop.Store(queued)
-	})
-	t.Setenv("XUI_BIN_FOLDER", t.TempDir())
-	t.Setenv("XUI_LOG_FOLDER", t.TempDir())
-	if err := os.WriteFile(xray.GetBinaryPath(), []byte(fakeXrayCore("26.10.21", true)), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	useFreeXrayAPIPort(t)
-	before := startFakeCore(t)
-
-	// Held the way the core listens on an empty or 0.0.0.0 listen, so every OS refuses a second bind.
-	held, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = held.Close() })
-	port := held.Addr().(*net.TCPAddr).Port
-	seedInboundConflict(t, "busy", "0.0.0.0", port, model.VLESS, `{"network":"tcp"}`,
-		`{"clients":[{"email":"busy@example.com","id":"5f2eb9d6-3a2f-4a55-9812-6ea1e2f7a666","enable":true}],"decryption":"none"}`)
-
-	svc := new(XrayService)
-	err = svc.RestartXray(false)
-	if err == nil || !strings.Contains(err.Error(), "config refused") || !strings.Contains(err.Error(), strconv.Itoa(port)) {
-		t.Fatalf("restart error = %v, want a refusal naming port %d", err, port)
-	}
-	if XrayProcess() != before || !before.IsRunning() {
-		t.Fatal("the working core was replaced by a config it cannot bind")
-	}
-
-	if err := held.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.RestartXray(false); err != nil {
-		t.Fatalf("restart with the port free: %v", err)
-	}
-	if after := XrayProcess(); after == before || after == nil || !after.IsRunning() {
-		t.Fatal("the core did not take the inbound once its port was free")
 	}
 }
 

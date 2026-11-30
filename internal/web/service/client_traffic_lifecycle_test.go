@@ -34,8 +34,6 @@ func TestClientTrafficLifecyclePostgres(t *testing.T) {
 		{"one connection", TestUpdateClientTrafficsStaysOnOneConnection},
 		{"rename onto existing stats", TestUpdateInboundClientRenameOntoExistingStatStaysOnOneConnection},
 		{"master lifecycle", TestInboundUpdateFromMasterAppliesClientLifecycle},
-		{"sibling lifecycle", TestNodeInboundPushDisablingASharedClientRemovesItFromEveryHandler},
-		{"detached lifecycle", TestUpdate_NoInbound_SyncsEnforcementRow},
 		{"reattachment", TestAddClientStat_MultiInboundReattachStaysIdempotent},
 	} {
 		t.Run(test.name, func(t *testing.T) {

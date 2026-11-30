@@ -125,7 +125,7 @@ func TestManagedXrayFirstTrafficAfterStartAndReplacement(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _, err = (&InboundService{}).AddXrayTrafficBatch(uuid.NewString(), inbounds, stats)
+			_, _, err = (&InboundService{}).AddTraffic(inbounds, stats)
 			if err != nil {
 				t.Fatal(err)
 			}
