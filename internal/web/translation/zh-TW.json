@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "訂閱請求限速",
+      "subRateLimitEnableDesc": "限制每個用戶端 IP 取得訂閱 URL 的頻率。超過限制的請求會收到帶有 Retry-After 提示的 HTTP 429。可信任代理 CIDR（一般設定）決定用戶端以哪個位址計數。",
+      "subRateLimit": "每分鐘請求數",
+      "subRateLimitDesc": "限速開啟時，每個用戶端 IP 每分鐘允許取得訂閱的最大次數。"
     },
     "xray": {
       "save": "儲存",

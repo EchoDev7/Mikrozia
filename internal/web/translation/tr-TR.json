@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Abonelik hız sınırı",
+      "subRateLimitEnableDesc": "Her istemci IP'sinin abonelik URL'lerini ne sıklıkla çekebileceğini sınırlar. Limiti aşan istekler Retry-After ipucuyla HTTP 429 alır. Güvenilir proxy CIDR'leri (genel ayarlar) bir istemcinin hangi adresle sayılacağını belirler.",
+      "subRateLimit": "Dakika başına istek",
+      "subRateLimitDesc": "Hız sınırı açıkken istemci IP başına dakikada izin verilen maksimum abonelik çekme sayısı."
     },
     "xray": {
       "save": "Kaydet",

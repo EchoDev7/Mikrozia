@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Giới hạn tốc độ gói đăng ký",
+      "subRateLimitEnableDesc": "Giới hạn tần suất mỗi IP khách hàng có thể tải các URL gói đăng ký. Các yêu cầu vượt giới hạn nhận HTTP 429 kèm gợi ý Retry-After. Các CIDR proxy đáng tin (cài đặt chung) quyết định địa chỉ nào được dùng để đếm khách hàng.",
+      "subRateLimit": "Yêu cầu mỗi phút",
+      "subRateLimitDesc": "Số lần tải gói đăng ký tối đa cho mỗi IP khách hàng mỗi phút khi giới hạn tốc độ đang bật."
     },
     "xray": {
       "importRules": "Nhập quy tắc",

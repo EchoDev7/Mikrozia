@@ -2163,7 +2163,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Rýchlostný limit predplatných",
+      "subRateLimitEnableDesc": "Obmedzuje, ako často môže každá IP adresa klienta sťahovať URL adresy predplatných. Požiadavky nad limit dostanú HTTP 429 s hintom Retry-After. Dôveryhodné proxy CIDR (všeobecné nastavenia) určujú, podľa ktorej adresy sa klient počíta.",
+      "subRateLimit": "Požiadaviek za minútu",
+      "subRateLimitDesc": "Maximálny počet stiahnutí predplatného na IP adresu klienta a minútu, kým je rýchlostný limit zapnutý."
     },
     "xray": {
       "save": "Uložiť",

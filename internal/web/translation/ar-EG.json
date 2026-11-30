@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "تحديد معدل الاشتراكات",
+      "subRateLimitEnableDesc": "يحدد عدد مرات جلب عناوين الاشتراك لكل عنوان IP للعميل. الطلبات التي تتجاوز الحد تحصل على HTTP 429 مع تلميح Retry-After. نطاقات CIDR للبروكسي الموثوقة (الإعدادات العامة) تحدد العنوان الذي يُحتسب به العميل.",
+      "subRateLimit": "طلبات في الدقيقة",
+      "subRateLimitDesc": "الحد الأقصى لعدد عمليات جلب الاشتراك لكل عنوان IP للعميل في الدقيقة أثناء تشغيل التحديد."
     },
     "xray": {
       "save": "احفظ",

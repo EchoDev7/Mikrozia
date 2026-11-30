@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Limite de taxa de assinaturas",
+      "subRateLimitEnableDesc": "Limita a frequência com que cada IP de cliente pode buscar URLs de assinatura. Solicitações acima do limite recebem HTTP 429 com uma dica Retry-After. Os CIDRs de proxy confiáveis (configurações gerais) definem por qual endereço um cliente é contado.",
+      "subRateLimit": "Solicitações por minuto",
+      "subRateLimitDesc": "O número máximo de buscas de assinatura por IP de cliente e minuto enquanto o limite estiver ativo."
     },
     "xray": {
       "importRules": "Importar regras",

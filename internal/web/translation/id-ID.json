@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Batas laju langganan",
+      "subRateLimitEnableDesc": "Membatasi seberapa sering setiap IP klien dapat mengambil URL langganan. Permintaan di atas batas mendapat HTTP 429 dengan petunjuk Retry-After. CIDR proxy tepercaya (pengaturan umum) menentukan alamat yang dipakai menghitung klien.",
+      "subRateLimit": "Permintaan per menit",
+      "subRateLimitDesc": "Jumlah maksimum pengambilan langganan per IP klien per menit selama batas laju aktif."
     },
     "xray": {
       "save": "Simpan",

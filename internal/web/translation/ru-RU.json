@@ -2042,7 +2042,11 @@
       "acmeTargetHint": "Choose Panel + Subscription for a single domain, or issue a separate certificate later for Subscription Only without affecting the panel.",
       "acmeBoundBoth": "Panel + Sub",
       "acmeBoundPanel": "Panel",
-      "acmeBoundSub": "Sub"
+      "acmeBoundSub": "Sub",
+      "subRateLimitEnable": "Ограничение частоты подписок",
+      "subRateLimitEnableDesc": "Ограничивает, как часто каждый IP-адрес клиента может запрашивать URL-адреса подписки. Запросы сверх лимита получают HTTP 429 с подсказкой Retry-After. Доверенные CIDR прокси (общие настройки) определяют, по какому адресу учитывается клиент.",
+      "subRateLimit": "Запросов в минуту",
+      "subRateLimitDesc": "Максимальное количество запросов подписки на одну IP-адрес клиента в минуту, когда ограничение включено."
     },
     "xray": {
       "importRules": "Импорт правил",
