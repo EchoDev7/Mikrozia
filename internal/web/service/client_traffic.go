@@ -81,6 +81,9 @@ func (s *ClientService) BulkResetTraffic(inboundSvc *InboundService, emails []st
 			if err := adjustGroupBaselinesForRemovedTraffic(tx, cleanEmails); err != nil {
 				return err
 			}
+			if err := archiveClosedWindowsTx(tx, cleanEmails, trafficWindowReset); err != nil {
+				return err
+			}
 			for _, batch := range chunkStrings(cleanEmails, sqlInChunk) {
 				res := tx.Model(xray.ClientTraffic{}).
 					Where("email IN ?", batch).
@@ -184,6 +187,9 @@ func (s *ClientService) resetAllClientTrafficsLocked(id int) ([]string, []string
 		if err := adjustGroupBaselinesForRemovedTraffic(tx, resetEmails); err != nil {
 			return err
 		}
+		if err := archiveClosedWindowsTx(tx, resetEmails, trafficWindowReset); err != nil {
+			return err
+		}
 
 		result := tx.Model(xray.ClientTraffic{}).
 			Where("email IN ?", resetEmails).
@@ -233,6 +239,9 @@ func (s *ClientService) ResetAllTraffics() (bool, error) {
 			var qErr error
 			if restore, qErr = quotaDisabledEmails(tx, nil); qErr != nil {
 				return qErr
+			}
+			if err := archiveClosedWindowsTx(tx, nil, trafficWindowReset); err != nil {
+				return err
 			}
 			res := tx.Model(&xray.ClientTraffic{}).
 				Where("1 = 1").
