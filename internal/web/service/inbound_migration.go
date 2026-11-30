@@ -228,10 +228,8 @@ func (s *InboundService) MigrationRequirements() (err error) {
 			return
 		}
 	}
-	if len(inbounds) > 0 {
-		if err = tx.Save(inbounds).Error; err != nil {
-			return
-		}
+	if err = saveInChunks(tx, inbounds); err != nil {
+		return
 	}
 	if sqliteMigrationInTxHook != nil {
 		sqliteMigrationInTxHook()
