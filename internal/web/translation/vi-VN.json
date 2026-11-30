@@ -921,7 +921,7 @@
       "deleteHwid": "Xóa thiết bị",
       "deleteHwidConfirm": "Xóa thiết bị này? Thiết bị sẽ cần đăng ký lại vào lần lấy gói đăng ký tiếp theo.",
       "hwidDeleted": "Đã xóa thiết bị.",
-      "clearHwidsConfirm": "Xóa tất cả thiết bị đã đăng ký? Mỗi thiết bị sẽ cần đăng ký lại vào lần lấy gói đăng ký tiếp theo.",
+      "clearHwidsConfirm": "Xóa tất cả thiết bị không bị chặn? Chúng sẽ đăng ký lại khi lấy gói đăng ký lần tới. Thiết bị bị chặn vẫn bị chặn.",
       "password": "Mật khẩu",
       "passwordDesc": "Được dùng bởi các client Trojan, Shadowsocks, TUIC và MASQUE; bị bỏ qua đối với VLESS, VMess, Hysteria và WireGuard.",
       "subId": "ID đăng ký",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "Nhập thẻ hex 32 ký tự để đặt hoặc 'none' để xóa kênh tài trợ trên MTProto.",
       "renewIntervalDesc": "Sau khi hết hạn, cộng số ngày đã đặt (mỗi ngày 24 giờ) vào thời điểm hết hạn trước đó và đặt lại lưu lượng của khách hàng. Tắt việc đặt lại lưu lượng độc lập trừ khi bạn muốn đặt lại thêm.",
       "renewWeeklyDesc": "Gia hạn theo lịch diễn ra lúc nửa đêm theo múi giờ của bảng điều khiển và cũng đặt lại lưu lượng của khách hàng. Tắt việc đặt lại lưu lượng độc lập trừ khi bạn muốn đặt lại thêm.",
-      "columns": "Cột"
+      "columns": "Cột",
+      "blockHwid": "Chặn",
+      "unblockHwid": "Bỏ chặn",
+      "hwidBlocked": "Đã chặn",
+      "blockHwidConfirm": "Chặn thiết bị này lấy gói đăng ký này?",
+      "unblockHwidConfirm": "Cho phép thiết bị này lấy lại gói đăng ký này?",
+      "hwidBlockHint": "Lệnh chặn thiết bị áp dụng cho gói đăng ký này ngay cả khi giới hạn HWID là 0. Xóa danh sách không bỏ chặn."
     },
     "groups": {
       "name": "Tên",

@@ -921,7 +921,7 @@
       "deleteHwid": "Remove device",
       "deleteHwidConfirm": "Remove this device? It will need to re-register on its next subscription fetch.",
       "hwidDeleted": "Device removed.",
-      "clearHwidsConfirm": "Remove all registered devices? Every device will need to re-register on its next subscription fetch.",
+      "clearHwidsConfirm": "Remove all unblocked devices? They will re-register on their next subscription fetch. Blocked devices will stay blocked.",
       "password": "Password",
       "passwordDesc": "Used by Trojan, Shadowsocks, TUIC, and MASQUE clients; ignored for VLESS, VMess, Hysteria, and WireGuard.",
       "subId": "Subscription ID",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "Enter a 32-character hex tag to set, or 'none' to clear sponsor channel on MTProto inbounds.",
       "renewIntervalDesc": "Adds the configured number of 24-hour days to the previous cutoff after expiry and resets the client's traffic. Keep independent traffic resets disabled unless an additional reset is intended.",
       "renewWeeklyDesc": "Calendar renewal uses midnight in the panel timezone and also resets the client's traffic. Keep independent traffic resets disabled unless an additional reset is intended.",
-      "columns": "Columns"
+      "columns": "Columns",
+      "blockHwid": "Block",
+      "unblockHwid": "Unblock",
+      "hwidBlocked": "Blocked",
+      "blockHwidConfirm": "Block this device from fetching this subscription?",
+      "unblockHwidConfirm": "Allow this device to fetch this subscription again?",
+      "hwidBlockHint": "Device bans apply to this subscription even when the HWID limit is 0. Clearing the list keeps bans."
     },
     "groups": {
       "name": "Name",

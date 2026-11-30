@@ -921,7 +921,7 @@
       "deleteHwid": "Cihazı kaldır",
       "deleteHwidConfirm": "Bu cihaz kaldırılsın mı? Bir sonraki abonelik alımında yeniden kaydolması gerekecek.",
       "hwidDeleted": "Cihaz kaldırıldı.",
-      "clearHwidsConfirm": "Kayıtlı tüm cihazlar kaldırılsın mı? Her cihazın bir sonraki abonelik alımında yeniden kaydolması gerekecek.",
+      "clearHwidsConfirm": "Engellenmemiş tüm cihazlar kaldırılsın mı? Sonraki abonelik alımında yeniden kaydolurlar. Engellenen cihazlar engelli kalır.",
       "password": "Şifre",
       "passwordDesc": "Trojan, Shadowsocks, TUIC ve MASQUE istemcileri tarafından kullanılır; VLESS, VMess, Hysteria ve WireGuard için yok sayılır.",
       "subId": "Abonelik ID'si",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "Aramak için 32 karakterlik onaltılık etiket girin veya MTProto üzerinde temizlemek için 'none' yazın.",
       "renewIntervalDesc": "Süre dolduktan sonra önceki bitiş zamanına belirlenen sayıda 24 saatlik gün ekler ve istemci trafiğini sıfırlar. Ek bir sıfırlama istemiyorsanız bağımsız trafik sıfırlamalarını devre dışı bırakın.",
       "renewWeeklyDesc": "Takvim yenilemesi panelin saat diliminde gece yarısı gerçekleşir ve istemci trafiğini de sıfırlar. Ek bir sıfırlama istemiyorsanız bağımsız trafik sıfırlamalarını devre dışı bırakın.",
-      "columns": "Sütunlar"
+      "columns": "Sütunlar",
+      "blockHwid": "Engelle",
+      "unblockHwid": "Engeli kaldır",
+      "hwidBlocked": "Engellendi",
+      "blockHwidConfirm": "Bu cihazın bu aboneliği alması engellensin mi?",
+      "unblockHwidConfirm": "Bu cihazın bu aboneliği tekrar almasına izin verilsin mi?",
+      "hwidBlockHint": "Cihaz engelleri, HWID sınırı 0 olsa bile bu abonelik için geçerlidir. Listeyi temizlemek engelleri kaldırmaz."
     },
     "groups": {
       "name": "İsim",

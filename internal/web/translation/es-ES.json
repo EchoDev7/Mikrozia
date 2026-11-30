@@ -921,7 +921,7 @@
       "deleteHwid": "Eliminar dispositivo",
       "deleteHwidConfirm": "¿Eliminar este dispositivo? Deberá volver a registrarse en la próxima obtención de la suscripción.",
       "hwidDeleted": "Dispositivo eliminado.",
-      "clearHwidsConfirm": "¿Eliminar todos los dispositivos registrados? Cada dispositivo deberá volver a registrarse en la próxima obtención de la suscripción.",
+      "clearHwidsConfirm": "¿Eliminar todos los dispositivos no bloqueados? Se registrarán de nuevo al obtener la suscripción. Los dispositivos bloqueados seguirán bloqueados.",
       "password": "Contraseña",
       "passwordDesc": "La usan los clientes Trojan, Shadowsocks, TUIC y MASQUE; se ignora para VLESS, VMess, Hysteria y WireGuard.",
       "subId": "ID de suscripción",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "Introduce una etiqueta hexadecimal de 32 caracteres para asignar, o 'none' para borrarla en MTProto.",
       "renewIntervalDesc": "Tras expirar, añade el número configurado de días de 24 horas al vencimiento anterior y reinicia el tráfico del cliente. Mantén desactivados los reinicios de tráfico independientes salvo que quieras un reinicio adicional.",
       "renewWeeklyDesc": "La renovación por calendario se realiza a medianoche en la zona horaria del panel y también reinicia el tráfico del cliente. Mantén desactivados los reinicios de tráfico independientes salvo que quieras un reinicio adicional.",
-      "columns": "Columnas"
+      "columns": "Columnas",
+      "blockHwid": "Bloquear",
+      "unblockHwid": "Desbloquear",
+      "hwidBlocked": "Bloqueado",
+      "blockHwidConfirm": "¿Impedir que este dispositivo obtenga esta suscripción?",
+      "unblockHwidConfirm": "¿Permitir que este dispositivo vuelva a obtener esta suscripción?",
+      "hwidBlockHint": "El bloqueo de dispositivos se aplica a esta suscripción incluso con un límite HWID de 0. Vaciar la lista mantiene los bloqueos."
     },
     "groups": {
       "name": "Nombre",

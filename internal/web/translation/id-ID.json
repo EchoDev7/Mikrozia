@@ -921,7 +921,7 @@
       "deleteHwid": "Hapus perangkat",
       "deleteHwidConfirm": "Hapus perangkat ini? Perangkat perlu mendaftar ulang pada pengambilan langganan berikutnya.",
       "hwidDeleted": "Perangkat dihapus.",
-      "clearHwidsConfirm": "Hapus semua perangkat terdaftar? Setiap perangkat perlu mendaftar ulang pada pengambilan langganan berikutnya.",
+      "clearHwidsConfirm": "Hapus semua perangkat yang tidak diblokir? Perangkat akan mendaftar ulang saat mengambil langganan berikutnya. Perangkat yang diblokir tetap diblokir.",
       "password": "Kata sandi",
       "passwordDesc": "Digunakan oleh klien Trojan, Shadowsocks, TUIC, dan MASQUE; diabaikan untuk VLESS, VMess, Hysteria, dan WireGuard.",
       "subId": "ID Langganan",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "Masukkan tag heksadesimal 32 karakter untuk mengatur, atau 'none' untuk menghapus pada MTProto.",
       "renewIntervalDesc": "Setelah kedaluwarsa, menambahkan jumlah hari yang ditentukan (24 jam per hari) ke batas waktu sebelumnya dan mereset trafik klien. Nonaktifkan reset trafik terpisah kecuali Anda menginginkan reset tambahan.",
       "renewWeeklyDesc": "Perpanjangan kalender dilakukan pada tengah malam menurut zona waktu panel dan juga mereset trafik klien. Nonaktifkan reset trafik terpisah kecuali Anda menginginkan reset tambahan.",
-      "columns": "Kolom"
+      "columns": "Kolom",
+      "blockHwid": "Blokir",
+      "unblockHwid": "Buka blokir",
+      "hwidBlocked": "Diblokir",
+      "blockHwidConfirm": "Blokir perangkat ini agar tidak dapat mengambil langganan ini?",
+      "unblockHwidConfirm": "Izinkan perangkat ini mengambil langganan ini lagi?",
+      "hwidBlockHint": "Pemblokiran perangkat berlaku untuk langganan ini meskipun batas HWID 0. Menghapus daftar tidak membuka blokir."
     },
     "groups": {
       "name": "Nama",

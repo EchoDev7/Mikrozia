@@ -921,7 +921,7 @@
       "deleteHwid": "移除裝置",
       "deleteHwidConfirm": "移除此裝置？下次取得訂閱時它將需要重新註冊。",
       "hwidDeleted": "裝置已移除。",
-      "clearHwidsConfirm": "移除所有已註冊的裝置？每台裝置在下次取得訂閱時都需要重新註冊。",
+      "clearHwidsConfirm": "移除所有未封鎖的裝置？它們將在下次取得訂閱時重新註冊。已封鎖的裝置將保持封鎖。",
       "password": "密碼",
       "passwordDesc": "用於 Trojan、Shadowsocks、TUIC 與 MASQUE 用戶端；VLESS、VMess、Hysteria 和 WireGuard 會忽略此項。",
       "subId": "訂閱 ID",
@@ -1109,7 +1109,13 @@
       "bulkAdTagHint": "輸入 32 位十六進位標籤以設定，或輸入 'none' 清除 MTProto 贊助頻道。",
       "renewIntervalDesc": "到期後從上次截止時間增加指定天數（每天 24 小時），並重置客戶端流量。若不需要額外重置，請關閉獨立的流量重置。",
       "renewWeeklyDesc": "日曆續期按面板時區的午夜執行，並重置客戶端流量。若不需要額外重置，請關閉獨立的流量重置。",
-      "columns": "欄位"
+      "columns": "欄位",
+      "blockHwid": "封鎖",
+      "unblockHwid": "解除封鎖",
+      "hwidBlocked": "已封鎖",
+      "blockHwidConfirm": "禁止此裝置取得此訂閱？",
+      "unblockHwidConfirm": "重新允許此裝置取得此訂閱？",
+      "hwidBlockHint": "即使 HWID 限制為 0，裝置封鎖仍對此訂閱生效。清空清單不會解除封鎖。"
     },
     "groups": {
       "name": "名稱",
