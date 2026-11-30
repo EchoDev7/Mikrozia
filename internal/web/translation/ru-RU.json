@@ -1720,6 +1720,16 @@
           "httpMethod": "HTTP-метод",
           "httpMethodDesc": "Метод запросов при проверках.",
           "note": "Балансировщики leastPing/leastLoad всегда содержат burst-обсерваторию. Этот переключатель настраивает её параметры проб — выключите, чтобы использовать встроенные значения по умолчанию. Изменения применяются после перезапуска панели."
+        },
+        "problems": "Проблемы",
+        "problemsCount": "Проблем: {count}",
+        "problem": {
+          "unknown_inbound": "Инбаунд больше не существует",
+          "disabled_inbound": "Инбаунд выключен",
+          "json_incapable_protocol": "У протокола нет JSON-аутбаунда, участником он быть не может",
+          "no_members": "Нет рабочего участника: балансер исключается из JSON-подписки",
+          "inbound_without_clients": "У инбаунда нет клиентов, поэтому он не попадает ни в одну подписку",
+          "hosts_excluded_from_json": "Все включённые хосты этого инбаунда исключены из JSON-формата"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

@@ -1720,6 +1720,16 @@
           "httpMethod": "HTTP メソッド",
           "httpMethodDesc": "プローブ要求に使う HTTP メソッド。",
           "note": "leastPing/leastLoad バランサーは常に burstObservatory を持ちます。このスイッチはプローブパラメータをカスタマイズします — オフにすると組み込みのデフォルトを使います。変更はパネルの再起動後に反映されます。"
+        },
+        "problems": "問題",
+        "problemsCount": "{count} 件の問題",
+        "problem": {
+          "unknown_inbound": "インバウンドは存在しません",
+          "disabled_inbound": "インバウンドは無効です",
+          "json_incapable_protocol": "プロトコルに JSON アウトバウンドがないため、メンバーにできません",
+          "no_members": "使用可能なメンバーがありません: バランサーは JSON サブスクリプションから除外されます",
+          "inbound_without_clients": "インバウンドにクライアントがないため、どのサブスクリプションにも届きません",
+          "hosts_excluded_from_json": "このインバウンドの有効なホストはすべて JSON 形式から除外されています"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

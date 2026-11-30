@@ -1720,6 +1720,16 @@
           "httpMethod": "HTTP 方法",
           "httpMethodDesc": "探活请求使用的 HTTP 方法。",
           "note": "leastPing/leastLoad 均衡器始终带有 burstObservatory。此开关自定义其探活参数 — 关闭以使用内置默认值。更改在面板重启后生效。"
+        },
+        "problems": "问题",
+        "problemsCount": "{count} 个问题",
+        "problem": {
+          "unknown_inbound": "入站已不存在",
+          "disabled_inbound": "入站已禁用",
+          "json_incapable_protocol": "协议没有 JSON 出站，因此不能作为成员",
+          "no_members": "没有可用的成员：负载均衡器已从 JSON 订阅中省略",
+          "inbound_without_clients": "入站没有客户端，因此不会出现在任何订阅中",
+          "hosts_excluded_from_json": "此入站的所有已启用主机都已从 JSON 格式中排除"
         }
       },
       "subCalendarExpireInclusive": "订阅到期日期显示为月底",

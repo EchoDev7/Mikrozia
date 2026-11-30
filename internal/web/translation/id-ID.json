@@ -1720,6 +1720,16 @@
           "httpMethod": "Metode HTTP",
           "httpMethodDesc": "Metode yang dipakai untuk permintaan probe.",
           "note": "Penyeimbang leastPing/leastLoad selalu membawa burstObservatory. Sakelar ini menyesuaikan parameter probe-nya — matikan untuk memakai bawaan default. Perubahan berlaku setelah panel dimulai ulang."
+        },
+        "problems": "Masalah",
+        "problemsCount": "{count} masalah",
+        "problem": {
+          "unknown_inbound": "Inbound tidak ada lagi",
+          "disabled_inbound": "Inbound dinonaktifkan",
+          "json_incapable_protocol": "Protokol tidak memiliki outbound JSON, jadi tidak bisa menjadi anggota",
+          "no_members": "Tidak ada anggota yang dapat digunakan: penyeimbang dihilangkan dari langganan JSON",
+          "inbound_without_clients": "Inbound tidak memiliki klien, sehingga tidak masuk ke langganan mana pun",
+          "hosts_excluded_from_json": "Semua host yang aktif pada inbound ini dikecualikan dari format JSON"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

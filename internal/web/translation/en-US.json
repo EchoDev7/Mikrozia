@@ -1841,6 +1841,16 @@
           "httpMethod": "HTTP method",
           "httpMethodDesc": "Method used for probe requests.",
           "note": "leastPing/leastLoad balancers always carry a burst observatory. This switch customises its probe parameters — turn it off to use the built-in defaults. Changes apply after a panel restart."
+        },
+        "problems": "Problems",
+        "problemsCount": "{count} problem(s)",
+        "problem": {
+          "unknown_inbound": "Inbound no longer exists",
+          "disabled_inbound": "Inbound is disabled",
+          "json_incapable_protocol": "Protocol has no JSON outbound, so it cannot be a member",
+          "no_members": "No usable member: the balancer is omitted from the JSON subscription",
+          "inbound_without_clients": "Inbound has no clients, so it reaches no subscription",
+          "hosts_excluded_from_json": "All enabled hosts of this inbound are excluded from the JSON format"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

@@ -1720,6 +1720,16 @@
           "httpMethod": "متد HTTP",
           "httpMethodDesc": "متد استفاده‌شده برای درخواست‌های probe.",
           "note": "موزان‌کننده‌های leastPing/leastLoad همیشه burstObservatory دارند. این کلید پارامترهای probe آن را سفارشی می‌کند — آن را خاموش کنید تا از پیش‌فرض‌های داخلی استفاده شود. تغییرات پس از راه‌اندازی مجدد پنل اعمال می‌شوند."
+        },
+        "problems": "مشکلات",
+        "problemsCount": "{count} مشکل",
+        "problem": {
+          "unknown_inbound": "اینباند دیگر وجود ندارد",
+          "disabled_inbound": "اینباند غیرفعال است",
+          "json_incapable_protocol": "پروتکل خروجی JSON ندارد، بنابراین نمیتواند عضو باشد",
+          "no_members": "عضو قابل استفاده‌ای نیست: متعادل‌کننده از اشتراک JSON حذف شد",
+          "inbound_without_clients": "اینباند هیچ کلاینتی ندارد، بنابراین به هیچ اشتراکی نمیرسد",
+          "hosts_excluded_from_json": "همهٔ هاست‌های فعال این اینباند از قالب JSON حذف شده‌اند"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

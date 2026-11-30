@@ -1720,6 +1720,16 @@
           "httpMethod": "HTTP yöntemi",
           "httpMethodDesc": "Probe isteklerinde kullanılan HTTP yöntemi.",
           "note": "leastPing/leastLoad dengeleyicileri her zaman bir burstObservatory taşır. Bu anahtar probe parametrelerini özelleştirir — yerleşik varsayılanları kullanmak için kapatın. Değişiklikler panel yeniden başlatıldıktan sonra uygulanır."
+        },
+        "problems": "Sorunlar",
+        "problemsCount": "{count} sorun",
+        "problem": {
+          "unknown_inbound": "Inbound artık mevcut değil",
+          "disabled_inbound": "Inbound devre dışı",
+          "json_incapable_protocol": "Protokolün JSON outbound’u yok, bu yüzden üye olamaz",
+          "no_members": "Kullanılabilir üye yok: dengeleyici JSON aboneliğinden çıkarıldı",
+          "inbound_without_clients": "Inbound’un istemcisi yok, bu yüzden hiçbir aboneliğe ulaşmıyor",
+          "hosts_excluded_from_json": "Bu inbound’un tüm etkin host’ları JSON biçiminden hariç tutuldu"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",

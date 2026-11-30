@@ -1720,6 +1720,16 @@
           "httpMethod": "Método HTTP",
           "httpMethodDesc": "Método usado para las solicitudes de probe.",
           "note": "Los balanceadores leastPing/leastLoad siempre llevan un burstObservatory. Este interruptor personaliza sus parámetros de probe — apágalo para usar los valores predeterminados integrados. Los cambios se aplican tras reiniciar el panel."
+        },
+        "problems": "Problemas",
+        "problemsCount": "{count} problema(s)",
+        "problem": {
+          "unknown_inbound": "El inbound ya no existe",
+          "disabled_inbound": "El inbound está deshabilitado",
+          "json_incapable_protocol": "El protocolo no tiene outbound JSON, así que no puede ser miembro",
+          "no_members": "Ningún miembro utilizable: el balanceador se omite de la suscripción JSON",
+          "inbound_without_clients": "El inbound no tiene clientes, así que no llega a ninguna suscripción",
+          "hosts_excluded_from_json": "Todos los hosts habilitados de este inbound están excluidos del formato JSON"
         }
       },
       "subCalendarExpireInclusive": "Month-end subscription expiry display",
