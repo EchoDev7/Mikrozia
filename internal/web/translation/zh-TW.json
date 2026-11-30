@@ -1533,7 +1533,9 @@
         "apiTokenEmpty": "尚無令牌 — 建立一個以認證機器人或遠端面板。",
         "apiTokenDeleteWarning": "使用此令牌的任何呼叫方將立即無法認證。",
         "apiTokenCreatedTitle": "權杖已建立",
-        "apiTokenCreatedNotice": "請立即複製此權杖。基於安全考量，它不會以可讀形式儲存，也不會再次顯示。"
+        "apiTokenCreatedNotice": "請立即複製此權杖。基於安全考量，它不會以可讀形式儲存，也不會再次顯示。",
+        "mcpEnable": "MCP 伺服器",
+        "mcpEnableDesc": "允許 AI 代理使用 API 權杖透過 /panel/api/mcp 管理此面板。代理可以執行其權杖允許的所有操作，不使用時請保持關閉。"
       },
       "toasts": {
         "modifySettings": "參數已更改。",

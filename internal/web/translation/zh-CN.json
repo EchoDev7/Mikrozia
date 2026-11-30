@@ -1533,7 +1533,9 @@
         "apiTokenEmpty": "暂无令牌 — 创建一个用于认证机器人或远程面板。",
         "apiTokenDeleteWarning": "使用此令牌的任何调用方将立即无法认证。",
         "apiTokenCreatedTitle": "令牌已创建",
-        "apiTokenCreatedNotice": "请立即复制此令牌。出于安全考虑，它不会以可读形式存储，也不会再次显示。"
+        "apiTokenCreatedNotice": "请立即复制此令牌。出于安全考虑，它不会以可读形式存储，也不会再次显示。",
+        "mcpEnable": "MCP 服务器",
+        "mcpEnableDesc": "允许 AI 代理使用 API 令牌通过 /panel/api/mcp 管理此面板。代理可以执行其令牌允许的所有操作，不使用时请保持关闭。"
       },
       "toasts": {
         "modifySettings": "参数已更改。",

@@ -1533,7 +1533,9 @@
         "apiTokenEmpty": "Henüz token yok — botları veya uzak panelleri doğrulamak için bir tane oluşturun.",
         "apiTokenDeleteWarning": "Bu token'ı kullanan tüm bağlantılar anında kimlik doğrulamasını kaybeder.",
         "apiTokenCreatedTitle": "Token Oluşturuldu",
-        "apiTokenCreatedNotice": "Bu token'ı şimdi kopyalayın. Güvenlik nedeniyle okunabilir biçimde saklanmaz ve tekrar gösterilmez."
+        "apiTokenCreatedNotice": "Bu token'ı şimdi kopyalayın. Güvenlik nedeniyle okunabilir biçimde saklanmaz ve tekrar gösterilmez.",
+        "mcpEnable": "MCP sunucusu",
+        "mcpEnableDesc": "Yapay zekâ ajanlarının bir API belirteciyle /panel/api/mcp üzerinden bu paneli yönetmesine izin verir. Ajan, belirtecinin izin verdiği her şeyi yapabilir; kullanmıyorsanız kapalı bırakın."
       },
       "toasts": {
         "modifySettings": "Parametreler değiştirildi.",

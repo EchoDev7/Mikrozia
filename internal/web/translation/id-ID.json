@@ -1533,7 +1533,9 @@
         "apiTokenEmpty": "Belum ada token — buat satu untuk mengautentikasi bot atau panel jarak jauh.",
         "apiTokenDeleteWarning": "Setiap pemanggil yang menggunakan token ini akan berhenti terautentikasi segera.",
         "apiTokenCreatedTitle": "Token dibuat",
-        "apiTokenCreatedNotice": "Salin token ini sekarang. Demi keamanan, token tidak disimpan dalam bentuk yang dapat dibaca dan tidak akan ditampilkan lagi."
+        "apiTokenCreatedNotice": "Salin token ini sekarang. Demi keamanan, token tidak disimpan dalam bentuk yang dapat dibaca dan tidak akan ditampilkan lagi.",
+        "mcpEnable": "Server MCP",
+        "mcpEnableDesc": "Mengizinkan agen AI mengelola panel ini melalui /panel/api/mcp dengan token API. Agen dapat melakukan semua yang diizinkan tokennya; biarkan nonaktif jika tidak digunakan."
       },
       "toasts": {
         "modifySettings": "Parameter telah diubah.",

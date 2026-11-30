@@ -1658,7 +1658,9 @@
         "apiTokenEmpty": "Zatiaľ nie sú vytvorené žiadne tokeny. Vytvorte token na overovanie botov alebo vzdialených panelov.",
         "apiTokenDeleteWarning": "Každý, kto používa tento token, okamžite stratí možnosť overenia.",
         "apiTokenCreatedTitle": "Token bol vytvorený",
-        "apiTokenCreatedNotice": "Token si teraz skopírujte. Z bezpečnostných dôvodov sa neukladá v čitateľnej podobe a už sa znova nezobrazí."
+        "apiTokenCreatedNotice": "Token si teraz skopírujte. Z bezpečnostných dôvodov sa neukladá v čitateľnej podobe a už sa znova nezobrazí.",
+        "mcpEnable": "Server MCP",
+        "mcpEnableDesc": "Umožní agentom AI spravovať tento panel cez /panel/api/mcp pomocou API tokenu. Agent môže všetko, čo dovoľuje jeho token, preto ho nechajte vypnutý, ak ho nepoužívate."
       },
       "toasts": {
         "modifySettings": "Nastavenia boli zmenené.",
