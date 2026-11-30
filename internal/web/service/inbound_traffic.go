@@ -815,7 +815,7 @@ func (s *InboundService) resetClientTrafficLocked(id int, clientEmail string) (b
 				if inbound.NodeID != nil {
 					reenableNodeID = inbound.NodeID
 				} else {
-					reenablePlan = &trafficLocalApplyPlan{action: trafficAddUser, inbound: *inbound, client: coreUserFromClient(client, cipher)}
+					reenablePlan = &trafficLocalApplyPlan{action: trafficAddUser, inbound: *inbound, client: coreUserFromClient(&client, cipher)}
 				}
 				break
 			}
