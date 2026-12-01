@@ -80,6 +80,8 @@ export function FormField<T extends FieldValues = FieldValues>({
           ref: field.ref,
         };
         if (describedBy) childProps['aria-describedby'] = describedBy;
+        // Only set when invalid so valid fields keep their markup unchanged.
+        if (fieldState.invalid) childProps['aria-invalid'] = true;
         return (
           <Form.Item
             label={label}

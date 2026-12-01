@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
@@ -31,7 +31,7 @@
 
 Mikrozia, **MikroTik RouterOS Container** sözleşmesi etrafında sıfırdan tasarlanmıştır; `arm64/v8` ve `arm/v7` ile birlikte **CHR `x86_64`** birincil referans platformdur. Tüm ikili dosyalar imaj derleme aşamasında sabitlenir ve sağlama toplamı (checksum) ile doğrulanır, kullanıcı verileri yalnızca kalıcı bağlama noktalarında (mount) saklanır ve RouterOS entegrasyonu şeffaf, denetlenebilir ve isteğe bağlıdır.
 
-### `v2.1.0-mikrozia` Öne Çıkan Özellikler
+### `v2.5.0-mikrozia` Öne Çıkan Özellikler
 
 - **RouterOS Yerel Genel Bakış (Overview) Paneli:**
   - İstemciler, Inbound'lar ve Sertifika ayarlarına tek tıkla geçiş sunan simetrik **2×3 KPI ızgarası** (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`).
@@ -49,6 +49,7 @@ Mikrozia, **MikroTik RouterOS Container** sözleşmesi etrafında sıfırdan tas
 - **SSH Olmadan Panel İçi Güncelleme:** Kalıcı bağlama noktalarını koruyarak **Settings → RouterOS → Updates** üzerinden yeni sürümü hazırlayın, tek tıkla geçiş yapın ve eski konteyneri otomatik temizleyin.
 - **Ortam Değişkeni Kontrollü Yönetici Hesabı:** `MIKROZIA_ADMIN_USERNAME` ve `MIKROZIA_ADMIN_PASSWORD` yönetici hesabının tek yetkili kaynağıdır (varsayılan şifre yoktur ve günlüklere düz metin parola yazılmaz).
 - **Kullanıcı Alanı AmneziaWG ve Tam Xray Protokol Paketi:** `amneziawg-go` tamamen kullanıcı alanında çalışır; VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP ve Reality desteklenir.
+- **3x-ui `v3.12.0` Güvenlik ve Özellik Senkronizasyonu:** Xray-core `v26.11.9`, MTProto `mtg` `v1.17.0`, güçlendirilmiş oturum / abonelik / düğüm girdileri, **yerleşik MCP sunucusu** (`/panel/api/mcp`, varsayılan kapalı), **REALITY Auto-Failover**, **istemci kullanım ve değişiklik geçmişi**, **HWID cihaz engelleme**, XHTTP ayrı indirme uç noktası, sistemi izleyen tema, AmneziaWG `vpn://` Outbound içe aktarma ve Subscription Balancer teşhisi — tümü değiştirilemez RouterOS sözleşmesine uyarlandı.
 
 > **Ağ sahipliği:** Varsayılan olarak Mikrozia, RouterOS güvenlik duvarı, NAT, port yönlendirme, masquerade, yönlendirme veya erişim kontrol kurallarını asla oluşturmaz ya da değiştirmez. Managed RouterOS NAT ve geçici ACME Port 80 yönetimi tamamen isteğe bağlıdır ve yalnızca Mikrozia etiketli kurallarla sınırlıdır.
 
@@ -57,7 +58,7 @@ Mikrozia, **MikroTik RouterOS Container** sözleşmesi etrafında sıfırdan tas
 ## Güncel Sürüm
 
 ```text
-echodev7/mikrozia:v2.1.0-mikrozia
+echodev7/mikrozia:v2.5.0-mikrozia
 ```
 
 Yayınlanan çok mimarili OCI imajları (CI ortamında derlenmiş ve test edilmiştir):
@@ -126,7 +127,7 @@ Aşağıdaki adımları **RouterOS Terminal** veya **WinBox** içinde çalışt�
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 Çıkarma tamamlandıktan sonra başlatın:

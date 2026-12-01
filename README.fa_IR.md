@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
@@ -31,7 +31,7 @@
 
 میکروزیا از پایه بر اساس قرارداد **MikroTik RouterOS Container** مهندسی شده است — با **CHR `x86_64`** به‌عنوان پلتفرم مرجع در کنار `arm64/v8` و `arm/v7`. تمامی باینری‌ها هنگام ساخت ایمیج با نسخهٔ ثابت و تأیید Checksum نصب می‌شوند، داده‌های کاربر منحصراً روی مانت‌های دائمی ذخیره می‌شوند و یکپارچه‌سازی با RouterOS کاملاً شفاف، قابل ممیزی و اختیاری است.
 
-### ویژگی‌های کلیدی در `v2.1.0-mikrozia`
+### ویژگی‌های کلیدی در `v2.5.0-mikrozia`
 
 - **داشبورد Overview بومیِ RouterOS:**
   - شبکهٔ متقارن **2×3 کارت‌های KPI** (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL Certificate`) با کلیک مستقیم برای رفتن به مدیریت کلاینت‌ها، اینباندها و تنظیمات گواهی SSL.
@@ -49,6 +49,7 @@
 - **به‌روزرسانی درون‌پنلی بدون نیاز به SSH:** دانلود نسخهٔ جدید، جابه‌جایی تک‌کلیکی و پاکسازی خودکار کانتینر قبلی مستقیماً از **Settings → RouterOS → Updates** با حفظ کامل مانت‌های دائمی.
 - **مدیریت اکانت ادمین از طریق Environment:** متغیرهای `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` تنها مرجع معتبر اکانت مدیر پنل هستند (بدون رمز پیش‌فرض و بدون چاپ رمز در لاگ‌ها).
 - **AmneziaWG در فضای کاربر و مجموعهٔ کامل پروتکل‌های Xray:** اجرای `amneziawg-go` به‌صورت کامل در فضای کاربر در کنار VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، MASQUE، XHTTP و Reality.
+- **همگام‌سازی امنیتی و قابلیتی با 3x-ui `v3.12.0`:** Xray-core `v26.11.9`، MTProto `mtg` `v1.17.0`، سخت‌سازی نشست‌ها / اشتراک‌ها / ورودی نودها، **سرور MCP داخلی** (`/panel/api/mcp`، پیش‌فرض خاموش)، **REALITY Auto-Failover**، **تاریخچه مصرف و تغییرات کلاینت**، **بن دستگاه HWID**، اندپوینت دانلود جداگانه XHTTP، تم هماهنگ با سیستم، ایمپورت Outbound با لینک `vpn://` برای AmneziaWG و عیب‌یابی Subscription Balancer — همگی سازگار با قرارداد ایمیج تغییرناپذیر RouterOS.
 
 > **مالکیت شبکه:** به‌صورت پیش‌فرض، Mikrozia هیچ رول فایروال، NAT، پورت‌فوروارد، masquerade، مسیریابی یا کنترل دسترسی در RouterOS ایجاد یا تغییر نمی‌دهد. Managed RouterOS NAT و مدیریت موقت پورت 80 برای ACME کاملاً اختیاری بوده و صرفاً محدود به رول‌های برچسب‌دار Mikrozia هستند.
 
@@ -57,7 +58,7 @@
 ## نسخهٔ فعلی
 
 ```text
-echodev7/mikrozia:v2.1.0-mikrozia
+echodev7/mikrozia:v2.5.0-mikrozia
 ```
 
 ایمیج‌های چندمعماری منتشرشده (ساخته، اجرا و تست‌شده در CI):
@@ -126,7 +127,7 @@ Always pin a versioned tag in production instead of `latest`. (در محیط ع�
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 پس از پایان استخراج (extraction)، کانتینر را استارت کنید:

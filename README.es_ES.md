@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
@@ -31,7 +31,7 @@
 
 Mikrozia está diseñado desde cero en torno al contrato de **MikroTik RouterOS Container**, con **CHR `x86_64`** como plataforma de referencia junto con `arm64/v8` y `arm/v7`. Todos los binarios se fijan y verifican por suma de comprobación (checksum) al construir la imagen, los datos del usuario residen exclusivamente en montajes persistentes y la integración con RouterOS es transparente, auditable y estrictamente opcional.
 
-### Funciones Clave en `v2.1.0-mikrozia`
+### Funciones Clave en `v2.5.0-mikrozia`
 
 - **Panel Overview Nativo de RouterOS:**
   - Cuadrícula simétrica **2×3 de KPI** (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`) con navegación directa al hacer clic hacia Clientes, Inbounds y Certificados.
@@ -49,6 +49,7 @@ Mikrozia está diseñado desde cero en torno al contrato de **MikroTik RouterOS 
 - **Actualizaciones en el Panel sin SSH:** Prepara la nueva versión, realiza el cambio en un clic y limpia opcionalmente el contenedor anterior desde **Settings → RouterOS → Updates** reutilizando tus montajes persistentes.
 - **Cuenta de Administrador Gestionada por Entorno:** `MIKROZIA_ADMIN_USERNAME` y `MIKROZIA_ADMIN_PASSWORD` son la única fuente autorizada para la cuenta administradora (sin credenciales por defecto ni secretos en texto plano en los logs).
 - **AmneziaWG en Espacio de Usuario y Suite Completa de Xray:** Ejecuta `amneziawg-go` en espacio de usuario junto con VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP y Reality.
+- **Sincronización de seguridad y funciones con 3x-ui `v3.12.0`:** Xray-core `v26.11.9`, MTProto `mtg` `v1.17.0`, sesiones / suscripciones / entradas de nodos reforzadas, **servidor MCP integrado** (`/panel/api/mcp`, desactivado por defecto), **REALITY Auto-Failover**, **historial de uso y cambios del cliente**, **bloqueo de dispositivos HWID**, endpoint de descarga separado para XHTTP, tema que sigue al sistema, importación de Outbound con enlaces `vpn://` de AmneziaWG y diagnóstico de Subscription Balancer, todo adaptado al contrato inmutable de RouterOS.
 
 > **Propiedad de red:** Por defecto, Mikrozia nunca crea ni modifica reglas de firewall, NAT, redirección de puertos, masquerade, enrutamiento o control de acceso en RouterOS. Managed RouterOS NAT y la apertura temporal del puerto 80 para ACME son estrictamente opcionales y se limitan a reglas etiquetadas por Mikrozia.
 
@@ -57,7 +58,7 @@ Mikrozia está diseñado desde cero en torno al contrato de **MikroTik RouterOS 
 ## Lanzamiento Actual
 
 ```text
-echodev7/mikrozia:v2.1.0-mikrozia
+echodev7/mikrozia:v2.5.0-mikrozia
 ```
 
 Imágenes OCI multiarquitectura publicadas (compiladas y probadas en CI):
@@ -126,7 +127,7 @@ Ejecuta los siguientes pasos en **RouterOS Terminal** o **WinBox**. Si `172.16.1
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 Espera a que finalice la extracción y luego inicia:

@@ -1,7 +1,7 @@
 # Mikrozia — Xray Control Panel for MikroTik RouterOS Container
 
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-blue.svg?logo=docker)](https://hub.docker.com/r/echodev7/mikrozia)
-[![Release](https://img.shields.io/badge/release-v2.1.0--mikrozia-green.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
+[![Release](https://img.shields.io/badge/release-v2.5.0--mikrozia-green.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
 [![RouterOS](https://img.shields.io/badge/RouterOS-7.25%2B-red.svg)](https://mikrotik.com)
 [![Telegram](https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white)](https://t.me/mikrozia_bot)
 [![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64%20%7C%20armv7-lightgrey.svg)](https://hub.docker.com/r/echodev7/mikrozia/tags)
@@ -10,12 +10,13 @@
 
 > **Support & Release Notifications:** Join our official Telegram bot **[@mikrozia_bot](https://t.me/mikrozia_bot)** · [Documentation](https://echodev7.github.io/Mikrozia/) · [GitHub](https://github.com/EchoDev7/Mikrozia) · [Persian CHR Guide](https://github.com/EchoDev7/Mikrozia/blob/main/docs/MIKROZIA_CHR_INSTALL_FA.md)
 
-### Highlights in `v2.1.0-mikrozia`
+### Highlights in `v2.5.0-mikrozia`
 
 - **RouterOS-Native Overview Dashboard:** Symmetrical 2×3 KPI grid (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`), live 60s `Overall Speed` sparkline reading exact `veth` traffic from RouterOS, RouterOS & NAT health strip, and actionable alerts.
 - **In-Panel SSL Certificate Issuance (ACME / Let's Encrypt):** Issue and renew TLS certificates inside **Settings → General → Certificates** using **HTTP-01** (with optional automatic temporary Port 80 NAT rule) or **Cloudflare DNS-01** (auto-renew), with separate or shared targets (`Panel + Subscription` / `Panel Only` / `Subscription Only`).
 - **Unified RouterOS API & Opt-in Managed NAT:** One dedicated `mikrozia-nat` account powers live telemetry, container logs/restart, Managed NAT (`mikrozia:managed:*` rules only), pre-flight diagnostics, and **Zero-SSH In-Panel Updates** (**Settings → RouterOS → Updates**).
 - **Userspace AmneziaWG & Full Xray Suite:** Runs `amneziawg-go` in userspace alongside VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP, and Reality — zero host-kernel assumptions.
+- **Upstream 3x-ui `v3.12.0` Security & Feature Sync:** Xray-core `v26.11.9`, MTProto `mtg` `v1.17.0`, hardened sessions / subscriptions / node input, built-in **MCP server** (`/panel/api/mcp`, off by default), **REALITY auto-failover**, **client usage & change history**, **HWID device bans**, XHTTP separate download endpoint, follow-system theme, AmneziaWG `vpn://` outbound import, and Subscription Balancer diagnostics — all adapted to the immutable RouterOS contract.
 
 ---
 
@@ -29,7 +30,7 @@ echodev7/mikrozia
 
 | Tag                                 | Recommended Use            | Notes                             |
 | ----------------------------------- | -------------------------- | --------------------------------- |
-| `echodev7/mikrozia:v2.1.0-mikrozia` | **Production Deployments** | Pinned, immutable release tag.    |
+| `echodev7/mikrozia:v2.5.0-mikrozia` | **Production Deployments** | Pinned, immutable release tag.    |
 | `echodev7/mikrozia:latest`          | Quick testing / Labs       | Tracks the newest stable release. |
 
 ### Supported Architectures
@@ -161,16 +162,16 @@ reconciled with them on every start and is never silently deleted or reset.
 
 ### Step 4: Configure Docker Hub Registry and Add Container
 
-Set the official registry and create the container object using version `v2.1.0-mikrozia`:
+Set the official registry and create the container object using version `v2.5.0-mikrozia`:
 
 ```routeros
 # Set registry and temporary directory for layer extraction
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
 
 # Pull image and add container
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" \
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" \
   interface=veth-mikrozia \
-  root-dir=containers/mikrozia/root-v2.1.0-mikrozia \
+  root-dir=containers/mikrozia/root-v2.5.0-mikrozia \
   mountlists="MIKROZIA_DATA,MIKROZIA_CERT" \
   envlist=MIKROZIA_ENV \
   dns="1.1.1.1,8.8.8.8" \
@@ -373,7 +374,7 @@ Mikrozia never creates RouterOS firewall or NAT rules for certificate validation
    Copy `containers/mikrozia/data/x-ui.db` and `containers/mikrozia/cert/` to a safe location via WinBox Files or SFTP.
 
 2. **Add New Container**:
-   Create a new container with the new version tag and a separate `root-dir` (e.g. `containers/mikrozia/root-v2.1.0-mikrozia`), referencing the same `MIKROZIA_DATA,MIKROZIA_CERT` mountlists and `MIKROZIA_ENV`.
+   Create a new container with the new version tag and a separate `root-dir` (e.g. `containers/mikrozia/root-v2.5.0-mikrozia`), referencing the same `MIKROZIA_DATA,MIKROZIA_CERT` mountlists and `MIKROZIA_ENV`.
 
 3. **Start and Validate**:
    Start the new container. Since the SQLite database is mounted into `/etc/x-ui`, all clients, traffic quotas, and inbounds load immediately.

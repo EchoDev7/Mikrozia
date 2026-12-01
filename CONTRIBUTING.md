@@ -296,7 +296,7 @@ Treat each survivor as one of: a weak test (strengthen it), dead code (remove it
 
 - Release workflow: `.github/workflows/docker.yml`
 - Required GitHub Secrets: `DOCKER_HUB_USERNAME`, `DOCKER_HUB_TOKEN`
-- Release tag format: `v<major>.<minor>.<patch>-mikrozia` (e.g. `v2.1.0-mikrozia`)
+- Release tag format: `v<major>.<minor>.<patch>-mikrozia` (e.g. `v2.5.0-mikrozia`)
 - CI builds and smoke-tests all three architectures before publishing `amd64`, `arm64`, and `arm/v7` images with SBOM, provenance, and digests to `echodev7/mikrozia`.
 
 To build the Docker image locally, pass the pinned version files as build arguments:

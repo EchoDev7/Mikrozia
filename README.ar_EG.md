@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
@@ -31,7 +31,7 @@
 
 صُممت Mikrozia من الأساس وفق عقد **MikroTik RouterOS Container** — مع **CHR `x86_64`** كمنصة مرجعية أولى إلى جانب `arm64/v8` و `arm/v7`. جميع الملفات التنفيذية مثبتة بإصدارات محددة ومتحقق من بصمتها (Checksum) أثناء بناء الصورة، وتُخزن بيانات المستخدم حصرياً على وحدات تخزين دائمة، ويبقى التكامل مع RouterOS شفافاً وقابلاً للتدقيق واختيارياً بالكامل.
 
-### أبرز الميزات في `v2.1.0-mikrozia`
+### أبرز الميزات في `v2.5.0-mikrozia`
 
 - **لوحة نظرة عامة (Overview) أصلية لـ RouterOS:**
   - شبكة متناظرة **2×3 لبطاقات KPI** (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL Certificate`) مع انتقال مباشر عند النقر إلى العملاء والمداخل وإعدادات الشهادات.
@@ -49,6 +49,7 @@
 - **تحديثات داخل اللوحة بدون SSH:** تجهيز الإصدار الجديد والانتقال بنقرة واحدة مع خيار حذف الحاوية السابقة تلقائياً من **Settings → RouterOS → Updates** مع الحفاظ على وحدات التخزين الدائمة.
 - **حساب المدير عبر متغيرات البيئة:** المتغيران `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` هما المصدر المعتمد الوحيد لحساب المدير (لا توجد بيانات دخول افتراضية ولا تُطبع كلمات مرور في السجلات).
 - **AmneziaWG في مساحة المستخدم وحزمة بروتوكولات Xray الكاملة:** تشغيل `amneziawg-go` بالكامل في مساحة المستخدم بجانب VLESS و VMess و Trojan و Shadowsocks و Hysteria2 و TUIC و MASQUE و XHTTP و Reality.
+- **مزامنة الأمان والميزات مع 3x-ui `v3.12.0`:** Xray-core `v26.11.9`، MTProto `mtg` `v1.17.0`، تحصين الجلسات والاشتراكات ومدخلات العقد، **خادم MCP مدمج** (`/panel/api/mcp`، متوقف افتراضيًا)، **REALITY Auto-Failover**، **سجل استخدام وتغييرات العميل**، **حظر أجهزة HWID**، نقطة تنزيل منفصلة لـ XHTTP، سمة تتبع النظام، استيراد Outbound عبر روابط `vpn://` لـ AmneziaWG، وتشخيص Subscription Balancer — كلها متوافقة مع عقد صورة RouterOS غير القابلة للتغيير.
 
 > **ملكية الشبكة:** افتراضياً، لا تنشئ Mikrozia ولا تعدّل أي قواعد جدار ناري أو NAT أو توجيه منافذ أو masquerade أو توجيه في RouterOS. كل من Managed RouterOS NAT وإدارة المنفذ 80 المؤقتة لـ ACME اختيارية بالكامل ومقصورة على القواعد الموسومة بـ Mikrozia فقط.
 
@@ -57,7 +58,7 @@
 ## الإصدار الحالي
 
 ```text
-echodev7/mikrozia:v2.1.0-mikrozia
+echodev7/mikrozia:v2.5.0-mikrozia
 ```
 
 صور OCI متعددة المعماريات المنشورة (مبنية ومختبرة في CI):
@@ -126,7 +127,7 @@ Always pin a versioned tag in production instead of `latest`. (ثبّت دائم
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 انتظر انتهاء الاستخراج ثم شغّل الحاوية:

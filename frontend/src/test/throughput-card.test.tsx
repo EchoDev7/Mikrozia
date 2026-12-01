@@ -82,7 +82,7 @@ describe('ThroughputCard', () => {
     expect(screen.getByText('8.00 KB')).toBeDefined();
     expect(screen.getByText('↑ 0.01 Mb/s')).toBeDefined();
     expect(screen.getByText('↓ 0.02 Mb/s')).toBeDefined();
-    expect(screen.getByText(/peak 0\.03 Mb\/s/i)).toBeDefined();
+    expect(screen.getByText(/peak ↓ 0\.03 Mb\/s · ↑ 0\.02 Mb\/s/i)).toBeDefined();
 
     const hintBtn = screen.getByRole('button', {
       name: /traffic visible from the container network interface/i,

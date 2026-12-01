@@ -1236,6 +1236,23 @@ and `linux/arm/v7`):
   (`/etc/x-ui`, `/root/cert`), `/app/x-ui`, `XUI_*` environment variables, and
   existing database/session compatibility intact.
 
+## Release preparation: `v2.5.0-mikrozia` (2026-12-01, upstream v3.12.0 curated sync)
+
+- **Scope:** Curated, commit-by-commit import of upstream 3x-ui `v3.12.0`
+  security hardening, reliability fixes and features onto Mikrozia; Xray-core
+  `v26.11.9`, `mtg` `v1.17.0`. Wave 1-5 plus follow-up bug-fix batches; no wholesale
+  merge. Full commit-level changelog: `docs/RELEASE_NOTES_v2.5.0-mikrozia.md`.
+- **Invariants preserved:** RouterOS-operator-owned firewall/NAT, immutable image
+  (MCP `list_xray_versions` / `manage_xray install` removed), userspace-only
+  AmneziaWG, `MIKROZIA_ADMIN_*` account ownership, ACME, Managed NAT, persistent
+  mounts. Schema changes additive (3 tables) plus one `SessionSecretRotation` seeder.
+- **Deliberately not imported:** AmneziaWG kernel mode, Fail2ban/iptables, in-place
+  self-update, multi-node refactors (`#7143`, `#7064`), upstream CI.
+- **Verification:** `go build`, `go vet ./...`, `go test ./...`; frontend `typecheck`,
+  `lint`, `build`, and all 237 Vitest files (including previously stale `no-static-message`,
+  `container-history`, `system-strip`, `throughput-card`, and `xhttp-download-form`);
+  docs `typecheck` & 104 tests; 109 Python RouterOS contract tests.
+
 ## New-task template
 
 Add an entry when the project manager authorizes a new bounded task:

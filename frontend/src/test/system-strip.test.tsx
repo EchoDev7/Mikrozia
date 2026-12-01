@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe('SystemStrip', () => {
-  it('renders only Uptime and IP Addresses without Panel RAM or Threads', () => {
+  it('renders RouterOS health, Uptime and IP Addresses without Panel RAM or Threads', () => {
     const status = new Status({
       resourceScope: 'container',
       uptime: 14400,
@@ -25,7 +25,8 @@ describe('SystemStrip', () => {
     );
 
     const cells = container.querySelectorAll('.ov-strip-cell');
-    expect(cells).toHaveLength(2);
+    // RouterOS & NAT Health, Uptime, IP Addresses.
+    expect(cells).toHaveLength(3);
 
     expect(screen.getByText('Uptime')).toBeInTheDocument();
     expect(screen.getByText('Xray')).toBeInTheDocument();

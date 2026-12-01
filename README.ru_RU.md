@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.1.0--mikrozia-2EA043.svg" alt="Release v2.1.0-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
@@ -31,7 +31,7 @@
 
 Mikrozia спроектирована с нуля под контракт **MikroTik RouterOS Container** с **CHR `x86_64`** в качестве эталонной платформы наряду с `arm64/v8` и `arm/v7`. Все бинарные файлы фиксируются по версии и проверяются по контрольным суммам на этапе сборки образа, пользовательские данные хранятся исключительно на постоянных томах, а интеграция с RouterOS остаётся прозрачной, проверяемой и строго опциональной.
 
-### Ключевые возможности `v2.1.0-mikrozia`
+### Ключевые возможности `v2.5.0-mikrozia`
 
 - **Нативный дашборд Overview для RouterOS:**
   - Симметричная **сетка KPI 2×3** (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`) с быстрым переходом по клику к клиентам, инбаундам и настройкам сертификатов.
@@ -49,6 +49,7 @@ Mikrozia спроектирована с нуля под контракт **Mikr
 - **Обновления из панели без SSH:** Загрузка новой версии, переключение в один клик и опциональная автоочистка предыдущего контейнера в **Settings → RouterOS → Updates** с сохранением постоянных томов.
 - **Учётная запись администратора из Environment:** `MIKROZIA_ADMIN_USERNAME` и `MIKROZIA_ADMIN_PASSWORD` — единственный источник учётных данных администратора (без паролей по умолчанию и вывода секретов в логи).
 - **Userspace AmneziaWG и полный стек Xray:** `amneziawg-go` работает полностью в userspace вместе с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP и Reality.
+- **Синхронизация безопасности и функций с 3x-ui `v3.12.0`:** Xray-core `v26.11.9`, MTProto `mtg` `v1.17.0`, усиленные сессии / подписки / входные данные нод, **встроенный MCP-сервер** (`/panel/api/mcp`, по умолчанию выключен), **REALITY Auto-Failover**, **история использования и изменений клиента**, **блокировка устройств HWID**, отдельная точка загрузки XHTTP, тема «как в системе», импорт Outbound по ссылкам `vpn://` для AmneziaWG и диагностика Subscription Balancer — всё адаптировано под неизменяемый контракт RouterOS.
 
 > **Владение сетью:** По умолчанию Mikrozia никогда не создаёт и не изменяет правила firewall, NAT, проброса портов, masquerade, маршрутизации или контроля доступа в RouterOS. Managed RouterOS NAT и временное управление портом 80 для ACME строго опциональны и ограничены правилами с тегами Mikrozia.
 
@@ -57,7 +58,7 @@ Mikrozia спроектирована с нуля под контракт **Mikr
 ## Текущий релиз
 
 ```text
-echodev7/mikrozia:v2.1.0-mikrozia
+echodev7/mikrozia:v2.5.0-mikrozia
 ```
 
 Опубликованные мультиархитектурные OCI-образы (собраны и протестированы в CI):
@@ -126,7 +127,7 @@ Always pin a versioned tag in production instead of `latest`. *(В продак�
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.1.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.1.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 Дождитесь распаковки и запустите контейнер:

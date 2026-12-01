@@ -47,6 +47,7 @@ interface CertificatesPaneProps {
 
 export default function CertificatesPane({ allSetting, updateSetting }: CertificatesPaneProps) {
   const { t, i18n } = useTranslation();
+  const [messageApi, messageContextHolder] = message.useMessage();
   const [status, setStatus] = useState<ACMEStatusResponse | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
 
@@ -131,11 +132,11 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
   const handleIssue = async () => {
     const trimmedDomain = domain.trim();
     if (!trimmedDomain) {
-      message.warning(t('pages.settings.acmeDomainRequired'));
+      messageApi.warning(t('pages.settings.acmeDomainRequired'));
       return;
     }
     if (mode === 'dns-01' && !cfToken.trim()) {
-      message.warning(t('pages.settings.acmeCfTokenRequired'));
+      messageApi.warning(t('pages.settings.acmeCfTokenRequired'));
       return;
     }
 
@@ -217,221 +218,224 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
   const routerosReady = Boolean(status?.routerosReady);
 
   return (
-    <Space orientation="vertical" size={16} style={{ width: '100%', marginBottom: 16 }}>
-      <Card
-        size="small"
-        title={
-          <Space size={8}>
-            <SafetyCertificateOutlined aria-hidden />
-            <span>{t('pages.settings.acmeTitle')}</span>
-          </Space>
-        }
-        extra={
-          <Button
-            size="small"
-            icon={<ReloadOutlined aria-hidden />}
-            loading={loadingStatus}
-            onClick={() => void loadStatus()}
-          />
-        }
-      >
-        <Space orientation="vertical" size={14} style={{ width: '100%' }}>
-          <Typography.Text type="secondary">{t('pages.settings.acmeDesc')}</Typography.Text>
-
-          {status && !status.toolInstalled && (
-            <Alert type="info" showIcon title={t('pages.settings.acmeToolMissing')} />
-          )}
-
-          <div>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
-              {t('pages.settings.acmeMethod')}
-            </Typography.Text>
-            <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
-              value={mode}
-              onChange={(e) => setMode(e.target.value)}
-              options={[
-                { label: t('pages.settings.acmeMethodHttp01'), value: 'http-01' },
-                { label: t('pages.settings.acmeMethodDns01'), value: 'dns-01' },
-              ]}
-            />
-          </div>
-
-          <div>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
-              {t('pages.settings.acmeTarget')}
-            </Typography.Text>
-            <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
-              value={target}
-              disabled={issuing}
-              onChange={(e) => setTarget(e.target.value)}
-              options={[
-                { label: t('pages.settings.acmeTargetBoth'), value: 'both' },
-                { label: t('pages.settings.acmeTargetPanel'), value: 'panel' },
-                { label: t('pages.settings.acmeTargetSub'), value: 'sub' },
-              ]}
-            />
-            <div style={{ marginTop: 4 }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t('pages.settings.acmeTargetHint')}
-              </Typography.Text>
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: 12,
-            }}
-          >
-            <div>
-              <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
-                {t('pages.settings.acmeDomain')}
-              </Typography.Text>
-              <Input
-                aria-label={t('pages.settings.acmeDomain')}
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                placeholder={t('pages.settings.acmeDomainPlaceholder')}
-                disabled={issuing}
-              />
-            </div>
-            <div>
-              <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
-                {t('pages.settings.acmeEmail')}
-              </Typography.Text>
-              <Input
-                aria-label={t('pages.settings.acmeEmail')}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('pages.settings.acmeEmailPlaceholder')}
-                disabled={issuing}
-              />
-            </div>
-          </div>
-
-          {mode === 'http-01' ? (
-            <div>
-              <Checkbox
-                checked={routerosReady && autoOpenPort80}
-                disabled={!routerosReady || issuing}
-                onChange={(e) => setAutoOpenPort80(e.target.checked)}
-              >
-                {t('pages.settings.acmeAutoPort80')}
-              </Checkbox>
-              {!routerosReady && (
-                <div>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {t('pages.settings.acmeAutoPort80NotReady')}
-                  </Typography.Text>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div>
-              <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
-                {t('pages.settings.acmeCfToken')}
-              </Typography.Text>
-              <Input.Password
-                aria-label={t('pages.settings.acmeCfToken')}
-                value={cfToken}
-                onChange={(e) => setCfToken(e.target.value)}
-                placeholder={t('pages.settings.acmeCfTokenPlaceholder')}
-                disabled={issuing}
-                autoComplete="new-password"
-              />
-            </div>
-          )}
-
-          <div>
+    <>
+      {messageContextHolder}
+      <Space orientation="vertical" size={16} style={{ width: '100%', marginBottom: 16 }}>
+        <Card
+          size="small"
+          title={
+            <Space size={8}>
+              <SafetyCertificateOutlined aria-hidden />
+              <span>{t('pages.settings.acmeTitle')}</span>
+            </Space>
+          }
+          extra={
             <Button
-              type="primary"
-              icon={<SafetyCertificateOutlined aria-hidden />}
-              loading={issuing}
-              onClick={() => void handleIssue()}
-            >
-              {issuing ? t('pages.settings.acmeIssuing') : t('pages.settings.acmeIssueBtn')}
-            </Button>
-          </div>
-
-          {feedback && (
-            <Alert
-              type={feedback.type}
-              showIcon
-              title={feedback.title}
-              description={feedback.description}
+              size="small"
+              icon={<ReloadOutlined aria-hidden />}
+              loading={loadingStatus}
+              onClick={() => void loadStatus()}
             />
-          )}
+          }
+        >
+          <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+            <Typography.Text type="secondary">{t('pages.settings.acmeDesc')}</Typography.Text>
 
-          {status && status.domains.length > 0 && (
-            <div style={{ borderTop: '1px solid var(--ant-color-border)', paddingTop: 12 }}>
-              <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-                {t('pages.settings.acmeIssuedDomains')}
+            {status && !status.toolInstalled && (
+              <Alert type="info" showIcon title={t('pages.settings.acmeToolMissing')} />
+            )}
+
+            <div>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                {t('pages.settings.acmeMethod')}
               </Typography.Text>
-              <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                {status.domains.map((d) => {
-                  const onPanel =
-                    Boolean(d.certPath) &&
-                    (status.webCertFile === d.certPath || allSetting.webCertFile === d.certPath);
-                  const onSub =
-                    Boolean(d.certPath) &&
-                    (status.subCertFile === d.certPath || allSetting.subCertFile === d.certPath);
-                  const boundLabel =
-                    onPanel && onSub
-                      ? t('pages.settings.acmeBoundBoth')
-                      : onPanel
-                        ? t('pages.settings.acmeBoundPanel')
-                        : onSub
-                          ? t('pages.settings.acmeBoundSub')
-                          : '';
-                  return (
-                    <div
-                      key={d.domain}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        border: '1px solid var(--ant-color-border)',
-                      }}
-                    >
-                      <Space size={8} wrap>
-                        <Typography.Text strong>{d.domain}</Typography.Text>
-                        {boundLabel && <Tag color="purple">{boundLabel}</Tag>}
-                        <Tag color={d.mode === 'dns-01' ? 'blue' : 'default'}>
-                          {d.mode === 'dns-01' ? 'DNS-01' : 'HTTP-01'}
-                        </Tag>
-                        <Tag color={d.autoRenew ? 'success' : 'default'}>
-                          {d.autoRenew
-                            ? t('pages.settings.acmeAutoRenewTag')
-                            : t('pages.settings.acmeManualRenewTag')}
-                        </Tag>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          {formatExpiry(d.expiry)}
-                        </Typography.Text>
-                      </Space>
-                      <Button
-                        size="small"
-                        loading={renewingDomain === d.domain}
-                        onClick={() => void handleRenew(d.domain, d.mode)}
-                      >
-                        {t('pages.settings.acmeRenewBtn')}
-                      </Button>
-                    </div>
-                  );
-                })}
-              </Space>
+              <Radio.Group
+                optionType="button"
+                buttonStyle="solid"
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+                options={[
+                  { label: t('pages.settings.acmeMethodHttp01'), value: 'http-01' },
+                  { label: t('pages.settings.acmeMethodDns01'), value: 'dns-01' },
+                ]}
+              />
             </div>
-          )}
-        </Space>
-      </Card>
-    </Space>
+
+            <div>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
+                {t('pages.settings.acmeTarget')}
+              </Typography.Text>
+              <Radio.Group
+                optionType="button"
+                buttonStyle="solid"
+                value={target}
+                disabled={issuing}
+                onChange={(e) => setTarget(e.target.value)}
+                options={[
+                  { label: t('pages.settings.acmeTargetBoth'), value: 'both' },
+                  { label: t('pages.settings.acmeTargetPanel'), value: 'panel' },
+                  { label: t('pages.settings.acmeTargetSub'), value: 'sub' },
+                ]}
+              />
+              <div style={{ marginTop: 4 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('pages.settings.acmeTargetHint')}
+                </Typography.Text>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 12,
+              }}
+            >
+              <div>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                  {t('pages.settings.acmeDomain')}
+                </Typography.Text>
+                <Input
+                  aria-label={t('pages.settings.acmeDomain')}
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                  placeholder={t('pages.settings.acmeDomainPlaceholder')}
+                  disabled={issuing}
+                />
+              </div>
+              <div>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                  {t('pages.settings.acmeEmail')}
+                </Typography.Text>
+                <Input
+                  aria-label={t('pages.settings.acmeEmail')}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t('pages.settings.acmeEmailPlaceholder')}
+                  disabled={issuing}
+                />
+              </div>
+            </div>
+
+            {mode === 'http-01' ? (
+              <div>
+                <Checkbox
+                  checked={routerosReady && autoOpenPort80}
+                  disabled={!routerosReady || issuing}
+                  onChange={(e) => setAutoOpenPort80(e.target.checked)}
+                >
+                  {t('pages.settings.acmeAutoPort80')}
+                </Checkbox>
+                {!routerosReady && (
+                  <div>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {t('pages.settings.acmeAutoPort80NotReady')}
+                    </Typography.Text>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+                  {t('pages.settings.acmeCfToken')}
+                </Typography.Text>
+                <Input.Password
+                  aria-label={t('pages.settings.acmeCfToken')}
+                  value={cfToken}
+                  onChange={(e) => setCfToken(e.target.value)}
+                  placeholder={t('pages.settings.acmeCfTokenPlaceholder')}
+                  disabled={issuing}
+                  autoComplete="new-password"
+                />
+              </div>
+            )}
+
+            <div>
+              <Button
+                type="primary"
+                icon={<SafetyCertificateOutlined aria-hidden />}
+                loading={issuing}
+                onClick={() => void handleIssue()}
+              >
+                {issuing ? t('pages.settings.acmeIssuing') : t('pages.settings.acmeIssueBtn')}
+              </Button>
+            </div>
+
+            {feedback && (
+              <Alert
+                type={feedback.type}
+                showIcon
+                title={feedback.title}
+                description={feedback.description}
+              />
+            )}
+
+            {status && status.domains.length > 0 && (
+              <div style={{ borderTop: '1px solid var(--ant-color-border)', paddingTop: 12 }}>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+                  {t('pages.settings.acmeIssuedDomains')}
+                </Typography.Text>
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  {status.domains.map((d) => {
+                    const onPanel =
+                      Boolean(d.certPath) &&
+                      (status.webCertFile === d.certPath || allSetting.webCertFile === d.certPath);
+                    const onSub =
+                      Boolean(d.certPath) &&
+                      (status.subCertFile === d.certPath || allSetting.subCertFile === d.certPath);
+                    const boundLabel =
+                      onPanel && onSub
+                        ? t('pages.settings.acmeBoundBoth')
+                        : onPanel
+                          ? t('pages.settings.acmeBoundPanel')
+                          : onSub
+                            ? t('pages.settings.acmeBoundSub')
+                            : '';
+                    return (
+                      <div
+                        key={d.domain}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: '1px solid var(--ant-color-border)',
+                        }}
+                      >
+                        <Space size={8} wrap>
+                          <Typography.Text strong>{d.domain}</Typography.Text>
+                          {boundLabel && <Tag color="purple">{boundLabel}</Tag>}
+                          <Tag color={d.mode === 'dns-01' ? 'blue' : 'default'}>
+                            {d.mode === 'dns-01' ? 'DNS-01' : 'HTTP-01'}
+                          </Tag>
+                          <Tag color={d.autoRenew ? 'success' : 'default'}>
+                            {d.autoRenew
+                              ? t('pages.settings.acmeAutoRenewTag')
+                              : t('pages.settings.acmeManualRenewTag')}
+                          </Tag>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatExpiry(d.expiry)}
+                          </Typography.Text>
+                        </Space>
+                        <Button
+                          size="small"
+                          loading={renewingDomain === d.domain}
+                          onClick={() => void handleRenew(d.domain, d.mode)}
+                        >
+                          {t('pages.settings.acmeRenewBtn')}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </Space>
+              </div>
+            )}
+          </Space>
+        </Card>
+      </Space>
+    </>
   );
 }
