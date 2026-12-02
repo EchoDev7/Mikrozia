@@ -52,7 +52,10 @@ html > body[data-scroll-locked] {
 [dir='rtl'] article h1,
 [dir='rtl'] article h2,
 [dir='rtl'] article h3,
-[dir='rtl'] article h4 {
-  unicode-bidi: plaintext;
-  text-align: start;
+[dir='rtl'] article h4,
+[dir='rtl'] article h5,
+[dir='rtl'] article h6 {
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-align: right;
 }
