@@ -23,27 +23,22 @@ icon: ShieldCheck
 
 ## ۱. لیست کشویی ترنسپورت (`Transmission / Network`)
 
-*(توجه: در پروتکل‌های `Hysteria2`، `TUIC`، `AmneziaWG`، `WireGuard`، `MTProto` و `MASQUE` ترنسپورت ثابت است و منوی کشویی `Transmission` نمایش داده نمی‌شود.)*
+*(توجه: در پروتکل‌های `Hysteria2`، `AmneziaWG`، `WireGuard`، `MTProto` و `TUIC` منوی کشویی `Transmission` نمایش داده نمی‌شود؛ در `Hysteria2` تنظیمات انتقال مستقیماً در تب `Stream` قرار دارند.)*
 
 ### الف) `XHTTP` — پیشنهاد شماره ۱ برای عبور از `DPI` ایران
 
 مدرن‌ترین ترنسپورت `Xray` که ترافیک را کاملاً شبیه درخواست‌های عادی `HTTP/2` یا `HTTP/3` ارسال می‌کند و قابلیت تفکیک مسیر آپلود و دانلود را دارد:
 
-- **هاست (`Host`) و مسیر (`Path`):** دامنه و آدرس `URL` (مثلاً `/api/v2/stream`). در حالت `REALITY` معمولاً خالی یا مسیر طبیعی بگذارید؛ **پشت `CDN`** حتماً دامنه یا ساب‌دامین خودتان را در `Host` بنویسید.
-- **حالت (`Mode`):**
-  - `auto` *(توصیه‌شده)*: کلاینت بهترین روش (`packet-up`، `stream-up` یا `stream-one`) را خودکار انتخاب می‌کند.
-  - `packet-up`: آپلود را به بسته‌های کوچک `POST` جداگانه می‌شکند و دانلود را یک‌جا می‌آورد. **بهترین سازگاری با `Cloudflare` و `DPI` سخت‌گیر.**
-  - `stream-up` و `stream-one`: ارسال جریانی پرسرعت برای اتصال مستقیم بدون `CDN`. *(نکته شرطی: در حالت `stream-one` گزینه «دانلود جداگانه» غیرفعال می‌شود.)*
-- **تنظیمات آپلود (`scMaxEachPostBytes`، `scMaxBufferedPosts`، `scMinPostsIntervalMs`، `scStreamUpServerSecs`):** کنترل حجم هر بسته `POST` و فاصله زمانی بین آن‌ها در حالت `packet-up`/`stream-up` (در حالت عادی پیش‌فرض پنل عالی است).
-- **`Padding` و مبهم‌سازی (`xPaddingBytes`، `xPaddingObfsMode`، `xPaddingKey`، `xPaddingHeader`، `xPaddingPlacement`، `xPaddingMethod`):** به هدر یا بدنه درخواست‌های `HTTP` بایت‌های تصادفی اضافه می‌کند تا `DPI` نتواند اندازه ثابت بسته‌ها را تشخیص دهد.
-- **نشست (`sessionIDPlacement`، `sessionIDKey`، `sessionIDTable`):** محل قرارگیری شناسه نشست (`path`، `query`، `header`، `cookie`). انتخاب `header` یا `cookie` طبیعی‌تر است.
-- **کنترل تکه‌های آپلود (`noGRPCHeader`، `uplinkChunkSize`):** مقدار `uplinkChunkSize` (مثلاً `512-1024`) اندازه تکه‌های آپلود را در `packet-up` متغیر می‌کند.
-- **کنترل مالتی‌پلکس (`XMUX`):** با روشن کردن `XMUX`، فیلدهای `maxConcurrency`، `maxConnections`، `cMaxReuseTimes`، `hMaxRequestTimes`، `hMaxReusableSecs` و `hKeepAlivePeriod` باز می‌شوند. این گزینه‌ها باعث می‌شوند اتصالات طولانی‌مدت به‌صورت منظم بسته و تازه شوند تا `DPI` به اتصال‌های چندساعته مشکوک نشود.
-- **اندپوینت دانلود جداگانه (`Separate Download` — ویژگی `v2.5.0`):**
-  - با فعال کردن آن، فیلدهای مستقل `Address`، `Port`، `Host`، `Path`، `Security` (`tls` یا `reality`)، `SNI`، `Public Key`، `Fingerprint` و `Short ID` برای مسیر دانلود ظاهر می‌شوند!
-  - *کاربرد طلایی در ایران:* می‌توانید آپلود سبک را از یک مسیر مستقیم بفرستید و دانلود حجیم را از پشت یک `CDN` یا سرور دیگر بگیرید.
-
-> **بهترین مقادیر `XHTTP` برای ایران:** `Mode = auto` (یا `packet-up` پشت `CDN`)، `Path` شبیه مسیر عادی وب (مثل `/assets/v2/sync`)، روشن کردن `XMUX` با مقادیر پیش‌فرض پنل.
+| گزینه در `XHTTP` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`Host` و `Path`** | دامنه و مسیر `URL` (مثل `/api/v2/stream`). | در `REALITY` خالی یا مسیر طبیعی؛ **پشت `CDN`** حتماً دامنه خودتان را در `Host` بگذارید. |
+| **`Mode`** | نحوه ارسال داده: `auto` (انتخاب خودکار)، `packet-up` (بسته‌های `POST` جدا)، `stream-up` و `stream-one` (جریانی). *(در `stream-one` دانلود جداگانه غیرفعال می‌شود.)* | **`auto`** (یا **`packet-up`** پشت `Cloudflare`). |
+| **تنظیمات آپلود (`scMaxEachPostBytes`, `scMaxBufferedPosts`, ...)** | کنترل اندازه هر بسته `POST` و فاصله زمانی بین آن‌ها در حالت `packet-up`/`stream-up`. | پیش‌فرض پنل (`Max Buffered = 30`). |
+| **`Padding Bytes` و `Padding Obfs Mode`** | اضافه کردن بایت‌های تصادفی (`100-1000`) به هدر یا بدنه `HTTP` تا سایز بسته‌ها ثابت نماند. | پیش‌فرض `100-1000` برای شکستن الگوی سایز در `DPI`. |
+| **نشست و هدرها (`Session Placement`, `Uplink HTTP Method`, `No SSE/gRPC Header`)** | محل شناسه نشست (`path`/`query`/`header`/`cookie`)، متد آپلود (`POST`) و حذف هدرهای اضافه. | در صورت نیاز `header` یا `cookie` طبیعی‌تر است؛ بقیه پیش‌فرض. |
+| **`XMUX`** *(کلید بازشونده)* | باز کردن `Max concurrency`، `Max connections` (`3`)، `Max reuse times`، `Max request times` (`600-900`)، `Max reusable secs` (`1800-3000`) و `Keep alive`. | **روشن (`ON`)** با مقادیر پیش‌فرض تا اتصال‌های طولانی مرتب تازه شوند و `DPI` شک نکند. |
+| **`Use separate download`** *(کلید بازشونده — `v2.5.0`)* | مسیر دانلود (`Download`) را از یک سرور/پورت/`CDN` مستقل (`Address`, `Port`, `Security`, `SNI`, ...) می‌آورد و آپلود از مسیر اصلی می‌رود. | عالی برای سناریوهای ترکیبی (آپلود مستقیم + دانلود از `CDN`). |
+| **`QUIC Params`** *(کلید بازشونده)* | تنظیمات پیشرفته `QUIC` (`Congestion = BBR`، `UDP Hop`، `Idle Timeout`، `Stream/Conn Window`). | در حالت عادی **خاموش (`OFF`)** مگر در تنظیمات تخصصی `HTTP/3`. |
 
 ---
 
@@ -70,7 +65,7 @@ icon: ShieldCheck
 
 - **`gRPC`:** دارای فیلدهای `Service Name`، `Authority` و `Multi Mode` (افزایش سرعت اتصال هم‌زمان). مناسب برای اتصال مستقیم یا پشت `CDN`های سازگار با `HTTP/2 gRPC`؛ هرچند در برابر `DPI` ایران، `XHTTP` جدیدتر و مقاوم‌تر است.
 - **`mKCP`:** انتقال مبتنی بر `UDP` با تنظیمات `MTU`، `TTI (ms)`، `Uplink/Downlink Capacity`، `Congestion`، `Write/Read Buffer` و `Seed`. هنگام انتخاب `mKCP`، ماسک `mkcp-legacy` خودکار به `FinalMask` اضافه می‌شود. امروزه به‌جای `mKCP`، پروتکل‌های `Hysteria2` یا `TUIC v5` سرعت و امنیت بسیار بالاتری دارند.
-- **`XDRIVE` *(شرطی — فقط در `VLESS` ظاهر می‌شود)*:** ترنسپورت تخصصی انتقال داده مبتنی بر ذخیره‌سازی؛ در این حالت بخش `Security` به‌صورت خودکار غیرفعال (`none`) می‌شود. برای سناریوهای معمولی نیازی به آن ندارید.
+- **`XDRIVE` *(شرطی — فقط در `VLESS` ظاهر می‌شود)*:** ترنسپورت تخصصی انتقال داده از طریق فضای ابری یا پوشه محلی (`Storage service`: `Google Drive` / `Local folder` / `Custom template`، همراه با `Remote folder`، `Client ID`، `Client secret`، `Refresh token` و تنظیمات اختیاری `Front address/port`، `Segment size`، `Flush/Poll/Eager/Missing/TTL/Concurrency`)؛ در این حالت بخش `Security` به‌صورت خودکار غیرفعال (`none`) می‌شود. برای سناریوهای معمولی نیازی به آن ندارید.
 
 ---
 
@@ -82,52 +77,48 @@ icon: ShieldCheck
 
 `REALITY` بدون نیاز به خرید دامنه، ترافیک شما را کاملاً شبیه اتصال واقعی به یک وب‌سایت معتبر خارجی جلوه می‌دهد:
 
-- **تارگت (`Target`):** آدرس و پورت یک سایت معتبر و سریع که از **`TLS 1.3`** و **`HTTP/2` (`h2`)** پشتیبانی کند (مثل `www.cloudflare.com:443` یا سایت‌های بزرگ اروپایی نزدیک به سرور شما).
-  - **ابزار اسکنر تارگت (`Target Scanner`):** دکمه اسکنر داخل همین تب، کیفیت `TLS`، `ALPN`، `Curve` و پینگ تارگت را برای شما تست می‌کند تا بهترین تارگت را پیدا کنید.
-- **`SNI` (`Server Names`):** همان دامنه تارگت (می‌توانید چند ساب‌دامین مشابه با کاما وارد کنید).
-- **اثرانگشت (`uTLS Fingerprint`):** شبیه‌سازی مرورگر کلاینت (`chrome`، `firefox`، `safari`، `ios`، `random`، `randomized`). برای کاربران عمومی **`chrome`** یا **`random`** بهترین انتخاب است.
-- **کلید خصوصی و عمومی (`Private Key` / `Public Key`):** با دکمه `Get New Key` ساخته می‌شوند (`Public Key` داخل لینک کاربر می‌رود و `Private Key` فقط در سرور می‌ماند).
-- **`Short IDs`:** رشته‌های هگز کوتاه (مثلاً `a1b2c3d4`)؛ با دکمه تصادفی‌ساز ساخته می‌شوند.
-- **`SpiderX`:** مسیر اولیه خزش (مثلاً `/`).
-- **`ML-DSA-65` (`mldsa65Seed` / `mldsa65Verify`):** کلید امضای پسا-کوانتومی اختیاری برای امنیت بیشتر در کلاینت‌های جدید.
-- **محدودیت سرعت `Fallback` (`Limit Fallback Upload/Download`):** فیلدهای `afterBytes`، `bytesPerSec` و `burstBytesPerSec` برای جلوگیری از سوءاستفاده اسکنرها از پهنای باند سرور شما هنگام وصل شدن به تارگت.
-- **گزینه‌های کنترلی (`Show`، `xver`، `Max Time Diff`، `Min/Max Client Ver`):** در حالت عادی `Show = false` و `xver = 0` بماند.
+| گزینه در تب `REALITY` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`Target`** *(+ `Scan` / `Find Targets`)* | آدرس و پورت یک سایت واقعی و سریع دارای `TLS 1.3` و `HTTP/2` (`h2`). با دکمه‌های `Scan` و `Find Targets` کیفیت تارگت را تست کنید. | یک سایت معتبر و سریع نزدیک به سرور شما (مثلاً `www.cloudflare.com:443` یا سایت‌های بزرگ اروپایی). |
+| **`SNI` (`Server Names`)** | همان دامنه تارگت (می‌توانید چند ساب‌دامین مشابه را هم اضافه کنید). | دقیقاً مطابق دامنه `Target`. |
+| **`uTLS` (`Fingerprint`)** | شبیه‌سازی امضای مرورگر واقعی کلاینت (`chrome`، `firefox`، `safari`، `ios`، `android`، `edge`، `random`، `randomized`). | **`chrome`** یا **`random`** |
+| **`Public Key` / `Private Key`** | کلیدهای رمزنگاری `REALITY` (با دکمه `Get New Cert` تولید می‌شوند). | حتماً با `Get New Cert` بسازید (`Private Key` محرمانه می‌ماند). |
+| **`Short IDs` و `SpiderX`** | شناسه هگز کوتاه (مثلاً `a1b2c3d4`) و مسیر خزش اولیه (`/`). | با دکمه‌های **`Regenerate`** بسازید. |
+| **`mldsa65 Seed` / `Verify`** | کلید امضای پسا-کوانتومی اختیاری (`Get New Seed`) برای امنیت بالاتر در کلاینت‌های جدید. | اختیاری؛ در صورت پشتیبانی کلاینت‌هایتان تولید کنید. |
+| **`Limit Fallback`** *(بازشونده)* | محدودیت سرعت دانلود/آپلود (`After Bytes`، `Bytes Per Sec`، `Burst`) برای جلوگیری از سوءاستفاده اسکنرها. | در حالت عادی بدون تغییر یا محدودیت ملایم. |
+| **`Show`، `Xver`، `Max Time Diff`، `Client Ver`، `Master Key Log`** | گزینه‌های دیباگ، `Proxy Protocol` و کنترل نسخه/ساعت کلاینت. | `Show = false`، `Xver = 0`، بقیه خالی. |
+| **`Replace automatically` (`Auto-Failover`)** *(+ `Find spares` / `Test all`)* | پایش خودکار تارگت اصلی هر ۱۰ دقیقه و سوئیچ خودکار به لیست `Spare targets` در صورت مسدود شدن. | **روشن (`ON`)** همراه با ۲ تا ۳ تارگت ذخیره تست‌شده با `Test all`. |
 
 <Callout type="warn">
   **وابستگی حیاتی `REALITY` به ساعت روتر:** اگر ساعت کانتینر و روتر بیش از ۶۰ ثانیه با ساعت جهانی اختلاف داشته باشد، اتصال `REALITY` برقرار نمی‌شود! حتماً `NTP Client` روتر میکروتیک را مطابق [فصل ۱](/fa/docs/panel-guide/01-overview-dashboard) فعال کنید.
 </Callout>
 
-#### قابلیت `REALITY Auto-Failover` (`RealityWatchSection` در `v2.5.0`)
-
-در پایین تنظیمات `REALITY` می‌توانید پایش خودکار تارگت را روشن کنید:
-- **وضعیت فعلی (`Status`):** سلامت تارگت اصلی را نمایش می‌دهد.
-- **سوییچ خودکار (`Auto-Failover`):** با روشن کردن آن، `Mikrozia` هر ۱۰ دقیقه تارگت اصلی را بررسی می‌کند و اگر مسدود یا کند شود، به‌صورت خودکار به یکی از **تارگت‌های ذخیره (`Spares`)** سوئیچ می‌کند *(بهتر است `SNI` تارگت‌های ذخیره را هم در `Server Names` بگذارید یا کاربران از لینک اشتراک `Subscription` استفاده کنند)*.
-
 ---
 
 ### ب) `TLS` — نیازمند دامنه و گواهی `SSL` (برای `CDN`، `Trojan`، `Hysteria2` و `TUIC`)
 
-- **دامنه سرور (`SNI` / `Server Name`):** نام دامنه یا ساب‌دامینی که به سرور شما (یا `CDN`) متصل است.
-- **گواهینامه (`Certificate`):** دو حالت انتخابی دارد:
-  - **مسیر فایل (`Certificate Path`):** مسیر `/root/cert/<domain>/fullchain.pem` و `privkey.pem` (دکمه **`Set Default Cert`** مسیر گواهی صادرشده با `ACME` پنل را با یک کلیک پر می‌کند! آموزش صدور گواهی در [گواهی‌های `TLS`](/fa/docs/config/ssl-certificates)).
-  - **محتوای متنی (`Certificate Content`):** وارد کردن مستقیم متن کلید عمومی و خصوصی.
-  - تنظیمات اضافی گواهی: `OCSP Stapling`، `One Time Loading`، `Usage` و `Build Chain`.
-- **رد کردن `SNI` ناشناس (`Reject Unknown SNI`):** *بسیار مهم برای ضد `DPI`!* اگر کسی مستقیماً با `IP` یا دامنه اشتباه سراغ پورت سرور بیاید، اتصال را رد می‌کند تا گواهی دامنه اصلی شما لو نرود.
-- **`ALPN` و نسخه `TLS` (`Min/Max Version`، `Cipher Suites`):** برای `XHTTP`/`RAW` مقدار `h2,http/1.1`، برای `WebSocket` مقدار `http/1.1`، و برای `Hysteria2`/`TUIC` مقدار `h3` بگذارید.
-- **`uTLS Fingerprint`:** شبیه‌سازی مرورگر در لایه `TLS`.
-- **تایید گواهی کلاینت (`Pinned Peer Cert SHA256` / `Verify Peer Cert By Name`):** جلوگیری از حمله `MITM`.
-- **`ECH` (`Encrypted Client Hello`):** شامل `echConfigList`، `echServerKeys` (با دکمه تولید و پاک‌سازی) و `echSockopt` (`dialerProxy`، `domainStrategy`، `tcpFastOpen`، `tcpMptcp`، `tcpcongestion`) برای مخفی کردن حتی نام `SNI` در شبکه‌های سازگار.
+| گزینه در تب `TLS` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`SNI`** | نام دامنه یا ساب‌دامینی که به سرور یا `CDN` متصل است. | دامنه واقعی ثبت‌شده روی سرور یا `Cloudflare`. |
+| **`Digital Certificate`** (`File Path` / `Content`) | مسیر فایل گواهی (`/root/cert/<domain>/fullchain.pem` و `privkey.pem`) یا متن کلید، همراه با `OCSP Stapling`، `One Time Loading` و `Usage Option`. | روی `File Path` بگذارید و با دکمه **`Set Cert from Panel`** گواهی `ACME` را ست کنید ([گواهی‌های `TLS`](/fa/docs/config/ssl-certificates)). |
+| **`Reject Unknown SNI`** | اگر کسی با `IP` یا دامنه اشتباه سراغ سرور بیاید، اتصال را رد می‌کند تا گواهی دامنه شما لو نرود. | **روشن (`ON`)** — بسیار مهم برای ضد `DPI`. |
+| **`ALPN` و `Min/Max Version` و `uTLS`** | پروتکل وب مجاز، نسخه `TLS` (`1.2` تا `1.3`) و اثرانگشت مرورگر. | برای `XHTTP`/`RAW`: `h2,http/1.1`، برای `WS`: `http/1.1`، برای `Hysteria2`/`TUIC`: `h3`. `uTLS = chrome`. |
+| **`Disable System Root` / `Session Resumption` / `Master Key Log`** | تنظیمات پیشرفته ریشه گواهی، نشست `TLS` و لاگ کلید دیباگ. | در حالت عادی بدون تغییر بگذارید. |
+| **`Pinned Peer Cert SHA-256` / `Verify Peer Cert By Name`** | قفل کردن هش گواهی (`Fill from cert` / `xray tls ping`) برای جلوگیری از حمله `MITM`. | در صورت نیاز به امنیت مضاعف کلاینت تنظیم شود. |
+| **`ECH` (`Config List` / `Key` / `Sockopt`)** | مخفی کردن نام `SNI` هنگام Handshake؛ همراه با ابزار کمکی **`Cloudflare dynamic ECH`** (`Preset` مثل `AliDNS` + `Apply`) و دکمه `Get New ECH Cert`. | روی `Cloudflare` قابل تست است؛ در غیر این صورت خالی بگذارید. |
 
 ---
 
 ## ۳. `FinalMask`، `Sockopt` و `Fallbacks`
 
-- **`FinalMask` (`FinalMaskField`):** لایه مبهم‌سازی روی بسته‌های `TCP`/`UDP` (مانند `salamander` برای `Hysteria2` جهت مخفی‌سازی `QUIC`، یا `mkcp-legacy`، `xdns` و `udpHop` برای تغییر پورت پویا در `UDP`). *برای `Tunnel` نمایش داده نمی‌شود.*
+- **`FinalMask` (`TCP Masks` و `UDP Masks`):** لایه مبهم‌سازی روی بسته‌های شبکه (*برای `Tunnel` نمایش داده نمی‌شود*):
+  - **`TCP Masks` (۵ نوع):** `Fragment` (تکه‌تکه کردن بسته‌های `TCP` برای عبور از `DPI` با فیلدهای `Packets`، `Lengths`، `Delays`، `Max Split`)، `Header Custom`، `Sudoku`، `XMC (Minecraft)` و `Filter (source IPs)`.
+  - **`UDP Masks` (۸ نوع روی `mKCP` و `Hysteria2`):** `mKCP Legacy`، `xDNS`، `xICMP`، `Realm`، `Header Custom`، `Noise`، `Sudoku`، `Filter (source IPs)` (و `Salamander` در `Hysteria2`).
 - **`Sockopt` (`SockoptForm`):**
-  - **دریافت `IP` واقعی کلاینت (`Real Client IP`):** اگر پشت `Cloudflare` یا `Nginx` هستید و هدر `X-Forwarded-For` یا `CF-Connecting-IP` دریافت می‌کنید، برای ثبت درست `IP` واقعی کاربران روشن کنید.
-  - **پارامترهای `TCP` (`Keep-Alive`، `Max Seg`، `User Timeout`، `Window Clamp`، `TCP Fast Open`):** در حالت عادی تنظیمات پیش‌فرض پایدارتر است.
+  - **دریافت `IP` واقعی کلاینت (`Real client IP`):** دارای ۳ پیش‌تنظیم آماده `Off / direct`، `Cloudflare CDN` و `L4 relay / Spectrum (PROXY)`، به همراه لیست `Trusted X-Forwarded-For` (`CF-Connecting-IP`، `X-Real-IP`، `True-Client-IP`، `X-Client-IP`).
+  - **پارامترهای `TCP` و شبکه:** `Route Mark`، `TCP Keep Alive Interval/Idle`، `TCP Max Seg`، `TCP User Timeout`، `TCP Window Clamp`، `Proxy Protocol`، `TCP Fast Open`، `Penetrate`، `V6 Only`، `TProxy` (`Off`/`Redirect`/`TProxy`) و `Custom sockopt` (`Add custom option`).
   - **هشدار مهم `RouterOS` درباره `TCP Congestion (BBR)`:** در کانتینر `RouterOS`، کرنل میکروتیک ماژول `tcp_bbr` را به داخل کانتینر نمی‌دهد؛ بنابراین `Mikrozia` این گزینه را روی `OS Default (Unset)` نگه می‌دارد تا خطای کرنل رخ ندهد.
-- **`Fallbacks` (`FallbacksCard`):** فقط در `VLESS` و `Trojan` روی `RAW/TCP + TLS` ظاهر می‌شود و ترافیک مشکوک یا مرورگرهای عادی را به یک وب‌سایت واقعی یا اینباند دیگر هدایت می‌کند.
+- **`Fallbacks` (`FallbacksCard`):** فقط در `VLESS` و `Trojan` روی `RAW/TCP + TLS/REALITY` ظاهر می‌شود و ترافیک مشکوک یا مرورگرهای عادی را به یک وب‌سایت واقعی یا اینباند دیگر هدایت می‌کند.
 
 ---
 
