@@ -733,6 +733,7 @@ class DocsContractTests(unittest.TestCase):
             "docs/MIKROZIA_PROJECT_CHARTER.md",
             "docs/MIKROZIA_CHR_INSTALL_FA.md",
             "docs/MIKROZIA_ROUTEROS_API_INTEGRATION.md",
+            "docs/content/docs/fa/guide/installation.mdx",
             "docs/content/docs/fa/reference/ports-firewall.mdx",
             "docs/content/docs/en/operations/routeros-nat.mdx",
             "docs/content/docs/en/reference/api/settings.mdx",
@@ -772,6 +773,7 @@ class DocsContractTests(unittest.TestCase):
 
         for rel in (
             "docs/MIKROZIA_CHR_INSTALL_FA.md",
+            "docs/content/docs/fa/guide/installation.mdx",
             "docs/content/docs/fa/reference/ports-firewall.mdx",
         ):
             text = self._read(rel)

@@ -1,18 +1,20 @@
 ---
 title: نصب روی RouterOS (از صفر تا اجرا)
-description: آموزش کامل و گام‌به‌گام نصب Mikrozia روی MikroTik RouterOS Container برای کاربران مبتدی، همراه با تمامی دستورات ترمینال از فعال‌سازی کانتینر تا اجرای پنل.
+description: آموزش کامل و گام‌به‌گام نصب Mikrozia روی MikroTik RouterOS Container برای کاربران مبتدی، همراه با تمامی دستورات ترمینال، راه‌اندازی API میکروتیک و رول‌های NAT دسترسی به پنل.
 icon: Download
 ---
 
-این راهنما طوری نوشته شده است که حتی اگر **تا به حال با کانتینر (`Container`) در میکروتیک کار نکرده‌اید** و فقط یک روتر `MikroTik RouterOS` (روی سرور مجازی `CHR` یا دستگاه فیزیکی `RouterBOARD`) راه‌اندازی کرده‌اید، بتوانید از صفر تا صد پنل `Mikrozia` را بدون جا انداختن هیچ مرحله‌ای نصب و اجرا کنید.
+این راهنما طوری نوشته شده است که حتی اگر **تا به حال با کانتینر (`Container`) در میکروتیک کار نکرده‌اید** و فقط یک روتر `MikroTik RouterOS` (روی سرور مجازی `CHR` یا دستگاه فیزیکی `RouterBOARD`) راه‌اندازی کرده‌اید، بتوانید از صفر تا صد پنل `Mikrozia` را بدون جا انداختن هیچ مرحله‌ای نصب، به اینترنت متصل و از بیرون با `IP` پابلیک باز کنید.
 
 `Mikrozia` **فقط به‌صورت `RouterOS Container`** نصب می‌شود. پلتفرم پشتیبانی‌شده، `MikroTik RouterOS` نسخه `7.25+` همراه با بسته `container` دقیقاً هم‌نسخه است و سرور `CHR x86_64` محیط مرجع این راهنماست. نصب این پروژه روی `VPS` لینوکسی، `systemd`، ویندوز یا فایل نصاب اسکریپتی پشتیبانی نمی‌شود.
 
 <Callout type="warn">
-  **مرز امنیتی شبکه:** `Mikrozia` به صورت خودکار هیچ رولی در `Firewall`، `NAT`، `Port Forward`، `Masquerade`، `Routing` یا `Access Control` روتر شما ایجاد یا تغییر نمی‌دهد. در انتهای همین راهنما، مسیر دقیق تنظیم دسترسی به پنل و اینترنت کانتینر معرفی شده است.
+  **مرز امنیتی شبکه:** `Mikrozia` به صورت خودکار هیچ رولی در `Firewall`، `NAT`، `Port Forward`، `Masquerade`، `Routing` یا `Access Control` روتر شما ایجاد یا تغییر نمی‌دهد. تمامی دستورات `NAT` و فایروال که در این صفحه می‌بینید **نمونه‌های دستی مدیر روتر (`[Mikrozia:operator]`)** هستند که خودتان در ترمینال روتر اجرا می‌کنید.
 </Callout>
 
-## نقشه کلی مراحل نصب
+## نقشه شبکه و معماری نصب
+
+![نقشه شبکه، مانت‌ها و دسترسی کانتینر Mikrozia روی RouterOS](/images/guide/mikrozia-install-network.jpg)
 
 ```mermaid
 flowchart TD
@@ -21,9 +23,10 @@ flowchart TD
     S2 --> S3["۳. بررسی تداخل IP و نام Bridge / VETH"]
     S3 --> S4["۴. ساخت پوشه‌های پایدار در روتر"]
     S4 --> S5["۵. ساخت شبکه کانتینر (Bridge و VETH)"]
-    S5 --> S6["۶. تنظیم Mountها و متغیرهای محیطی (نام کاربری و رمز پنل)"]
-    S6 --> S7["۷. دانلود ایمیج از Docker Hub و ساخت کانتینر"]
-    S7 --> S8["۸. صبر برای Extract، استارت کانتینر و بررسی وضعیت running"]
+    S5 --> S6["۶. ساخت کاربر و فعال‌سازی RouterOS API"]
+    S6 --> S7["۷. تنظیم Mountها و متغیرهای محیطی (MIKROZIA_ENV)"]
+    S7 --> S8["۸. دانلود ایمیج از Docker Hub و اجرای کانتینر"]
+    S8 --> S9["۹. تنظیم رول‌های دستی NAT برای دسترسی با IP پابلیک و اینترنت کانتینر"]
 ```
 
 ---
@@ -122,7 +125,7 @@ flowchart TD
 /system/device-mode/update container=yes
 ```
 
-پس از زدن این دستور، روتر یک پیام تأیید فیزیکی/سخت‌افزاری نمایش می‌دهد و **ریبوت نرم (`/system/reboot`) به تنهایی کافی نیست**:
+پس از زدن این دستور، روتر یک پیام تأیید نمایش می‌دهد و **ریبوت نرم (`/system/reboot`) به تنهایی کافی نیست**:
 - **در سرور مجازی (`CHR`):** از پنل مدیریت سرور یا `Hypervisor` ماشین مجازی را یک بار **کاملاً خاموش (`Power Off` / `Shutdown`) و دوباره روشن (`Power On`)** کنید.
 - **در روتربورد فیزیکی (`RouterBOARD`):** در مدتی که تایمر در ترمینال شمارش می‌کند، دکمه فیزیکی `Mode` یا `Reset` روی بدنه روتر را یک بار فشار دهید (یا کابل برق روتر را قطع و دوباره وصل کنید).
 
@@ -195,13 +198,51 @@ flowchart TD
 
 ---
 
-## گام ۶: تنظیم `Mount`ها و متغیرهای محیطی (`MIKROZIA_ENV`)
+## گام ۶: ساخت کاربر و فعال‌سازی `RouterOS API` (بسیار مهم)
 
-در این مرحله دو مسیر ذخیره‌سازی دائمی (`MIKROZIA_DATA` و `MIKROZIA_CERT`) و متغیرهای محیطی پنل را تعریف می‌کنیم.
+بسیاری از قابلیت‌های کلیدی `Mikrozia` — از جمله **نمایش سرعت زنده `veth` در داشبورد**، **نمایش وضعیت کانتینر و لاگ‌ها**، **ساخت خودکار رول‌های `NAT` برای اینباندها (`Managed NAT`)** و **آپدیت یک‌کلیکه بدون `SSH`** — از طریق یک حساب محدود `RouterOS API` کار می‌کنند.
 
-**حتماً پیش از اجرای دستورات زیر، دو مقدار زیر را با نام کاربری و رمز عبور دلخواه و قوی خودتان جایگزین کنید:**
-- `YOUR_ADMIN_USERNAME` ← نام کاربری ورود به پنل (مثلاً `admin_mikrozia`)
-- `YOUR_STRONG_PASSWORD` ← یک رمز عبور قوی و غیرقابل‌حدس
+با دستورات زیر یک گروه و کاربر اختصاصی فقط با دسترسی‌های لازم بسازید و سرویس `API` روتر را **فقط برای شبکه داخلی کانتینر (`172.16.10.0/24`)** فعال کنید:
+
+```text
+/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
+/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_API_PASSWORD"
+/ip/service/set api disabled=no port=8728 address=172.16.10.0/24
+```
+
+اگر در فایروال ورودی روتر (`chain=input`) ترافیک بریج کانتینر به خود روتر مسدود است، دسترسی به پورت `8728` را برای رنج کانتینر باز کنید:
+
+```text
+/ip/firewall/filter/add chain=input action=accept protocol=tcp dst-port=8728 src-address=172.16.10.0/24 comment="[Mikrozia:operator] Allow container RouterOS API"
+```
+
+<Callout type="warn">
+  **کاراکترهای غیرمجاز در رمز عبور ترمینال میکروتیک:** هنگام نوشتن رمز عبور داخل `"..."` در ترمینال `RouterOS`، از کاراکترهای **`$`، `"`، `\`، `[`، `]`، `?` و فاصله (`Space`)** استفاده نکنید (به‌ویژه `$` که توسط میکروتیک به‌عنوان متغیر تفسیر و حذف می‌شود و باعث خطای ورود می‌شود). از حروف انگلیسی، اعداد و نمادهای امن مانند `@ # % ^ _ - . !` استفاده کنید.
+</Callout>
+
+![یکپارچه‌سازی RouterOS API و Managed NAT در پنل Mikrozia](/images/guide/05-routeros-nat-dark.png)
+
+---
+
+## گام ۷: تنظیم `Mount`ها و متغیرهای محیطی (`MIKROZIA_ENV`)
+
+در این مرحله دو مسیر ذخیره‌سازی دائمی (`Mount`) و متغیرهای محیطی لازم را تعریف می‌کنیم تا دیتابیس و گواهینامه‌های شما روی دیسک روتر ذخیره شوند و پنل با نام کاربری و رمز دلخواه شما بالا بیاید.
+
+### جدول `Mount`ها و متغیرهای ضروری
+
+| نوع | نام / کلید | مقدار پیش‌فرض / نمونه | توضیح |
+| --- | --- | --- | --- |
+| `Mount` | `MIKROZIA_DATA` | `containers/mikrozia/data` ← `/etc/x-ui` | نگهداری دیتابیس `x-ui.db`، کاربران و تنظیمات |
+| `Mount` | `MIKROZIA_CERT` | `containers/mikrozia/cert` ← `/root/cert` | نگهداری گواهینامه‌های `SSL` و `ACME` |
+| `Env` | `XUI_PORT` | `2053` | پورت وب پنل داخل کانتینر |
+| `Env` | `HOME` | `/root` | مسیر `Home` کانتینر برای `acme.sh` و تنظیمات |
+| `Env` | `MIKROZIA_ADMIN_USERNAME` | `YOUR_ADMIN_USERNAME` | نام کاربری ورود به پنل (الزامی) |
+| `Env` | `MIKROZIA_ADMIN_PASSWORD` | `YOUR_STRONG_PASSWORD` | رمز عبور ورود به پنل (الزامی) |
+| `Env` | `MIKROZIA_ROUTEROS_API_HOST` | `172.16.10.1` | آدرس `IP` گیت‌وی روتر برای اتصال `API` |
+| `Env` | `MIKROZIA_ROUTEROS_API_USERNAME` | `mikrozia-nat` | نام کاربری ساخته‌شده در گام ۶ |
+| `Env` | `MIKROZIA_ROUTEROS_API_PASSWORD` | `YOUR_API_PASSWORD` | رمز عبور ساخته‌شده در گام ۶ |
+
+**حتماً پیش از اجرای دستورات زیر، مقادیر `YOUR_ADMIN_USERNAME`، `YOUR_STRONG_PASSWORD` و `YOUR_API_PASSWORD` را جایگزین کنید:**
 
 ```text
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
@@ -210,17 +251,18 @@ flowchart TD
 /container/envs/add list=MIKROZIA_ENV key=HOME value="/root" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_USERNAME value="YOUR_ADMIN_USERNAME" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_PASSWORD value="YOUR_STRONG_PASSWORD" comment="[Mikrozia:container] Environment"
+/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_HOST value="172.16.10.1" comment="[Mikrozia:container] Environment"
+/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_USERNAME value="mikrozia-nat" comment="[Mikrozia:container] Environment"
+/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_PASSWORD value="YOUR_API_PASSWORD" comment="[Mikrozia:container] Environment"
 ```
 
 <Callout type="warn">
-  **نکته مهم درباره نام کاربری و رمز ادمین:** در `Mikrozia` هیچ رمز پیش‌فرضی مثل `admin/admin` وجود ندارد. دو متغیر `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` باید **هر دو با هم** تنظیم شوند؛ اگر فقط یکی از آن‌ها ثبت شده باشد، پنل برای امنیت بالا اجرا نخواهد شد. همچنین توجه کنید که `/container/envs` برای کسی که به تنظیمات روتر دسترسی دارد قابل خواندن است؛ پس رمز قوی انتخاب کنید و دسترسی به روتر را محدود نگه دارید.
+  **نکته مهم درباره نام کاربری و رمز ادمین:** در `Mikrozia` هیچ رمز پیش‌فرضی مثل `admin/admin` وجود ندارد. دو متغیر `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` باید **هر دو با هم** تنظیم شوند؛ اگر فقط یکی از آن‌ها ثبت شده باشد، پنل اجرا نخواهد شد. همچنین توجه کنید که `/container/envs` برای کسی که به تنظیمات روتر دسترسی دارد قابل خواندن است؛ پس رمز قوی انتخاب کنید و دسترسی به روتر را محدود نگه دارید.
 </Callout>
-
-*(اختیاری)* اگر می‌خواهید از همان ابتدا اتصال به `RouterOS API` را برای نمایش سرعت زنده `veth` در داشبورد تنظیم کنید، می‌توانید پس از نصب از داخل خود پنل (**Settings → RouterOS**) یا از طریق [مرجع متغیرهای محیطی](/fa/docs/reference/env-vars) این کار را انجام دهید.
 
 ---
 
-## گام ۷: تنظیم `Registry`، دانلود ایمیج و ساخت کانتینر
+## گام ۸: دانلود ایمیج از `Docker Hub` و اجرای کانتینر
 
 حالا آدرس `Docker Hub` و پوشه موقت `tmpdir` را تنظیم کرده و کانتینر `Mikrozia` (نسخه پایدار `v2.5.0-mikrozia`) را اضافه می‌کنیم:
 
@@ -235,11 +277,9 @@ flowchart TD
 - `memory-high=512M` و `memory-max=1024M`: سقف مصرف حافظه را برای جلوگیری از فشار روی `RAM` روتر کنترل می‌کند.
 - `start-on-boot=yes`: تضمین می‌کند پس از هر ریبوت روتر، کانتینر خودکار روشن شود.
 
----
+### انتظار برای `Extract` و استارت کانتینر
 
-## گام ۸: انتظار برای دانلود و استخراج (`Extract`) و اجرای کانتینر
-
-بلافاصله پس از اجرای دستور گام ۷، روتر شروع به دانلود و استخراج ایمیج می‌کند. این کار بسته به سرعت اینترنت سرور ممکن است **چند دقیقه** طول بکشد. با دو دستور زیر می‌توانید پیشرفت کار و لاگ‌ها را ببینید:
+بلافاصله پس از اجرای دستور بالا، روتر شروع به دانلود و استخراج ایمیج می‌کند. این کار بسته به سرعت اینترنت سرور ممکن است **چند دقیقه** طول بکشد. با دو دستور زیر پیشرفت کار را ببینید:
 
 ```text
 /container/print detail
@@ -248,29 +288,85 @@ flowchart TD
 
 *(برای خروج از حالت زنده لاگ کلید `Ctrl+C` را بزنید.)*
 
-**تا زمانی که وضعیت (`status`) در حال `extracting` است، کانتینر را حذف نکنید و روتر را خاموش نکنید.** به محض اینکه وضعیت کانتینر به `stopped` تبدیل شد، زمان استارت زدن آن است:
+**تا زمانی که وضعیت (`status`) در حال `extracting` است، کانتینر را حذف نکنید و روتر را خاموش نکنید.** به محض اینکه وضعیت کانتینر به `stopped` تبدیل شد، آن را استارت بزنید:
 
 ```text
 /container/start [find where comment="[Mikrozia:container] Container"]
 /container/print detail where comment="[Mikrozia:container] Container"
 ```
 
-در خروجی باید وضعیت کانتینر به `running` تغییر کرده باشد. اکنون کانتینر `Mikrozia` با موفقیت روی روتر شما در حال اجراست!
+در خروجی باید وضعیت کانتینر به `running` تغییر کرده باشد.
 
 ---
 
-## گام ۹: دسترسی به پنل، اینترنت کانتینر و تغییر رمز عبور
+## گام ۹: دسترسی به پنل از بیرون با `IP` پابلیک و اینترنت کانتینر (دستورات دستی `NAT`)
 
-در این لحظه، پنل وب `Mikrozia` **داخل کانتینر** (روی آدرس `172.16.10.2` و پورت `2053/TCP`) در حال گوش دادن است.
+در این لحظه، پنل وب `Mikrozia` داخل کانتینر (`172.16.10.2:2053`) اجرا شده است، اما **هنوز نه کانتینر به اینترنت دسترسی دارد و نه شما می‌توانید از بیرون با `IP` پابلیک روتر وارد پنل شوید**.
 
-برای اینکه بتوانید:
-1. از مرورگر خودتان وارد صفحه ورود پنل (`2053/TCP`) شوید،
-2. کانتینر به اینترنت دسترسی داشته باشد (برای کاربران، `ACME` و دریافت آپدیت‌ها)،
-3. پورت‌های تانل و `Inbound`های خودتان را به کانتینر هدایت کنید،
+برای برقراری ارتباط کامل، باید نام اینترفیس اینترنت روتر (`WAN`) را بدانید و رول‌های دستی `NAT` زیر را در ترمینال روتر وارد کنید.
 
-باید قوانین `NAT` و فایروال مناسب را در `RouterOS` تنظیم کنید. راهنمای کامل و دستورات آماده این بخش را در دو صفحه زیر ببینید:
-- **[پورت‌ها و فایروال در RouterOS](/fa/docs/reference/ports-firewall):** دستورات آماده برای باز کردن دسترسی امن پنل روی `IP` مدیر، اینترنت‌دار کردن کانتینر و پورت اشتراک (`2096/TCP`).
-- **[یکپارچه‌سازی RouterOS NAT](/fa/docs/operations/routeros-nat):** آموزش اتصال پنل به `RouterOS API` برای ساخت و حذف خودکار رول‌های `NAT` هنگام ساخت اینباندها.
+### ۹.۱. پیدا کردن نام اینترفیس `WAN`
+
+با دستور زیر لیست اینترفیس‌ها و آدرس‌های روتر را ببینید (در اکثر سرورهای `CHR` اینترفیس اینترنت `ether1` است؛ نام دقیق را جایگزین `<WAN_INTERFACE>` در دستورات بعدی کنید):
+
+```text
+/interface/print
+/ip/address/print
+```
+
+### ۹.۲. اینترنت‌دار کردن کانتینر (`srcnat` / `masquerade`)
+
+بدون این دستور، کانتینر `Mikrozia` نمی‌تواند ترافیک کاربران را به اینترنت بفرستد یا گواهی `SSL` دریافت کند:
+
+```text
+/ip/firewall/nat/add chain=srcnat src-address=172.16.10.0/24 out-interface=<WAN_INTERFACE> action=masquerade comment="[Mikrozia:operator] Mikrozia container internet"
+```
+
+### ۹.۳. باز کردن دسترسی پنل (`2053/TCP`) و اشتراک (`2096/TCP`) از بیرون با `IP` پابلیک
+
+دو روش برای دسترسی از بیرون به پنل وجود دارد:
+
+- **روش امن‌تر (محدود به `IP` خودتان — پیشنهادی):** اگر `IP` اینترنت شما ثابت است، فقط به همان `IP` اجازه دهید:
+
+```text
+/ip/firewall/address-list/add list=MIKROZIA_PANEL_ADMINS address=<YOUR_ADMIN_PUBLIC_IP>/32 comment="[Mikrozia:operator] Panel administrator source"
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp src-address-list=MIKROZIA_PANEL_ADMINS dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel allow-listed port forward"
+```
+
+- **روش سریع (باز برای تست اولیه روی `IP` پابلیک روتر):** اگر `IP` شما تغییر می‌کند و می‌خواهید فعلاً پنل را با `IP` پابلیک باز کنید (پس از ورود حتماً در پنل `TLS` و `Web Base Path` تنظیم کنید):
+
+```text
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel public port forward"
+```
+
+- **پورت سرور اشتراک (`Subscription` روی `2096/TCP`):** برای اینکه کاربران بتوانند لینک ساب خود را دریافت کنند:
+
+```text
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="[Mikrozia:operator] Subscription port forward"
+```
+
+*(نکته مهم: اگر در زنجیره `chain=forward` فایروال روتر خودتان یک رول نهایی `drop` دارید، رول‌های اجازه زیر را بالای آن `drop` اضافه کنید تا ترافیک عبور کند:)*
+
+```text
+/ip/firewall/filter/add chain=forward in-interface=<WAN_INTERFACE> protocol=tcp dst-address=172.16.10.2 dst-port=2053 connection-nat-state=dstnat action=accept comment="[Mikrozia:operator] Allow panel forward"
+/ip/firewall/filter/add chain=forward in-interface=<WAN_INTERFACE> protocol=tcp dst-address=172.16.10.2 dst-port=2096 connection-nat-state=dstnat action=accept comment="[Mikrozia:operator] Allow subscription forward"
+```
+
+<Callout type="info">
+  اگر سرور `CHR` شما پشت یک فایروال ابری (`Cloud Firewall` یا `Security Group` در پنل دیتاسنتر مثل Hetzner، AWS، DigitalOcean و غیره) قرار دارد، حتماً پورت‌های `2053/TCP` و `2096/TCP` (و پورت اینباندها) را در پنل دیتاسنتر هم باز کنید.
+</Callout>
+
+### ۹.۴. ورود به پنل با `IP` پابلیک
+
+اکنون مرورگر خود را باز کنید و آدرس زیر را وارد نمایید:
+
+```text
+http://<ROUTER_PUBLIC_IP>:2053
+```
+
+با همان `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` که در گام ۷ تنظیم کردید وارد شوید. پس از ورود، داشبورد بومی `Mikrozia` را همراه با وضعیت زنده `veth` و روتر خواهید دید:
+
+![داشبورد بومی Mikrozia پس از ورود موفق](/images/guide/01-overview-dark.png)
 
 ### تغییر رمز عبور مدیر در آینده
 
@@ -295,14 +391,14 @@ flowchart TD
 
 <Cards>
   <Card
-    title="پورت‌ها و فایروال"
-    href="/fa/docs/reference/ports-firewall"
-    description="دسترسی امن به پنل روی پورت 2053 و تنظیم دسترسی شبکه در RouterOS."
-  />
-  <Card
     title="نخستین ورود"
     href="/fa/docs/guide/first-login"
     description="ورود به پنل، ایمن‌سازی آدرس ورود، فعال‌سازی 2FA و تنظیمات اولیه."
+  />
+  <Card
+    title="NAT خودکار میکروتیک"
+    href="/fa/docs/operations/routeros-nat"
+    description="فعال‌سازی Managed NAT در پنل برای ساخت خودکار رول‌های NAT اینباندها."
   />
   <Card
     title="به‌روزرسانی و حذف"
