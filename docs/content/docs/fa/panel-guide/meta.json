@@ -7,6 +7,7 @@
     "02-inbounds-basics-protocols",
     "03-inbounds-transports-security",
     "04-clients-groups-hwid",
+    "nodes-hosts",
     "05-xray-core-routing",
     "06-settings-panel-acme-mcp",
     "07-settings-routeros-sub-bots"

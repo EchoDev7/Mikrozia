@@ -25,8 +25,8 @@ icon: Map
 | `Inbounds` | افزودن و مدیریت اینباندها، پروتکل‌ها، ترنسپورت‌ها، `REALITY`، `TLS`، `FinalMask`، `Sniffing` | [فصل ۲: پایه و پروتکل‌ها](/fa/docs/panel-guide/02-inbounds-basics-protocols) و [فصل ۳: ترنسپورت و امنیت](/fa/docs/panel-guide/03-inbounds-transports-security) |
 | `Clients` | مدیریت کاربران، تاریخچه مصرف، لاگ تغییرات، بن و محدودیت دستگاه (`HWID`) | [فصل ۴: کلاینت‌ها، گروه‌ها و HWID](/fa/docs/panel-guide/04-clients-groups-hwid) |
 | `Groups` | گروه‌بندی کاربران و اعمال سیاست‌های مشترک | [فصل ۴: کلاینت‌ها، گروه‌ها و HWID](/fa/docs/panel-guide/04-clients-groups-hwid) |
-| `Nodes` | مدیریت سرورهای نود متعدد (`Multi-Node`) و اتصال `mTLS` | [عملیات چندنودی (`Multi-Node`)](/fa/docs/operations/multi-node) |
-| `Hosts` | تعریف دامنه، پورت و `SNI`های سفارشی برای خروجی لینک اشتراک | [فصل ۷: RouterOS، ساب و ربات‌ها](/fa/docs/panel-guide/07-settings-routeros-sub-bots) |
+| `Nodes` | مدیریت سرورهای نود متعدد (`Multi-Node`) و اتصال `mTLS` | [فصل ۴.۵: نودها و هاست‌ها](/fa/docs/panel-guide/nodes-hosts) و [عملیات چندنودی](/fa/docs/operations/multi-node) |
+| `Hosts` | تعریف دامنه، پورت، `SNI` و آی‌پی تمیز `CDN` برای خروجی لینک اشتراک | [فصل ۴.۵: نودها و هاست‌ها](/fa/docs/panel-guide/nodes-hosts) و [فصل ۷: RouterOS، ساب و ربات‌ها](/fa/docs/panel-guide/07-settings-routeros-sub-bots) |
 | `Outbounds` | خروجی‌های `Direct`، `Blackhole`، تانل زنجیره‌ای و ایمپورت `vpn://` (`AmneziaWG`) | [فصل ۵: تنظیمات هسته Xray و مسیریابی](/fa/docs/panel-guide/05-xray-core-routing) |
 | `Routing` | قوانین مسیریابی هوشمند (بایپس آی‌پی‌های ایران و مسدودسازی تبلیغات/تورنت) | [فصل ۵: تنظیمات هسته Xray و مسیریابی](/fa/docs/panel-guide/05-xray-core-routing) |
 | `Panel Settings` | زیرمنوی کشویی شامل `General` (و `Certificates` / `ACME`)، `Authentication` (`2FA` و `MCP`)، `RouterOS NAT`، `Telegram Bot`، `Email`، `Discord Bot`، `Subscription` | [فصل ۶: پنل، ACME و MCP](/fa/docs/panel-guide/06-settings-panel-acme-mcp) و [فصل ۷: RouterOS، ساب و ربات‌ها](/fa/docs/panel-guide/07-settings-routeros-sub-bots) |
@@ -97,6 +97,11 @@ flowchart LR
     title="فصل ۴: کلاینت‌ها، گروه‌ها و HWID"
     href="/fa/docs/panel-guide/04-clients-groups-hwid"
     description="ساخت کاربر، محدودیت حجم/زمان، تاریخچه مصرف، محدودیت دستگاه (HWID) و گروه‌بندی."
+  />
+  <Card
+    title="فصل ۴.۵: نودها و هاست‌ها (Nodes & Hosts)"
+    href="/fa/docs/panel-guide/nodes-hosts"
+    description="مدیریت چند سرور (Nodes/mTLS) و قرار دادن آی‌پی تمیز CDN در لینک اشتراک (Hosts)."
   />
   <Card
     title="فصل ۵: تنظیمات هسته Xray و مسیریابی"
