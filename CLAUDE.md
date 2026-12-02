@@ -1,8 +1,10 @@
 # CLAUDE.md
 
-Mikrozia product direction is defined by `AGENTS.md` and the authoritative
-`docs/MIKROZIA_PROJECT_CHARTER.md`. Read both before this file. Where inherited
-Mikrozia guidance conflicts with the Mikrozia RouterOS contract, the charter wins.
+Mikrozia product direction is defined by `AGENTS.md`,
+`docs/MIKROZIA_PROJECT_CHARTER.md`, and `docs/MIKROZIA_PROJECT_LEDGER.md`
+(`## Current State` + `## Task register`). Read those, plus `MIKROZIA_VERSION`
+and `git log -n 5 --oneline`, before this file. Where inherited guidance
+conflicts with the Mikrozia RouterOS contract, the charter wins.
 
 Operational guide for AI agents working in this repo. Long-form human docs:
 `CONTRIBUTING.md` (setup, testing philosophy) and `frontend/README.md`.

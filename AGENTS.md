@@ -9,14 +9,16 @@ Before planning or changing code, read:
 
 1. `docs/MIKROZIA_PROJECT_CHARTER.md` — authoritative product direction,
    architecture invariants, roadmap, and definition of done.
-2. `CLAUDE.md` — inherited implementation map and engineering conventions.
-3. `frontend/CLAUDE.md` when changing the frontend.
-4. `docs/architecture.md` when changing request flow, jobs, database, nodes, or
+2. `docs/MIKROZIA_PROJECT_LEDGER.md` — `Current State`, task register, accepted
+   decisions, verification gates, and owner-approval history.
+3. `MIKROZIA_VERSION` (plus `XRAY_VERSION`, `MTG_VERSION`) and
+   `git log -n 5 --oneline` — live repository version and recent commits.
+4. `CLAUDE.md` — implementation map and engineering conventions.
+5. `frontend/CLAUDE.md` when changing the frontend.
+6. `docs/architecture.md` when changing request flow, jobs, database, nodes, or
    runtime boundaries.
-5. `docs/MIKROZIA_PROJECT_LEDGER.md` — current task status, accepted decisions,
-   verification gates, and owner-approval history.
 
-If inherited Mikrozia documentation conflicts with the Mikrozia charter on product
+If inherited documentation conflicts with the Mikrozia charter on product
 direction or RouterOS behavior, the Mikrozia charter wins. Existing language,
 testing, generation, and layering rules still apply unless the charter replaces
 them explicitly.
@@ -24,13 +26,11 @@ them explicitly.
 ## Mission
 
 Mikrozia began as a fork of the 3x-ui project to avoid rebuilding a mature panel from zero.
-The destination is an independent RouterOS-container product with its own
-identity, releases, documentation, roadmap, and selectively maintained code.
-The inherited structure is a bootstrap asset, not a permanent product boundary.
-
-Do not perform a broad rename or module-path migration before the identity phase.
-First establish a stable, tested RouterOS baseline; then separate branding and
-project identity in a controlled phase.
+It is now an independent RouterOS-container product (`github.com/echodev7/mikrozia/v3`,
+published at `echodev7/mikrozia`) in **Phase 3 — Independent Maintenance**
+(Phase 2 identity and module-path migration completed in `v1.0.7-mikrozia`).
+Mikrozia owns its identity, releases, documentation, roadmap, and selectively
+maintained code while preserving GPL-3.0 obligations and honest attribution.
 
 ## Non-negotiable product rules
 
@@ -66,19 +66,37 @@ project identity in a controlled phase.
 
 ## Change workflow
 
-1. Inspect the working tree and preserve unrelated/user-owned changes.
-2. Read the current phase and accepted decisions in the charter.
+1. Inspect the working tree (`git status --short`), `MIKROZIA_VERSION`, and
+   `git log -n 5 --oneline`, preserving all unrelated/user-owned changes.
+2. Read `## Current State` in `docs/MIKROZIA_PROJECT_LEDGER.md` and the current
+   phase and accepted decisions in `docs/MIKROZIA_PROJECT_CHARTER.md`.
 3. Audit the full vertical slice before editing; do not patch only the symptom.
 4. Make one bounded architectural change at a time.
 5. Add migration and regression coverage before claiming data compatibility.
 6. Regenerate OpenAPI, generated types, translations, and docs through the
    project tools when their sources change.
-7. Run tests proportional to risk, including the complete relevant suites.
-8. Distinguish code failures, pre-existing failures, and environment blockers.
-9. Compare the final report with the actual diff and static searches.
+7. Synchronize governance and status docs in the same task: any architectural
+   change, phase transition, feature addition/removal, or version change
+   (`MIKROZIA_VERSION` / `XRAY_VERSION` / `MTG_VERSION`) must update
+   `## Current State` and `## Task register` in
+   `docs/MIKROZIA_PROJECT_LEDGER.md` (and `docs/MIKROZIA_PROJECT_CHARTER.md`
+   plus relevant user docs whenever the contract changes).
+8. Run tests proportional to risk, including the complete relevant suites.
+9. Distinguish code failures, pre-existing failures, and environment blockers.
+10. Compare the final report with the actual diff and static searches.
 
 Do not commit, push, tag, publish an image, create a release, or modify external
 systems unless the user explicitly authorizes that action for the current task.
+
+## Definition of done
+
+Any architectural change, phase transition, feature addition/removal, or version
+change (`MIKROZIA_VERSION` / `XRAY_VERSION` / `MTG_VERSION`) without a
+matching update to `## Current State` and `## Task register` in
+`docs/MIKROZIA_PROJECT_LEDGER.md` (and `docs/MIKROZIA_PROJECT_CHARTER.md` plus
+relevant user docs when the contract changes) is **incomplete** and must not be
+reported as done. All additional completion criteria in
+`docs/MIKROZIA_PROJECT_CHARTER.md` §13 apply.
 
 ## Reporting standard
 

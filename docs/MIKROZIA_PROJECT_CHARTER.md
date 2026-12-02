@@ -213,7 +213,7 @@ is a dedicated, tested migration phase.
 
 ## 10. Roadmap and gates
 
-### Phase 0 — compatibility and safety baseline (current)
+### Phase 0 — compatibility and safety baseline (completed)
 
 - Audit inherited features and dependencies.
 - Remove unsafe in-place panel and executable updates.
@@ -225,7 +225,7 @@ is a dedicated, tested migration phase.
 Gate: code, UI, API, docs, translations, and tests agree on the RouterOS
 contract; no unsupported control remains exposed.
 
-### Phase 1 — RouterOS product contract
+### Phase 1 — RouterOS product contract (baseline completed; optional CHR gates tracked in Ledger)
 
 - Validate supported RouterOS releases and architectures.
 - Establish resource budgets and real CHR test matrix.
@@ -235,7 +235,7 @@ contract; no unsupported control remains exposed.
 Gate: a new user can install, validate, update, roll back, back up, restore, and
 diagnose Mikrozia from the documentation on a clean CHR.
 
-### Phase 2 — Mikrozia identity
+### Phase 2 — Mikrozia identity (completed in v1.0.7-mikrozia)
 
 - Replace user-facing upstream identity.
 - Align repository, metadata, docs site, image labels, and release notes.
@@ -245,7 +245,7 @@ diagnose Mikrozia from the documentation on a clean CHR.
 Gate: the product is presented and released as Mikrozia while attribution and
 license obligations remain correct.
 
-### Phase 3 — independent maintenance
+### Phase 3 — independent maintenance (current)
 
 - Own release cadence, security response, migrations, and Xray qualification.
 - Selectively import upstream work.
@@ -370,6 +370,10 @@ A change or phase is complete only when:
 - user data and rollback behavior are proven safe;
 - no unsupported or dead control remains exposed;
 - generated code, OpenAPI, translations, and docs are synchronized;
+- any architectural change, phase transition, feature addition/removal, or
+  version bump (`MIKROZIA_VERSION` / `XRAY_VERSION` / `MTG_VERSION`) updates
+  `## Current State` and `## Task register` in `docs/MIKROZIA_PROJECT_LEDGER.md`
+  (and this charter plus user docs whenever the contract changes);
 - required tests have exited and their real outcomes are reported;
 - Docker/CHR behavior is tested or an explicit environment blocker is recorded;
 - static searches confirm removed behavior is absent with documented exceptions;

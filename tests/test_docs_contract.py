@@ -525,7 +525,10 @@ class DocsContractTests(unittest.TestCase):
             r"(mikrozia-clean-room-deploy|mikrozia-preflight|/import\s+file-name|\.rsc)",
             re.IGNORECASE,
         )
-        allowed = set(self.historical) | {"docs/MIKROZIA_PROJECT_LEDGER.md"}
+        allowed = set(self.historical) | {
+            "docs/MIKROZIA_PROJECT_LEDGER.md",
+            "docs/archive/MIKROZIA_PROJECT_LEDGER_ARCHIVE.md",
+        }
         violations = []
         for root, dirs, files in os.walk(self.repo_root):
             dirs[:] = [
@@ -582,7 +585,10 @@ class DocsContractTests(unittest.TestCase):
             r"|bash\s*<\(\s*curl|curl[^\n|]*\|\s*(?:ba)?sh)",
             re.IGNORECASE,
         )
-        allowed = set(self.historical) | {"docs/MIKROZIA_PROJECT_LEDGER.md"}
+        allowed = set(self.historical) | {
+            "docs/MIKROZIA_PROJECT_LEDGER.md",
+            "docs/archive/MIKROZIA_PROJECT_LEDGER_ARCHIVE.md",
+        }
         scopes = [
             os.path.join(self.repo_root, name) for name in self.readmes
         ] + [
@@ -649,9 +655,12 @@ class DocsContractTests(unittest.TestCase):
             "buildUfwCommands",
             "buildNftablesRuleset",
         )
-        # The project ledger records the audit history of this retired slice; it is
-        # a task-control record, not shipped documentation or product source.
-        allowed = {"docs/MIKROZIA_PROJECT_LEDGER.md"}
+        # The project ledger and its archive record the audit history of this retired slice;
+        # they are task-control records, not shipped documentation or product source.
+        allowed = {
+            "docs/MIKROZIA_PROJECT_LEDGER.md",
+            "docs/archive/MIKROZIA_PROJECT_LEDGER_ARCHIVE.md",
+        }
         text_extensions = {
             ".ts",
             ".tsx",
@@ -720,6 +729,7 @@ class DocsContractTests(unittest.TestCase):
         # else may ship RouterOS firewall/NAT commands.
         allowed = set(self.historical) | {
             "docs/MIKROZIA_PROJECT_LEDGER.md",
+            "docs/archive/MIKROZIA_PROJECT_LEDGER_ARCHIVE.md",
             "docs/MIKROZIA_PROJECT_CHARTER.md",
             "docs/MIKROZIA_CHR_INSTALL_FA.md",
             "docs/MIKROZIA_ROUTEROS_API_INTEGRATION.md",
@@ -827,6 +837,80 @@ class DocsContractTests(unittest.TestCase):
             install = self._read(DOCS_ROOT, locale, "guide", "installation.mdx")
             with self.subTest(locale=locale):
                 self.assertNotIn("docker-compose.yml", install)
+
+    def test_16_governance_docs_stay_synchronized(self):
+        mikrozia_ver = self._read("MIKROZIA_VERSION").strip()
+        xray_ver = self._read("XRAY_VERSION").strip()
+        mtg_ver = self._read("MTG_VERSION").strip()
+
+        ledger = self._read("docs", "MIKROZIA_PROJECT_LEDGER.md")
+        self.assertIn("## Current State", ledger)
+        state_section = ledger[ledger.index("## Current State"):]
+        next_heading = state_section.find("\n## ", len("## Current State"))
+        if next_heading != -1:
+            state_section = state_section[:next_heading]
+
+        ver_match = re.search(
+            r"^\s*-\s*\*\*Current version:\*\*\s*`([^`]+)`",
+            state_section,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(ver_match, "Ledger ## Current State must record Current version")
+        self.assertEqual(
+            ver_match.group(1),
+            mikrozia_ver,
+            "Ledger Current version must match MIKROZIA_VERSION exactly",
+        )
+        self.assertIn(f"`{xray_ver}`", state_section, "Ledger Current State must match XRAY_VERSION")
+        self.assertIn(f"`{mtg_ver}`", state_section, "Ledger Current State must match MTG_VERSION")
+
+        gemini = self._read("GEMINI.md")
+        self.assertIn("AGENTS.md", gemini)
+        self.assertIn("docs/MIKROZIA_PROJECT_CHARTER.md", gemini)
+        self.assertIn("docs/MIKROZIA_PROJECT_LEDGER.md", gemini)
+        self.assertIn("MIKROZIA_VERSION", gemini)
+        self.assertNotIn(
+            "@[",
+            gemini,
+            "GEMINI.md must not inline/duplicate the Charter via @[...] include syntax",
+        )
+        self.assertNotIn(
+            "## 1. Product statement",
+            gemini,
+            "GEMINI.md must not contain a duplicated copy of the Charter",
+        )
+        self.assertNotIn(
+            "## 11. Established decisions",
+            gemini,
+            "GEMINI.md must not contain a duplicated copy of the Charter",
+        )
+        self.assertLess(
+            len(gemini.splitlines()),
+            60,
+            "GEMINI.md must remain a concise pointer, not a duplicated Charter",
+        )
+
+        charter = self._read("docs", "MIKROZIA_PROJECT_CHARTER.md")
+        phase_headings = re.findall(r"^### Phase .*$", charter, re.MULTILINE)
+        self.assertGreaterEqual(len(phase_headings), 4)
+        current_phases = [h for h in phase_headings if "(current)" in h.lower()]
+        self.assertEqual(
+            len(current_phases),
+            1,
+            f"Charter must mark exactly one phase as (current), found: {current_phases}",
+        )
+        self.assertNotIn(
+            "completed",
+            current_phases[0].lower(),
+            f"A completed phase must not also be marked (current): {current_phases[0]}",
+        )
+        for h in phase_headings:
+            if h.startswith(("### Phase 0", "### Phase 1", "### Phase 2")):
+                self.assertNotIn(
+                    "(current)",
+                    h.lower(),
+                    f"Completed/baseline phase must not be marked (current): {h}",
+                )
 
 
 if __name__ == "__main__":
