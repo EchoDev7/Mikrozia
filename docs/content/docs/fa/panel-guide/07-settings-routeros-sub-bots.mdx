@@ -57,3 +57,14 @@ icon: Router
 
 - **ربات تلگرام (`Telegram Bot`):** با وارد کردن `Bot Token` و `Admin Chat ID` می‌توانید از راه دور بکاپ خودکار دیتابیس بگیرید، گزارش ورودها و هشدار منابع را دریافت کنید و به کاربران اجازه دهید با استارت ربات مصرف خود را ببینند. *(اگر سرور در ایران است و به `api.telegram.org` دسترسی مستقیم ندارد، از بخش `Panel Outbound` یا پراکسی ربات استفاده کنید.)*
 - **دیسکورد (`Discord Webhook`) و ایمیل (`SMTP Email`):** ارسال هشدارهای انقضا، تمام شدن حجم، لاگین و وضعیت سیستم (همراه با محافظت Markdown در نسخه `v2.5.0`).
+
+---
+
+## ۵. متغیرهای قالب نام لینک اشتراک (`Remark Tokens`) و ابزارهای تعاملی
+
+در تنظیمات اشتراک می‌توانید با استفاده از متغیرهای `{{...}}` نام نمایشی لینک‌های کاربران را شخصی‌سازی کنید (برای مثال `{{INBOUND}} | {{TRAFFIC_LEFT}} | {{DAYS_LEFT}}`):
+`{{EMAIL}}`, `{{INBOUND}}`, `{{HOST}}`, `{{STATUS_EMOJI}}`, `{{DAYS_LEFT}}`, `{{JALALI_EXPIRE_DATE}}`, `{{EXPIRE_DATE}}`, `{{TRAFFIC_USED}}`, `{{TRAFFIC_LEFT}}`, `{{TRAFFIC_TOTAL}}`, `{{USAGE_PERCENTAGE}}`, `{{PROTOCOL}}`, `{{TRANSPORT}}`, `{{SECURITY}}`.
+
+<ShareLinkInspector />
+
+<SubscriptionBuilder />

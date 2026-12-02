@@ -25,10 +25,14 @@ icon: GitBranch
 **Outbound** مشخص می‌کند ترافیک پس از ورود به سرور شما، از چه مسیری به اینترنت برود:
 - **`direct` (Freedom):** خروج مستقیم به اینترنت از IP خود روتر. دارای تنظیمات اختیاری `Domain Strategy` (`AsIs`, `UseIPv4`, `UseIPv6`, `ForceIPv4`, `ForceIPv6`), `Fragment` و `Final Rule` (`delay`, `logLevel` در Xray v26.11.9).
 - **`blocked` (Blackhole):** دور انداختن بسته (برای مسدودسازی).
-- **خروجی‌های پروکسی (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard`, `AmneziaWG`, `WARP`):** می‌توانید سرور خود را به یک سرور واسط خارج یا به **Cloudflare WARP** متصل کنید (مثلاً برای رفع خطای کپچای گوگل یا باز کردن سایت‌های تحریمی).
+- **خروجی‌های پروکسی (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard`, `AmneziaWG`):** می‌توانید سرور خود را به یک سرور واسط خارج متصل کنید.
+- **Cloudflare WARP / NordVPN / PIA WireGuard:** در منوی `Outbounds → More` می‌توانید به‌صورت مستقیم حساب **WARP** (با چرخش دوره‌ای IP)، **NordVPN** (NordLynx) یا **PIA** را متصل کنید و فقط دامنه‌های خاص (مثل سایت‌های تحریمی یا OpenAI) را از طریق **Routing Rules** به آن‌ها بفرستید.
 - **وارد کردن لینک یا اشتراک خروجی (`Import Link` / `Outbound Subscriptions`):**
   - پشتیبانی از لینک‌های `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `wireguard://` و **در `v2.5.0`: ایمپورت لینک‌ها و اشتراک‌های `vpn://` برای AmneziaWG** (چه لینک ساده و چه کلید فشرده اپلیکیشن AmneziaVPN).
+  - با فیلدهای `Tag Prefix`، `Update Interval` (پیش‌فرض ۶۰۰ ثانیه)، `Prepend` و `Priority` خروجی‌های اشتراکی برچسب پایدار می‌گیرند و خودکار به‌روز می‌شوند.
 - **تست سلامت خروجی (`Test Outbound`):** پینگ واقعی HTTP/URL از طریق هر Outbound را می‌گیرد.
+
+<OutboundGenerator />
 
 <Callout type="warn">
   **قانون جدید Xray-core `v26.11.9`:** هسته Xray جدید، Outboundهای **رمزنشده‌ی VLESS یا Trojan** (بدون TLS، REALITY یا VLESS Encryption) را که سرورشان در رنج‌های غیر-RFC1918 خصوصی مثل `100.64.0.0/10` (CGNAT / شبکه‌های مش) یا `198.18.0.0/15` باشد، در شروع به کار **رد می‌کند**. اگر چنین Outboundی دارید حتماً رمزنگاری را برایش فعال کنید یا روی آدرس RFC1918 / عمومی بگذارید.
@@ -70,3 +74,9 @@ icon: GitBranch
 > 1. اگر سرور شما در ایران است و به سرور خارج تونل می‌زنید، در **Routing** حتماً `geoip:private` را به `blocked` بفرستید تا کسی به شبکه محلی روتر دسترسی نداشته باشد.
 > 2. اگر سرور شما در خارج است، دامنه‌های بانکی و داخلی ایران (`ext:geosite_IR.dat:ir` و `ext:geoip_IR.dat:ir`) را در صورت نیاز با `blocked` ببندید تا از IP سرور خارج به سایت‌های حساس داخلی درخواست نرود (یا روی گوشی خود کاربر Split Tunnel شود).
 > 3. با استفاده از **Geo داخلی پین‌شده** (`geoip_IR.dat` و `geosite_IR.dat`) دیگر نیازی به دانلود دستی فایل‌های Geo ندارید و همه‌چیز درون ایمیج Mikrozia آماده است.
+
+---
+
+## ۶. ابزار تعاملی ساخت قوانین مسیریابی (`Routing Builder`)
+
+<RoutingBuilder />

@@ -1,15 +1,5 @@
 {
   "title": "پیکربندی",
   "icon": "Settings",
-  "pages": [
-    "panel",
-    "ssl-certificates",
-    "inbounds",
-    "reality",
-    "masque",
-    "transports",
-    "clients",
-    "subscription",
-    "share-links"
-  ]
+  "pages": ["ssl-certificates", "panel"]
 }

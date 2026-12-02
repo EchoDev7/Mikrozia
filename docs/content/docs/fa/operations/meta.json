@@ -1,14 +1,12 @@
 {
-  "title": "عملیات",
+  "title": "عملیات پیشرفته",
   "icon": "ServerCog",
   "pages": [
-    "reverse-proxy",
     "routeros-nat",
-    "multi-node",
-    "outbounds-routing",
+    "reverse-proxy",
     "backup-restore",
     "telegram-bot",
     "discord-bot",
-    "security"
+    "multi-node"
   ]
 }
