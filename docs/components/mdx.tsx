@@ -1,6 +1,8 @@
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import { Step, Steps } from 'fumadocs-ui/components/steps';
+import { createElement, type ComponentProps } from 'react';
+import { basePath } from '@/lib/shared';
 import { Mermaid } from '@/components/mdx/mermaid';
 import { RealityConfigGenerator } from '@/components/tools/reality-config-generator';
 import { ShareLinkInspector } from '@/components/tools/share-link-inspector';
@@ -15,8 +17,34 @@ import { OpenAPIPage } from '@/components/openapi-page';
 import type { MDXComponents } from 'mdx/types';
 
 export function getMDXComponents(components?: MDXComponents) {
+  const DefaultImg = defaultMdxComponents.img;
   return {
     ...defaultMdxComponents,
+    img: ({ src, alt, className, ...props }: ComponentProps<'img'>) => {
+      const resolvedSrc =
+        typeof src === 'string' &&
+        src.startsWith('/') &&
+        basePath &&
+        !src.startsWith(`${basePath}/`)
+          ? `${basePath}${src}`
+          : src;
+      if (DefaultImg) {
+        return (
+          <DefaultImg
+            src={resolvedSrc}
+            alt={alt ?? ''}
+            className={className ?? 'my-4 rounded-xl border border-fd-border shadow-sm'}
+            {...props}
+          />
+        );
+      }
+      return createElement('img', {
+        src: resolvedSrc,
+        alt: alt ?? '',
+        className: className ?? 'my-4 rounded-xl border border-fd-border shadow-sm',
+        ...props,
+      });
+    },
     Tab,
     Tabs,
     Step,

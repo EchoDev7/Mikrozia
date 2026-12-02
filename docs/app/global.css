@@ -30,3 +30,29 @@ html > body[data-scroll-locked] {
   margin-inline-end: 0px !important;
   --removed-body-scroll-bar-size: 0px !important;
 }
+
+/* Ensure RTL locales (e.g. Persian) keep clean right-to-left flow and isolate
+   embedded Latin identifiers/code spans so surrounding Persian text never scrambles. */
+[dir='rtl'] {
+  direction: rtl;
+  text-align: right;
+}
+
+[dir='rtl'] code,
+[dir='rtl'] pre,
+[dir='rtl'] kbd {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir='rtl'] article p,
+[dir='rtl'] article li,
+[dir='rtl'] article td,
+[dir='rtl'] article th,
+[dir='rtl'] article h1,
+[dir='rtl'] article h2,
+[dir='rtl'] article h3,
+[dir='rtl'] article h4 {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
