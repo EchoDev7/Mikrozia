@@ -1,85 +1,177 @@
 ---
 title: به‌روزرسانی و حذف
-description: مدیریت Mikrozia با منوی x-ui و خط فرمان، به‌روزرسانی از طریق تعویض کانتینر و حذف تمیز و ایمن در RouterOS.
+description: آموزش به‌روزرسانی ایمن Mikrozia (از داخل پنل بدون SSH یا با دستورات ترمینال RouterOS)، بازگردانی نسخه (Rollback)، مدیریت با منوی x-ui و حذف کامل کانتینر.
 icon: RefreshCw
 ---
 
-درون کانتینر یا از طریق ترمینال، دستور `x-ui` مرکز مدیریت شماست. آن را بدون آرگومان اجرا
-کنید تا منوی تعاملی باز شود، یا یک زیردستور به آن بدهید تا عملیات مستقیماً انجام شود.
+در معماری `Mikrozia`، فایل‌های اجرایی پنل، `Xray-core` و سایدکارها درون ایمیج کانتینر تغییرناپذیر (`Immutable`) هستند و اطلاعات شما (دیتابیس کاربران و گواهینامه‌های `SSL`) روی دو مسیر دائمی `/etc/x-ui` و `/root/cert` در روتر نگهداری می‌شوند. به همین دلیل، **به‌روزرسانی فقط از طریق جایگزینی کانتینر با ایمیج جدید انجام می‌شود** و هیچ اسکریپت آپدیت درجایی درون کانتینر وجود ندارد.
 
-```bash
-x-ui
+---
+
+## ۱. به‌روزرسانی `Mikrozia` (آپدیت به نسخه جدید)
+
+پیش از هر ارتقای نسخه، حتماً مطابق راهنمای [پشتیبان‌گیری و بازیابی](/fa/docs/operations/backup-restore) یک نسخه بکاپ از دیتابیس پنل بگیرید.
+
+### روش اول (پیشنهادی): آپدیت یک‌کلیکه از داخل پنل (`Zero-SSH Updates`)
+
+اگر اتصال `RouterOS API` را مطابق گام ۶ [نصب](/fa/docs/guide/installation) و گام ۲ [نخستین ورود](/fa/docs/guide/first-login) در پنل فعال کرده باشید، نیازی به ترمینال یا `SSH` ندارید:
+
+1. در پنل وارد مسیر **Panel Settings ← RouterOS NAT ← تب `Updates`** شوید.
+2. وضعیت نسخه فعلی و جدیدترین نسخه منتشرشده در `Docker Hub` را بررسی کنید.
+3. عملیات ارتقا را بزنید تا کانتینر جدید با حفظ کامل `Mount`های `/etc/x-ui` و `/root/cert` جایگزین شود.
+
+راهنمای کامل این بخش در [تنظیمات `RouterOS`، ساب و ربات‌ها](/fa/docs/panel-guide/07-settings-routeros-sub-bots) و [NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat) توضیح داده شده است.
+
+### روش دوم: آپدیت دستی از طریق ترمینال `RouterOS`
+
+در ترمینال `WinBox` یا `SSH` روتر، این مراحل را به ترتیب انجام دهید:
+
+1. **توقف و حذف کانتینر قدیمی** *(این کار به دیتابیس و گواهی‌های شما در `containers/mikrozia/data` و `containers/mikrozia/cert` آسیبی نمی‌زند)*:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
 ```
 
-## منوی مدیریت `x-ui`
+2. **ساخت کانتینر با تگ نسخه جدید** *(مقدار `<NEW_TAG>` را با نسخه جدید، مثلاً `v2.5.0-mikrozia` یا نسخه بعدی، جایگزین کنید)*:
 
-منو (گزینه‌های `0` تا `16`) وضعیت پنل و سرویس Xray را در بالا نمایش می‌دهد:
+```text
+/container/add remote-image="echodev7/mikrozia:<NEW_TAG>" interface=veth-mikrozia root-dir=containers/mikrozia/root-<NEW_TAG> mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+```
 
-| #     | آیتم                                   | کاری که انجام می‌دهد                                       |
-| ----- | -------------------------------------- | --------------------------------------------------------- |
-| 1     | Environment-Managed Admin Credentials  | نمایش منبع اطلاعات ورود و دستورهای RouterOS برای تنظیم آن     |
-| 2     | Reset Web Base Path                    | بازنشانی مسیر پایهٔ وب                                     |
-| 3     | Reset Settings                         | بازنشانی تنظیمات پنل (اطلاعات کاربران حفظ می‌شود)           |
-| 4     | Change Port                            | تغییر پورت پنل                                             |
-| 5     | View Current Settings                  | نمایش نام کاربری، پورت، مسیر پایهٔ وب و مسیرهای گواهی       |
-| 6–7   | Show RouterOS Start / Stop Command     | نمایش دستورهای `/container/start` و `/container/stop` در RouterOS |
-| 8     | Reload Panel & Restart Xray            | بارگذاری مجدد پنل (`SIGHUP`) و ری‌استارت Xray (`SIGUSR1`) بدون ری‌استارت کل کانتینر |
-| 9     | Restart Xray Only                      | ارسال `SIGUSR1` برای راه‌اندازی مجدد فقط هستهٔ Xray-core |
-| 10    | Check Status                           | وضعیت پنل، Xray و MTProto به همراه دستور بررسی خودکاربودن در RouterOS |
-| 11    | Logs Management                        | مشاهده لاگ دیباگ پنل / دستورهای لاگ کانتینر RouterOS        |
-| 12–13 | Show RouterOS Enable / Disable Autostart Command | نمایش دستورهای `/container/set` در RouterOS برای `start-on-boot` و `restart-policy` |
-| 14    | TLS Certificates                       | صدور، درون‌ریزی و بررسی گواهی با کلاینت ACME پیوست‌شده      |
-| 15    | RouterOS Network Policy Notice         | راهنمای تنظیم فایروال و دسترسی‌ها در RouterOS              |
-| 16    | Database Tools                         | تبدیل SQLite `.db` ↔ `.dump` و راهنمای PostgreSQL خارجی   |
-| 0     | Exit                                   | خروج از اسکریپت                                            |
+3. **صبر برای `Extract` و استارت کانتینر جدید:**
 
-برخی از این موارد راهنمای اختصاصی دارند: [گواهی‌های TLS](/docs/config/ssl-certificates)
-(گزینه 14)، [تنظیمات پنل](/docs/config/panel) (TLS)، و [پایگاه داده](/docs/reference/database) (PostgreSQL).
+```text
+/container/print detail
+```
 
-## زیردستورهای خط فرمان
+وقتی وضعیت کانتینر از `extracting` به `stopped` تغییر کرد، آن را روشن کنید:
 
-برای اسکریپت‌ها و دستورات سریع، `x-ui` زیردستورها را مستقیماً می‌پذیرد:
+```text
+/container/start [find where comment="[Mikrozia:container] Container"]
+/container/print detail where comment="[Mikrozia:container] Container"
+```
 
-| دستور                      | عملیات                                              |
-| -------------------------- | --------------------------------------------------- |
-| `x-ui version`             | نمایش نسخه فعلی Mikrozia                            |
-| `x-ui start` / `stop`      | نمایش دستورهای RouterOS (`/container/start` و `/container/stop`)؛ کنترل از سمت RouterOS است |
-| `x-ui restart`             | بازبارگذاری سرویس وب پنل و ری‌استارت Xray در داخل کانتینر (خود کانتینر ری‌استارت نمی‌شود) |
-| `x-ui restart-xray`        | راه‌اندازی مجدد فقط هستهٔ Xray در داخل کانتینر (`SIGUSR1`) |
-| `x-ui status`              | نمایش وضعیت پنل/Xray/MTProto و دستور بررسی Autostart در RouterOS |
-| `x-ui settings`            | نمایش تنظیمات جاری                                  |
-| `x-ui enable` / `disable`  | نمایش دستورهای RouterOS `/container/set` برای `start-on-boot` و `restart-policy` |
-| `x-ui log`                 | مشاهده لاگ دیباگ                                    |
-| `x-ui migrateDB [file]`    | تبدیل دیتابیس SQLite میان .db و .dump               |
-| `x-ui acme <command>`     | `status`، `check`، `issue`، `renew`، `cloudflare setup` — گواهی‌ها |
-
-## به‌روزرسانی
-
-در معماری Mikrozia، به‌روزرسانی فقط و فقط از طریق تعویض Image یا کانتینر انجام می‌شود. تمام اسکریپت‌های ناامن آپدیت درجا (`update.sh`) که از درون کانتینر اجرا می‌شدند به‌طور کامل حذف شده‌اند تا ساختار سیستم‌عامل کانتینر (RootFS) دست‌نخورده مانده و پایداری RouterOS تضمین شود.
-
-مراحل به‌روزرسانی:
-1. دریافت تگ جدید ایمیج Mikrozia (مثلاً از داکر هاب `echodev7/mikrozia`).
-2. توقف کانتینر فعلی و ساخت مجدد آن با ایمیج جدید، همراه با اتصال همان Mountهای پایدار قبلی (`/etc/x-ui` و `/root/cert`).
-3. روشن کردن کانتینر جدید.
-
-پایگاه داده، کاربران و گواهی‌های شما در پوشه‌های پایدار مانت‌شده کاملاً محفوظ می‌مانند. همواره پیش از ارتقای نسخه‌های اصلی، یک [پشتیبان](/docs/operations/backup-restore) تهیه کنید.
-
-### بازگردانی به‌روزرسانی ایمیج
-
-اگر ایمیج جدید در اعتبارسنجی شکست خورد، کانتینر را متوقف نگه دارید، آن را با تگ نسخه‌ی قبلی ایمیج بازسازی کنید و همان مانت‌های `/etc/x-ui` و `/root/cert` را دوباره استفاده کنید. پایگاه‌داده و گواهی‌ها بخشی از ایمیج نیستند. اگر ایمیج جدید قبلاً Schema پایگاه‌داده را مهاجرت داده است، پیش از شروع ایمیج قدیمی، پشتیبان پایگاه‌داده‌ی پیش از به‌روزرسانی را بازیابی کنید؛ پنل قدیمی هرگز نباید Schema جدیدتر را باز کند. بازگردانی ایمیج هرگز نیازی به کپی داده‌ها به RootFS ایمیج ندارد.
+4. *(اختیاری)* پس از اطمینان از عملکرد سالم نسخه جدید، می‌توانید پوشه `root-<OLD_TAG>` مربوط به نسخه قبلی را از بخش `Files` روتر پاک کنید تا فضای دیسک آزاد شود.
 
 <Callout type="info">
-  کانتینر Mikrozia هرگز فایل‌سیستم خود را در حین اجرا دستکاری نمی‌کند. تعویض ایمیج، استقرار تمیز، ایمن و تکرارپذیر را تضمین می‌نماید.
+  اگر برای ذخیره‌سازی از دیسک خارجی (مانند `usb1/`) استفاده می‌کنید، در دستور `/container/add` بالا مسیر `root-dir` را متناسب با دیسک خودتان (`usb1/containers/mikrozia/root-<NEW_TAG>`) بنویسید.
 </Callout>
 
-برای ری‌استارت کامل خود کانتینر از Terminal یا WinBox در RouterOS اجرا کنید: `/container/restart [find where comment="[Mikrozia:container] Container"]`.
+---
 
-## حذف
+## ۲. بازگردانی به‌روزرسانی ایمیج (`Rollback`)
 
-برای حذف Mikrozia در RouterOS:
-1. توقف کانتینر: `/container/stop [find where comment="[Mikrozia:container] Container"]`
-2. حذف کانتینر: `/container/remove [find where comment="[Mikrozia:container] Container"]`
+اگر پس از آپدیت با مشکلی روبه‌رو شدید، بازگشت به نسخه قبلی بسیار ساده است:
+
+1. کانتینر جدید را متوقف و حذف کنید (`/container/stop` و `/container/remove`).
+2. اگر نسخه جدید ساختار دیتابیس (`Schema`) را تغییر داده بود، ابتدا بکاپ دیتابیس پیش از آپدیت را در مسیر `containers/mikrozia/data/x-ui.db` بازیابی کنید (نسخه قدیمی پنل نباید دیتابیس مهاجرت‌یافته نسخه جدید را باز کند).
+3. دستور `/container/add` را دقیقاً با **تگ نسخه قبلی** و همان `mountlists="MIKROZIA_DATA,MIKROZIA_CERT"` و `envlist=MIKROZIA_ENV` اجرا و سپس `/container/start` را بزنید (بازگردانی ایمیج هرگز نیازی به کپی داده‌ها به `RootFS` ایمیج ندارد).
+
+---
+
+## ۳. حذف `Mikrozia` در `RouterOS`
+
+### حالت الف: حذف فقط کانتینر (با حفظ اطلاعات و تنظیمات)
+
+اگر فقط می‌خواهید کانتینر را پاک کنید اما دیتابیس کاربران و گواهی‌های `SSL` باقی بمانند:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
+```
 
 <Callout type="warn">
-  حذف کانتینر در RouterOS پوشه‌های حافظه پایدار (`/etc/x-ui` و `/root/cert`) را به‌طور خودکار پاک نمی‌کند. پاک‌سازی داده‌های کاربران، دیتابیس و گواهی‌ها همواره باید یک اقدام جداگانه، آگاهانه و صریح توسط مدیر سیستم روی حافظه ذخیره‌سازی باشد تا از هرگونه از دست رفتن تصادفی اطلاعات جلوگیری شود.
+  حذف کانتینر در `RouterOS` پوشه‌های حافظه پایدار (`/etc/x-ui` و `/root/cert`) را به‌طور خودکار پاک نمی‌کند تا از از دست رفتن تصادفی اطلاعات جلوگیری شود.
 </Callout>
+
+### حالت ب: حذف کامل کانتینر، مانت‌ها، متغیرها و شبکه
+
+اگر می‌خواهید `Mikrozia` را به‌طور کامل از روتر پاک کنید، دستورات زیر از برچسب `[Mikrozia:container]` استفاده می‌کنند تا **فقط** اشیای متعلق به `Mikrozia` حذف شوند:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
+/container/mounts/remove [find where comment~"Mikrozia:container"]
+/container/envs/remove [find where comment~"Mikrozia:container"]
+/interface/bridge/port/remove [find where comment~"Mikrozia:container"]
+/interface/veth/remove [find where comment~"Mikrozia:container"]
+/ip/address/remove [find where comment~"Mikrozia:container"]
+/interface/bridge/remove [find where comment~"Mikrozia:container"]
+```
+
+سپس در صورت نیاز می‌توانید پوشه `containers/mikrozia` را از منوی `Files` در `WinBox` پاک کنید، و رول‌های دستی `[Mikrozia:operator]` را مطابق بخش انتهایی صفحه [پورت‌ها و فایروال](/fa/docs/reference/ports-firewall) حذف نمایید.
+
+---
+
+## ۴. مدیریت داخل کانتینر با منوی `x-ui`
+
+برای اجرای دستورات سریع داخل کانتینر، ابتدا در ترمینال `RouterOS` وارد محیط شل کانتینر شوید:
+
+```text
+/container/shell [find where comment="[Mikrozia:container] Container"]
+```
+
+سپس دستور `x-ui` را بدون آرگومان بزنید تا منوی تعاملی باز شود، یا از زیردستورهای خط فرمان استفاده کنید:
+
+### جدول منوی تعاملی `x-ui` (گزینه‌های `0` تا `16`)
+
+| شماره | نام گزینه | کاری که انجام می‌دهد |
+| --- | --- | --- |
+| `1` | `Environment-Managed Admin Credentials` | نمایش منبع اطلاعات ورود و دستورات `RouterOS` برای تنظیم آن |
+| `2` | `Reset Web Base Path` | بازنشانی مسیر پایه وب |
+| `3` | `Reset Settings` | بازنشانی تنظیمات پنل (اطلاعات کاربران حفظ می‌شود) |
+| `4` | `Change Port` | تغییر پورت پنل (در صورت نبودن `XUI_PORT`) |
+| `5` | `View Current Settings` | نمایش نام کاربری، پورت، مسیر پایه وب و مسیرهای گواهی |
+| `6–7` | `Show RouterOS Start / Stop Command` | نمایش دستورات `/container/start` و `/container/stop` در `RouterOS` |
+| `8` | `Reload Panel & Restart Xray` | بارگذاری مجدد پنل (`SIGHUP`) و ری‌استارت `Xray` (`SIGUSR1`) بدون ری‌استارت کل کانتینر |
+| `9` | `Restart Xray Only` | ارسال `SIGUSR1` برای راه‌اندازی مجدد فقط هسته `Xray-core` |
+| `10` | `Check Status` | وضعیت پنل، `Xray` و `MTProto` همراه با دستور بررسی `Autostart` در `RouterOS` |
+| `11` | `Logs Management` | مشاهده لاگ دیباگ پنل و دستورات لاگ کانتینر `RouterOS` |
+| `12–13` | `Show RouterOS Enable / Disable Autostart Command` | نمایش دستورات `/container/set` در `RouterOS` برای `start-on-boot` و `restart-policy` |
+| `14` | `TLS Certificates` | صدور، درون‌ریزی و بررسی گواهی با کلاینت `ACME` پیوست‌شده |
+| `15` | `RouterOS Network Policy Notice` | راهنمای تنظیم فایروال و دسترسی‌ها در `RouterOS` |
+| `16` | `Database Tools` | تبدیل `SQLite` (`.db` ↔ `.dump`) و راهنمای `PostgreSQL` خارجی |
+| `0` | `Exit` | خروج از منو |
+
+### زیردستورهای خط فرمان `x-ui`
+
+| دستور | عملیات |
+| --- | --- |
+| `x-ui version` | نمایش نسخه فعلی `Mikrozia` |
+| `x-ui start` / `stop` | نمایش دستورات `RouterOS` (`/container/start` و `/container/stop`) |
+| `x-ui restart` | بارگذاری مجدد وب‌پنل و ری‌استارت `Xray` داخل کانتینر |
+| `x-ui restart-xray` | ری‌استارت فقط هسته `Xray` داخل کانتینر (`SIGUSR1`) |
+| `x-ui status` | نمایش وضعیت پنل، `Xray` و `MTProto` |
+| `x-ui settings` | نمایش تنظیمات جاری پنل |
+| `x-ui enable` / `disable` | نمایش دستورات `RouterOS` برای `start-on-boot` و `restart-policy` |
+| `x-ui log` | مشاهده لاگ دیباگ پنل |
+| `x-ui migrateDB [file]` | تبدیل دیتابیس `SQLite` میان `.db` و `.dump` |
+| `x-ui acme <command>` | مدیریت گواهی‌ها (`status`، `check`، `issue`، `renew`، `cloudflare setup`) |
+
+---
+
+## گام‌های بعدی
+
+<Cards>
+  <Card
+    title="پشتیبان‌گیری و بازیابی"
+    href="/fa/docs/operations/backup-restore"
+    description="نحوه گرفتن بکاپ امن از دیتابیس پیش از هر ارتقا یا بازگردانی."
+  />
+  <Card
+    title="تنظیمات RouterOS، ساب و ربات‌ها"
+    href="/fa/docs/panel-guide/07-settings-routeros-sub-bots"
+    description="آموزش کامل بخش آپدیت بدون SSH و مدیریت RouterOS از داخل پنل."
+  />
+  <Card
+    title="گواهی‌های TLS و ACME"
+    href="/fa/docs/config/ssl-certificates"
+    description="صدور و تمدید خودکار گواهی SSL روی مانت پایدار /root/cert."
+  />
+  <Card
+    title="پایگاه داده"
+    href="/fa/docs/reference/database"
+    description="مدیریت SQLite و راهنمای اتصال به PostgreSQL خارجی."
+  />
+</Cards>
