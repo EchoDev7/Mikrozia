@@ -37,7 +37,7 @@ flowchart TD
 | --- | --- | --- |
 | نسخه `RouterOS` | `7.25.0` از کانال `stable` | آخرین نسخه `stable` |
 | بسته `container` | دقیقاً هم‌نسخه `RouterOS` | دقیقاً هم‌نسخه `RouterOS` |
-| حافظه `RAM` | `2 GiB` | `4 GiB` |
+| حافظه `RAM` | `1 GiB` | `4 GiB` |
 | فضای آزاد دیسک | `2 GiB` | `8 GiB` یا بیشتر |
 | معماری پردازنده | `linux/amd64` (`CHR`) | `amd64`، `arm64/v8`، `arm/v7` |
 
@@ -226,35 +226,47 @@ flowchart TD
 
 ## گام ۷: تنظیم `Mount`ها و متغیرهای محیطی (`MIKROZIA_ENV`)
 
-در این مرحله دو مسیر ذخیره‌سازی دائمی (`Mount`) و متغیرهای محیطی لازم را تعریف می‌کنیم تا دیتابیس و گواهینامه‌های شما روی دیسک روتر ذخیره شوند و پنل با نام کاربری و رمز دلخواه شما بالا بیاید.
+در این مرحله در دو بخش جداگانه، ابتدا مسیرهای ذخیره‌سازی دائمی (`Mount`) و سپس متغیرهای محیطی پنل (`Env`) را تعریف می‌کنیم.
 
-### جدول `Mount`ها و متغیرهای ضروری
+### ۷.۱. تنظیم `Mount`های پایدار
 
-| نوع | نام / کلید | مقدار پیش‌فرض / نمونه | توضیح |
+این دو مانت باعث می‌شوند دیتابیس کاربران، تنظیمات پنل و گواهینامه‌های `SSL` همیشه روی دیسک روتر بمانند و با آپدیت ایمیج پاک نشوند:
+
+| نام لیست (`list`) | مسیر در روتر (`src`) | مسیر داخل کانتینر (`dst`) | کاربرد |
 | --- | --- | --- | --- |
-| `Mount` | `MIKROZIA_DATA` | `containers/mikrozia/data` ← `/etc/x-ui` | نگهداری دیتابیس `x-ui.db`، کاربران و تنظیمات |
-| `Mount` | `MIKROZIA_CERT` | `containers/mikrozia/cert` ← `/root/cert` | نگهداری گواهینامه‌های `SSL` و `ACME` |
-| `Env` | `XUI_PORT` | `2053` | پورت وب پنل داخل کانتینر |
-| `Env` | `HOME` | `/root` | مسیر `Home` کانتینر برای `acme.sh` و تنظیمات |
-| `Env` | `MIKROZIA_ADMIN_USERNAME` | `YOUR_ADMIN_USERNAME` | نام کاربری ورود به پنل (الزامی) |
-| `Env` | `MIKROZIA_ADMIN_PASSWORD` | `YOUR_STRONG_PASSWORD` | رمز عبور ورود به پنل (الزامی) |
-| `Env` | `MIKROZIA_ROUTEROS_API_HOST` | `172.16.10.1` | آدرس `IP` گیت‌وی روتر برای اتصال `API` |
-| `Env` | `MIKROZIA_ROUTEROS_API_USERNAME` | `mikrozia-nat` | نام کاربری ساخته‌شده در گام ۶ |
-| `Env` | `MIKROZIA_ROUTEROS_API_PASSWORD` | `YOUR_API_PASSWORD` | رمز عبور ساخته‌شده در گام ۶ |
+| `MIKROZIA_DATA` | `containers/mikrozia/data` | `/etc/x-ui` | نگهداری دیتابیس `x-ui.db`، کاربران و تنظیمات پنل |
+| `MIKROZIA_CERT` | `containers/mikrozia/cert` | `/root/cert` | نگهداری گواهینامه‌های `SSL` و اطلاعات `ACME` |
 
-**حتماً پیش از اجرای دستورات زیر، مقادیر `YOUR_ADMIN_USERNAME`، `YOUR_STRONG_PASSWORD` و `YOUR_API_PASSWORD` را جایگزین کنید:**
+دستورات زیر را در ترمینال اجرا کنید:
 
 ```text
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
 /container/mounts/add list=MIKROZIA_CERT src=containers/mikrozia/cert dst="/root/cert" comment="[Mikrozia:container] Cert Mount"
+```
+
+### ۷.۲. تنظیم متغیرهای محیطی (`MIKROZIA_ENV`)
+
+این ۴ متغیر برای بالا آمدن پنل و ساخت حساب مدیر ضروری هستند:
+
+| کلید (`key`) | مقدار (`value`) | توضیح |
+| --- | --- | --- |
+| `XUI_PORT` | `2053` | پورت وب پنل داخل کانتینر |
+| `HOME` | `/root` | مسیر `Home` کانتینر برای `acme.sh` و تنظیمات |
+| `MIKROZIA_ADMIN_USERNAME` | `YOUR_ADMIN_USERNAME` | نام کاربری ورود به پنل (الزامی) |
+| `MIKROZIA_ADMIN_PASSWORD` | `YOUR_STRONG_PASSWORD` | رمز عبور ورود به پنل (الزامی) |
+
+**حتماً پیش از اجرای دستورات زیر، مقادیر `YOUR_ADMIN_USERNAME` و `YOUR_STRONG_PASSWORD` را با نام کاربری و رمز دلخواه خودتان جایگزین کنید:**
+
+```text
 /container/envs/add list=MIKROZIA_ENV key=XUI_PORT value="2053" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=HOME value="/root" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_USERNAME value="YOUR_ADMIN_USERNAME" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_PASSWORD value="YOUR_STRONG_PASSWORD" comment="[Mikrozia:container] Environment"
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_HOST value="172.16.10.1" comment="[Mikrozia:container] Environment"
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_USERNAME value="mikrozia-nat" comment="[Mikrozia:container] Environment"
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_PASSWORD value="YOUR_API_PASSWORD" comment="[Mikrozia:container] Environment"
 ```
+
+<Callout type="info">
+  **اطلاعات `RouterOS API` کجا وارد می‌شود؟** نام کاربری (`mikrozia-nat`) و رمز عبوری که در گام ۶ ساختید نیازی به وارد شدن در `/container/envs` ندارند؛ پس از ورود به پنل، آن‌ها را مستقیماً در بخش **Panel Settings ← RouterOS NAT** وارد می‌کنید.
+</Callout>
 
 <Callout type="warn">
   **نکته مهم درباره نام کاربری و رمز ادمین:** در `Mikrozia` هیچ رمز پیش‌فرضی مثل `admin/admin` وجود ندارد. دو متغیر `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` باید **هر دو با هم** تنظیم شوند؛ اگر فقط یکی از آن‌ها ثبت شده باشد، پنل اجرا نخواهد شد. همچنین توجه کنید که `/container/envs` برای کسی که به تنظیمات روتر دسترسی دارد قابل خواندن است؛ پس رمز قوی انتخاب کنید و دسترسی به روتر را محدود نگه دارید.
@@ -383,7 +395,11 @@ http://<ROUTER_PUBLIC_IP>:2053
 
 - **دیتابیس پیش‌فرض:** `SQLite` است و در یک فایل واحد در مسیر `/etc/x-ui/x-ui.db` روی مانت پایدار `containers/mikrozia/data` ذخیره می‌شود.
 - **پشتیبانی اختیاری از `PostgreSQL`:** در صورت نیاز می‌توانید دیتابیس خارجی را از طریق متغیرهای `XUI_DB_TYPE=postgres` و `XUI_DB_DSN` در `/container/envs` معرفی کنید؛ به [مرجع دیتابیس](/fa/docs/reference/database) مراجعه نمایید.
-- **حفظ برچسب‌ها (`Comment`):** تمامی دستورات بالا دارای برچسب `[Mikrozia:container]` هستند. این برچسب‌ها را پاک نکنید تا دستورات به‌روزرسانی و حذف در آینده بتوانند کانتینر و شبکه `Mikrozia` را به‌درستی تشخیص دهند.
+
+<Callout type="warn">
+  **بسیار مهم — برچسب‌ها (`Comment`) را هرگز پاک نکنید:**
+  تمامی دستورات این راهنما دارای برچسب `[Mikrozia:container]` (و رول‌های دستی دارای برچسب `[Mikrozia:operator]`) هستند. **این برچسب‌ها را در `WinBox` یا ترمینال پاک یا ویرایش نکنید** تا دستورات **به‌روزرسانی**، **آپدیت از داخل پنل** و **حذف ایمن** در آینده بتوانند کانتینر و شبکه `Mikrozia` را به‌درستی تشخیص دهند.
+</Callout>
 
 ---
 
