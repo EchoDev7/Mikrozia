@@ -1,82 +1,170 @@
 ---
-title: ۵. تنظیمات هسته Xray (Xray Config — Routing, Outbounds, DNS)
-description: آموزش کامل تمام تب‌های Xray Config شامل قالب پایه، Outbounds، ایمپورت اشتراک و vpn://، قوانین مسیریابی ایران (Routing)، Balancers، Observatory و DNS.
+title: ۵. خروجی‌ها (Outbounds)، مسیریابی (Routing) و تنظیمات هسته Xray
+description: آموزش کامل منوهای Outbounds، Routing و ۴ زیرمنوی Xray Configs (Basics، Balancers، DNS، Advanced) در پنل Mikrozia v2.5.0-mikrozia همراه با بهترین قوانین ضد فیلترینگ و امنیت برای ایران.
 icon: GitBranch
 ---
 
-منوی **تنظیمات Xray (`Xray Config`)** کنترل کامل نحوه خروج ترافیک از سرور، مسدودسازی سایت‌های ناخواسته، دور زدن تحریم‌ها، و تنظیم DNS هسته را به شما می‌دهد. همیشه پس از اعمال تغییرات در این صفحه، دکمه **ذخیره (`Save`)** را بزنید تا هسته Xray با کانفیگ جدید همگام شود (اگر کانفیگ جدید خطای bind داشته باشد، Mikrozia در نسخه `v2.5.0` کانفیگ فعلی سالم را نگه می‌دارد و جلوی خراب شدن سرویس را می‌گیرد).
+در نوار کناری پنل `Mikrozia`، پس از ساخت اینباندها ([فصل ۲](/fa/docs/panel-guide/02-inbounds-basics-protocols) و [فصل ۳](/fa/docs/panel-guide/03-inbounds-transports-security)) و کلاینت‌ها ([فصل ۴](/fa/docs/panel-guide/04-clients-groups-hwid))، نوبت به کنترل مسیر خروج ترافیک از سرور می‌رسد. این کار از طریق سه منوی **`Outbounds`**، **`Routing`** و **`Xray Configs`** انجام می‌شود.
 
----
-
-## ۱. تب قالب پایه (`Basic`)
-
-در این تب تنظیمات کلی هسته را بدون درگیر شدن با JSON انجام می‌دهید:
-- **تنظیمات لاگ (`Log`):** سطح لاگ (`warning`, `info`, `debug`, `error`, `none`) و مسیر ذخیره لاگ دسترسی (`Access Log`) و خطا (`Error Log`). برای حفظ عمر حافظه فلش در RouterBOARDها، `Log Level` را روی `warning` بگذارید و `Access Log` را فقط موقع عیب‌یابی روشن کنید.
-- **قوانین سریع (`Quick Rules`):** سوییچ‌های آماده برای:
-  - مسدودسازی آی‌پی‌های خصوصی (`Block Private IPs` — جلوگیری از دسترسی کاربران به شبکه داخلی روتر شما مثل `192.168.x.x` یا `172.16.x.x`! **بسیار مهم برای امنیت**).
-  - مسدودسازی بیت‌تورنت (`Block BitTorrent`).
-  - مسدودسازی تبلیغات (`Block Ads` با `geosite:category-ads-all`).
-  - قوانین مسدودی یا ارسال مستقیم دامنه‌ها و آی‌پی‌های ایران با استفاده از فایل‌های داخلی `geoip_IR.dat` و `geosite_IR.dat`.
-
----
-
-## ۲. تب خروجی‌ها (`Outbounds`) و اشتراک‌های خروجی (`Outbound Subscriptions`)
-
-**Outbound** مشخص می‌کند ترافیک پس از ورود به سرور شما، از چه مسیری به اینترنت برود:
-- **`direct` (Freedom):** خروج مستقیم به اینترنت از IP خود روتر. دارای تنظیمات اختیاری `Domain Strategy` (`AsIs`, `UseIPv4`, `UseIPv6`, `ForceIPv4`, `ForceIPv6`), `Fragment` و `Final Rule` (`delay`, `logLevel` در Xray v26.11.9).
-- **`blocked` (Blackhole):** دور انداختن بسته (برای مسدودسازی).
-- **خروجی‌های پروکسی (`VLESS`, `VMess`, `Trojan`, `Shadowsocks`, `Hysteria2`, `WireGuard`, `AmneziaWG`):** می‌توانید سرور خود را به یک سرور واسط خارج متصل کنید.
-- **Cloudflare WARP / NordVPN / PIA WireGuard:** در منوی `Outbounds → More` می‌توانید به‌صورت مستقیم حساب **WARP** (با چرخش دوره‌ای IP)، **NordVPN** (NordLynx) یا **PIA** را متصل کنید و فقط دامنه‌های خاص (مثل سایت‌های تحریمی یا OpenAI) را از طریق **Routing Rules** به آن‌ها بفرستید.
-- **وارد کردن لینک یا اشتراک خروجی (`Import Link` / `Outbound Subscriptions`):**
-  - پشتیبانی از لینک‌های `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://`, `wireguard://` و **در `v2.5.0`: ایمپورت لینک‌ها و اشتراک‌های `vpn://` برای AmneziaWG** (چه لینک ساده و چه کلید فشرده اپلیکیشن AmneziaVPN).
-  - با فیلدهای `Tag Prefix`، `Update Interval` (پیش‌فرض ۶۰۰ ثانیه)، `Prepend` و `Priority` خروجی‌های اشتراکی برچسب پایدار می‌گیرند و خودکار به‌روز می‌شوند.
-- **تست سلامت خروجی (`Test Outbound`):** پینگ واقعی HTTP/URL از طریق هر Outbound را می‌گیرد.
-
-<OutboundGenerator />
+![جریان ترافیک در Outbounds، Routing و Balancers در Mikrozia](/images/guide/xray-routing-outbounds.jpg)
 
 <Callout type="warn">
-  **قانون جدید Xray-core `v26.11.9`:** هسته Xray جدید، Outboundهای **رمزنشده‌ی VLESS یا Trojan** (بدون TLS، REALITY یا VLESS Encryption) را که سرورشان در رنج‌های غیر-RFC1918 خصوصی مثل `100.64.0.0/10` (CGNAT / شبکه‌های مش) یا `198.18.0.0/15` باشد، در شروع به کار **رد می‌کند**. اگر چنین Outboundی دارید حتماً رمزنگاری را برایش فعال کنید یا روی آدرس RFC1918 / عمومی بگذارید.
+  **نکته مهم پس از هر تغییر:** پس از اعمال تغییرات در صفحات `Outbounds`، `Routing` یا `Xray Configs`، حتماً دکمه **`Save`** را در بالای صفحه بزنید (و در صورت نیاز پنل را ری‌استارت کنید). اگر کانفیگ جدید خطای `bind` داشته باشد، `Mikrozia` در نسخه `v2.5.0` کانفیگ سالم قبلی را نگه می‌دارد تا سرویس قطع نشود.
 </Callout>
 
 ---
 
-## ۳. تب قوانین مسیریابی (`Routing Rules`)
+## ۱. منوی خروجی‌ها (`Outbounds`) — ترافیک از کجا به اینترنت برود؟
 
-این بخش با ترتیب **بالا به پایین** مشخص می‌کند هر درخواست کجا برود:
-- **استراتژی تطبیق (`Domain Strategy`):** `IPIfNonMatch` (پیشنهادی: اول با دامنه چک می‌کند، اگر نخورد DNS می‌زند و با IP چک می‌کند) یا `AsIs`.
-- **معیارهای هر قانون (`RuleFormModal`):**
-  - `Inbound Tag`: قانون فقط برای یک اینباند خاص اعمال شود (مثلاً اینباند `mtproto` یا یک کاربر خاص).
-  - `Domain`: دامنه‌ها یا دسته‌بندی‌ها (`ext:geosite_IR.dat:ir`, `geosite:openai`, `domain:google.com`).
-  - `IP`: رنج‌های آی‌پی (`ext:geoip_IR.dat:ir`, `geoip:private`).
-  - `Port`, `Protocol` (`http`, `tls`, `bittorrent`), `Network` (`tcp`, `udp`), `User (Email)`.
-  - `Outbound Tag` یا `Balancer Tag`: مقصد نهایی این قانون.
-- **ابزار تست مسیر (`Route Tester`):** آدرس یک سایت یا IP را وارد می‌کنید تا ببینید دقیقاً کدام قانون انتخاب می‌شود!
+به زبان ساده، **`Outbound`** مشخص می‌کند ترافیک پس از ورود به سرور شما، از چه دروازه‌ای خارج شود (مستقیم از `IP` خود روتر، یا مسدود شود، یا به یک سرور خارجی دیگر / `WARP` / `AmneziaWG` هدایت شود).
 
-> **وابستگی فراموش‌نشدنی (`Routing` ↔ `Sniffing`):** قوانین `Domain` و `Protocol` فقط زمانی کار می‌کنند که روی اینباند مبدا، **`Sniffing`** روشن باشد!
+### نوار ابزار و دکمه‌های بالای `Outbounds`
+
+| دکمه / بخش | کاربرد ساده برای مبتدی | نکته کاربردی |
+| --- | --- | --- |
+| **`Save`** | ذخیره تمام تغییرات انجام‌شده در خروجی‌ها. | همیشه بعد از ویرایش بزنید. |
+| **`+ Outbounds`** | باز کردن فرم ساخت یک خروجی جدید (`Basics` و `JSON`). | از ۱۴ پروتکل پشتیبانی می‌کند. |
+| **`Subscriptions`** | افزودن لینک اشتراک خروجی (`vless://`، `trojan://`، `vmess://`، `ss://`، `hysteria2://`، `wireguard://` و **لینک‌های `vpn://` برای `AmneziaWG` در `v2.5.0`**). | دارای فیلدهای `Tag Prefix`، `Update Interval` (پیش‌فرض `600` ثانیه)، `Prepend` و `Priority` برای به‌روزرسانی خودکار. |
+| **`More`** *(۵ گزینه)* | دسترسی سریع به **`WARP`** (با چرخش دوره‌ای `IP`)، **`NordVPN`**، **`PIA`**، **`Import Outbounds`** و **`Export Outbounds`**. | عالی برای باز کردن سایت‌های تحریمی (مثل `OpenAI` یا `YouTube` بدون تبلیغ) فقط برای دامنه‌های خاص. |
+| **`Latency test mode`** + **`Test all`** | انتخاب روش تست پینگ خروجی‌ها (`TCP`، `HTTP` یا `Real delay`) و تست همگی یا تک‌تک (`Check`). | برای سنجش واقعی کیفیت مسیر، **`Real delay`** دقیق‌تر است. |
+| **`Reset Traffic`** | صفر کردن آمار ترافیک مصرفی ثبت‌شده روی خروجی‌ها. | — |
+
+در جدول پایین، دو خروجی پیش‌فرض همیشه وجود دارند: **`direct`** (خروج مستقیم با پروتکل `freedom`) و **`blocked`** (مسدودسازی با پروتکل `blackhole`). ستون‌های جدول شامل `#`، `TAG`، `ADDRESS`، `EGRESS` (با دکمه چشم برای مخفی‌کردن `IP`)، `COUNTRY`، `TRAFFIC`، `LATENCY` و `CHECK` هستند.
+
+### فیلدهای فرم ساخت خروجی (`+ Outbounds`)
+
+در منوی **`Protocol`** ۱۴ گزینه وجود دارد: `freedom`، `blackhole`، `dns`، `vmess`، `vless`، `trojan`، `shadowsocks`، `wireguard`، `amneziawg`، `hysteria`، `masque`، `socks`، `http` و `loopback`.
+
+| گزینه در فرم `+ Outbounds` | توضیح ساده برای مبتدی | پیشنهاد و نکته مهم |
+| --- | --- | --- |
+| **`Tag`** *(الزامی)* | نام یکتای این خروجی (مثلاً `out-de` یا `warp-out`)؛ در قوانین `Routing` با همین نام به آن اشاره می‌کنید. | اسم کوتاه انگلیسی بدون فاصله بگذارید. |
+| **`Send Through`** و **`Target Strategy`** | تعیین `IP` خروجی مبدا و استراتژی `DNS` (`AsIs`، `UseIPv4/v6`، `ForceIPv4/v6`). | در سرورهای بدون `IPv6` روی `UseIPv4` بگذارید. |
+| **`Address`، `Port`، `ID` / `Encryption`** | آدرس سرور مقصد، پورت، `UUID` و رمزنگاری (برای پروتکل‌های پروکسی مثل `VLESS`). | مطابق مشخصات سرور مقصد پر کنید. |
+| **`Reverse tag`** | اتصال به تونل `Reverse` برای سناریوهای معکوس. | در حالت عادی خالی بگذارید. |
+| **`Transmission` و `Security`** | انتخاب ترنسپورت (`RAW`، `XHTTP`، `WS`، ...) و امنیت (`None`، `TLS`، `Reality`). | مطابق تنظیمات سرور مقصد. |
+| **`Sockopts`** *(کلید بازشونده)* | تنظیمات پیشرفته سوکت شامل **`Dialer Proxy`** (پشت‌سرهم کردن چند خروجی / تانل زنجیره‌ای)، `Domain Strategy`، `TCP Fast Open`، `Multipath TCP`، `TProxy`، `TCP Congestion`، `Happy Eyeballs` و `Custom sockopt`. | روی کانتینر `RouterOS` گزینه `TCP Congestion` را روی **`OS Default (Unset)`** نگه دارید. |
+| **`TCP Masks` + `Presets`** | افزودن ماسک‌های `FinalMask` روی ترافیک خروجی. | در حالت عادی خالی بگذارید. |
+| **`Mux`** *(کلید بازشونده)* | مالتی‌پلکس خروجی (`Concurrency = 8`، `xudp concurrency = 16`، `xudp UDP 443 = reject`). | فقط اگر سرور مقصد `Mux` می‌خواهد روشن کنید (با `Vision` هم‌زمان روشن نکنید). |
+
+<Callout type="warn">
+  **قانون امنیتی `Xray-core v26.11.9`:** هسته `Xray` جدید، خروجی‌های **رمزنشده‌ی `VLESS` یا `Trojan`** (بدون `TLS`، `REALITY` یا `VLESS Encryption`) را که آدرس آن‌ها در رنج‌های خصوصی غیر-`RFC1918` مثل `100.64.0.0/10` (`CGNAT`) یا `198.18.0.0/15` باشد، در شروع به کار **رد می‌کند**.
+</Callout>
+
+<OutboundGenerator />
 
 ---
 
-## ۴. تب بالانسرها (`Balancers`) و رصد (`Observatory`)
+## ۲. منوی مسیریابی (`Routing`) — هر درخواست به کدام `Outbound` برود؟
 
-اگر چند Outbound دارید (مثلاً ۲ سرور خارج یا ۲ اشتراک خروجی):
-- می‌توانید یک **Balancer** بسازید و استراتژی توزیع را روی `random`، `roundRobin`، `leastPing` (کمترین پینگ) یا `leastLoad` (کمترین بار) بگذارید.
-- برای کارکرد `leastPing` و `leastLoad` باید در تب کناری **Observatory** تست دوره‌ای لینک‌ها را فعال کنید.
+منوی **`Routing`** دارای ۳ تب است: **`Basic Routing`**، **`Routing Rules`** و **`Route Tester`**.
+
+<Callout type="warn">
+  **وابستگی حیاتی (`Routing` ↔ `Sniffing`):**
+  قوانین مبتنی بر **دامنه (`Domain`)** و **پروتکل (`Protocol`)** فقط زمانی کار می‌کنند که روی اینباند مبدا در [فصل ۳](/fa/docs/panel-guide/03-inbounds-transports-security)، قابلیت **`Sniffing`** روشن باشد!
+</Callout>
+
+### تب ۱: مسیریابی پایه (`Basic Routing`)
+
+در این تب بدون نوشتن قانون پیچیده، قوانین آماده امنیت و ایران را با چند کلیک تنظیم می‌کنید:
+
+| گزینه در `Basic Routing` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`Default Outbound`** | خروجی پیش‌فرض برای ترافیکی که شامل هیچ قانونی نمی‌شود. | در سرور خارج **`direct`**؛ اگر سرور داخل ایران است و همه ترافیک باید به سرور خارج برود، تگ سرور خارج را بگذارید. |
+| **`Block BitTorrent Protocol`** | مسدود کردن دانلودهای تورنت (جلوگیری از مصرف بی‌رویه پهنای باند و اخطار دیتاسنتر). | **روشن (`ON`)** *(نیازمند روشن بودن `Sniffing` روی اینباند)*. |
+| **`Block IPs`** | مسدود کردن دسترسی کاربران به آی‌پی‌های خاص (پیش‌فرض **`Private IPs`**). | **`Private IPs` را حتماً روشن بگذارید** تا کاربران به شبکه داخلی روتر میکروتیک شما (`172.16.x.x` / `192.168.x.x`) دسترسی نداشته باشند! |
+| **`Block Domains`** | مسدود کردن سریع دسته‌بندی‌های دامنه (مثل تبلیغات `geosite:category-ads-all` یا سایت‌های داخلی). | در سرور خارج می‌توانید تبلیغات (`Ads`) و در صورت نیاز سایت‌های حساس داخلی را ببندید. |
+| **`Direct IPs` و `Direct Domains`** | لیست `IP` و دامنه‌هایی که مستقیماً با `direct` باز شوند. | در سرور تانل ایران، `geoip_IR` و `geosite_IR` را اینجا بگذارید تا سایت‌های ایرانی بدون مصرف تانل باز شوند. |
+| **`IPv4 Routing`** | هدایت دامنه‌ها یا آی‌پی‌های خاص به مسیر `IPv4`. | در صورت نیاز به پایداری بیشتر برخی سایت‌ها روی `IPv4`. |
+
+### تب ۲: قوانین پیشرفته (`Routing Rules`)
+
+در بالای این تب دکمه **`+ Routing Rules`** (ساخت قانون جدید) و منوی **`more`** (`Import Rules` و `Export Rules`) قرار دارند. قوانین به ترتیب **از بالا به پایین** بررسی می‌شوند و اولین قانونی که تطبیق بخورد اجرا می‌شود.
+
+| گزینه در فرم `+ Routing Rules` | توضیح ساده برای مبتدی | مثال کاربردی |
+| --- | --- | --- |
+| **`Enabled` و `Comment`** | فعال/غیرفعال کردن قانون و توضیح کوتاه (تا `200` کاراکتر). | `Bypass Iran Sites` |
+| **`Domain Name`** *(+ `Browse geo categories`)* | دامنه‌ها یا دسته‌بندی‌های داخلی (با دکمه `Browse geo categories` می‌توانید راحت از لیست `geosite_IR.dat` و `geosite.dat` انتخاب کنید). | `ext:geosite_IR.dat:ir` یا `geosite:openai` |
+| **`IP`** *(+ `Browse geo categories`)* | رنج‌های `IP` یا دسته‌های `GeoIP`. | `ext:geoip_IR.dat:ir` یا `geoip:private` |
+| **`Source IPs` و `Source port`** | فیلتر بر اساس آی‌پی یا پورت مبدا کلاینت (دارای `Browse geo categories`). | برای محدود کردن ترافیک از یک `IP` خاص. |
+| **`Port`، `Network` و `Protocol`** | پورت مقصد (`80,443`)، نوع شبکه (`tcp`/`udp`) و پروتکل تشخیص‌داده‌شده با `Sniffing` (`http`، `tls`، `bittorrent`). | بستن `bittorrent` یا هدایت پورت `443`. |
+| **`Inbound tags` و `User`** | محدود کردن قانون فقط به یک اینباند مشخص (مثلاً `mtproto`) یا کاربران خاص. | فرستادن ترافیک یک اینباند به `WARP`. |
+| **`VLESS route` و `Attributes`** | فیلتر بر اساس مسیر `VLESS` یا ویژگی‌های هدر `HTTP` (`Add`). | مصارف پیشرفته. |
+| **`Outbound tag` / `Balancer tag`** | **مقصد نهایی قانون:** به کدام `Outbound` (مثل `direct`، `blocked`، `warp`) یا کدام `Balancer` برود. | انتخاب `blocked` یا `warp`. |
+
+### تب ۳: تستر مسیر (`Route Tester`)
+
+یک ابزار بی‌نظیر برای عیب‌یابی بدون ارسال ترافیک واقعی! کافی است **`Domain or IP`**، **`Port`** (`443`)، **`Network`** (`TCP`)، **`Inbound`** و **`Sniffed protocol`** را پر کنید و **`Test Route`** را بزنید تا هسته زنده `Xray` دقیقاً بگوید این درخواست به کدام `Outbound` می‌رود.
 
 ---
 
-## ۵. تب DNS (`DnsTab`) و قالب‌های آماده (`DnsPresets`)
+## ۳. زیرمنوهای `Xray Configs` (`Basics`, `Balancers`, `DNS`, `Advanced`)
 
-- **سرورهای DNS:** تعیین می‌کند هسته Xray نام دامنه‌ها را با چه سروری ترجمه کند (مثلاً `https://1.1.1.1/dns-query`, `8.8.8.8`, یا `localhost`).
-- **استراتژی کوئری (`Query Strategy`):** `UseIPv4` (برای سرورهایی که IPv6 ندارند بسیار پایدارتر است) یا `UseIP`.
-- **Disable Cache / Fallback:** کنترل کش DNS.
+در نوار کناری پنل، زیرمنوی **`Xray Configs`** شامل ۴ صفحه مجزاست که هر کدام چندین تب تخصصی دارند:
 
-> **پیشنهاد ضد DPI و امنیت در ایران:**
-> 1. اگر سرور شما در ایران است و به سرور خارج تونل می‌زنید، در **Routing** حتماً `geoip:private` را به `blocked` بفرستید تا کسی به شبکه محلی روتر دسترسی نداشته باشد.
-> 2. اگر سرور شما در خارج است، دامنه‌های بانکی و داخلی ایران (`ext:geosite_IR.dat:ir` و `ext:geoip_IR.dat:ir`) را در صورت نیاز با `blocked` ببندید تا از IP سرور خارج به سایت‌های حساس داخلی درخواست نرود (یا روی گوشی خود کاربر Split Tunnel شود).
-> 3. با استفاده از **Geo داخلی پین‌شده** (`geoip_IR.dat` و `geosite_IR.dat`) دیگر نیازی به دانلود دستی فایل‌های Geo ندارید و همه‌چیز درون ایمیج Mikrozia آماده است.
+### ۳.۱. صفحه `Basics` (۵ تب: `General`، `Statistics`، `Connection Limits`، `Log`، `Reset to Default`)
+
+| تب و گزینه‌ها | توضیح ساده برای مبتدی | پیشنهاد برای ایران و میکروتیک |
+| --- | --- | --- |
+| **تب `General`** | شامل `Freedom Protocol Strategy` (پیش‌فرض `AsIs`)، `Freedom Happy Eyeballs (IPv4/IPv6)`، `Overall Routing Strategy` (`AsIs` یا `IPIfNonMatch`)، `Routing Script` (اسکریپت `.lua`) و `Outbound Test URL` (لینک تست سلامت خروجی، پیش‌فرض `generate_204`). | برای کار کردن بهتر قوانین `Routing` ترکیبی دامنه/`IP`، `Overall Routing Strategy` را روی **`IPIfNonMatch`** بگذارید؛ اگر سرور `IPv6` ندارد، `Happy Eyeballs` را خاموش بگذارید. |
+| **تب `Statistics`** | روشن/خاموش کردن شمارش ترافیک برای `Inbound Upload/Download` (پیش‌فرض روشن) و `Outbound Upload/Download` (پیش‌فرض خاموش)، به همراه `Metrics Endpoint` (`127.0.0.1:11111`) و `Metrics Tag` (`metrics_out`). | تنظیمات پیش‌فرض عالی است؛ اگر مصرف `Outbound`ها (مثل `WARP`) برایتان مهم است، آمار خروجی را هم روشن کنید. |
+| **تب `Connection Limits`** | **`Idle Timeout`** (مدت بیکاری اتصال به ثانیه، پیش‌فرض `300`) و **`Buffer Size`** (حافظه بافر به `KB`؛ عدد `0` یعنی کمترین مصرف `RAM`). | روی روتربوردهای با `RAM` محدود (`1 GiB`) مقدار `Buffer Size` را دست نزنید یا `0` بگذارید. |
+| **تب `Log`** | **`Log Level`** (`warning`، `info`، `debug`، `error`، `none`)، **`Access Log`** (`none`)، **`Error Log`**، **`Mask Address`** (مخفی‌سازی `IP` کاربر در لاگ) و **`DNS Log`**. | برای حفظ عمر حافظه فلش میکروتیک، `Log Level = warning` و `Access Log = none` بگذارید و فقط موقع عیب‌یابی تغییر دهید. |
+| **تب `Reset to Default`** | بازگرداندن تمام تنظیمات پایه `Xray` به حالت استاندارد اولیه. | فقط در صورت خراب شدن تنظیمات استفاده کنید. |
 
 ---
 
-## ۶. ابزار تعاملی ساخت قوانین مسیریابی (`Routing Builder`)
+### ۳.۲. صفحه `Balancers` (۲ تب: `Balancer Settings` و `Observatory`)
+
+اگر ۲ یا چند سرور خروجی (`Outbound`) دارید و می‌خواهید ترافیک بین آن‌ها تقسیم شود یا هنگام قطعی یکی، خودکار به دومی برود:
+
+| تب / گزینه | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **تب `Balancer Settings` — `+ Balancers`** | دارای فیلدهای **`Tag`** (نام بالانسر)، **`Strategy`** (`Random`، `Round robin`، `Least ping`، `Least load`)، **`Selector`** (پیشوند تگ خروجی‌های عضو) و **`Fallback`** (بالانسر پشتیبان در صورت قطعی همگی). | **`Least ping`** بهترین انتخاب است تا ترافیک همیشه به سریع‌ترین سرور برود. |
+| **تب `Observatory`** | پایشگر سلامت خروجی‌ها؛ تا وقتی بالانسری از نوع `Least ping`/`Least load` (یا دارای `Fallback`) نسازید خالی است و به‌محض ساخت، **به‌صورت خودکار** فعال می‌شود تا پینگ سرورها را بسنجد. | خودکار مدیریت می‌شود؛ نیازی به تنظیم دستی نیست. |
+
+---
+
+### ۳.۳. صفحه `DNS` (به‌صورت شرطی با روشن کردن `Enable DNS`، ۴ تب ظاهر می‌شوند)
+
+در حالت پیش‌فرض، کلید **`Enable DNS`** خاموش است و `Xray` از `DNS` سیستم استفاده می‌کند. به محض روشن کردن `Enable DNS`، ۴ تب زیر باز می‌شوند:
+
+| تب در `DNS` | گزینه‌ها و توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **تب `General`** | شامل `DNS Inbound Tag` (`dns_inbound`)، `Client IP`، **`Query Strategy`** (`UseIP` / `UseIPv4` / `UseIPv6`)، `Lua Script`، کلیدهای `Disable cache`، `Disable Fallback`، `Disable Fallback If Match`، `Enable Parallel Query`، `Use System Hosts`، `Serve Stale` و `Serve Expired TTL`. | روی سرورهایی که `IPv6` ندارند، **`Query Strategy = UseIPv4`** بگذارید تا تاخیر `DNS` رخ ندهد. |
+| **تب `Hosts`** | دکمه `Add Host` برای نگاشت دستی یک دامنه به یک `IP` ثابت داخل هسته `Xray`. | در حالت عادی خالی بگذارید. |
+| **تب `DNS`** | دکمه **`Use Preset`** (قالب‌های آماده) و **`Add Server`** با فیلدهای کامل `Address` (`localhost` یا `https://1.1.1.1/dns-query`)، `Port` (`53`)، `ID`، `DNS Inbound Tag`، `Client IP`، `Query Strategy`، `Timeout (ms)` (`4000`)، `Domains`، `Expect IPs`، `Unexpected IPs`، `Skip Fallback`، `Final Query`، `Disable cache` و `Serve Stale`. | برای شروع از دکمه **`Use Preset`** یا آدرس `https://1.1.1.1/dns-query` / `8.8.8.8` استفاده کنید. |
+| **تب `Fake DNS`** | دکمه `Add Fake DNS` برای تخصیص رنج `IP` جعلی جهت استفاده همراه با `Sniffing = fakedns` ([فصل ۳](/fa/docs/panel-guide/03-inbounds-transports-security)). | برای مصرف معمولی نیازی به فعال‌سازی ندارد. |
+
+---
+
+### ۳.۴. صفحه `Advanced` (ویرایشگر قالب `JSON` هسته)
+
+شامل ۴ فیلتر رادیویی (**`All`**، **`Inbounds`**، **`Outbounds`**، **`Routing Rules`**) و یک ویرایشگر متن `JSON` برای دیدن یا ویرایش مستقیم قالب نهایی کانفیگ `Xray`. تنها زمانی که نیاز به پارامتر تخصصی خارج از فرم‌ها دارید از آن استفاده کنید.
+
+---
+
+## ۴. ابزار تعاملی ساخت قوانین مسیریابی (`Routing Builder`)
 
 <RoutingBuilder />
+
+---
+
+## گام‌های بعدی
+
+<Cards>
+  <Card
+    title="فصل ۴.۵: نودها و هاست‌ها (قبلی)"
+    href="/fa/docs/panel-guide/nodes-hosts"
+    description="اتصال چند سرور از یک پنل و بازنویسی آی‌پی تمیز CDN در اشتراک‌ها."
+  />
+  <Card
+    title="فصل ۶: تنظیمات پنل، ACME و MCP (بعدی)"
+    href="/fa/docs/panel-guide/06-settings-panel-acme-mcp"
+    description="تنظیمات عمومی، 2FA، صدور گواهی SSL با ACME، توکن‌های API و سرور MCP."
+  />
+  <Card
+    title="فصل ۳: ترنسپورت‌ها و Sniffing"
+    href="/fa/docs/panel-guide/03-inbounds-transports-security"
+    description="بررسی روشن بودن Sniffing روی اینباندها برای کارکرد قوانین Routing."
+  />
+</Cards>
