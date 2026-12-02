@@ -46,26 +46,32 @@ icon: ShieldCheck
 
 ساده‌ترین و کم‌تأخیرترین انتقال مستقیم روی `TCP`:
 
-- **`Proxy Protocol` (`acceptProxyProtocol`):** فقط زمانی روشن کنید که جلوی اینباند شما `HAProxy` یا `Nginx` با `proxy_protocol on` قرار دارد؛ در غیر این صورت **حتماً خاموش بگذارید**.
-- **استتار `HTTP` (`HTTP Camouflage`):** با انتخاب `http` به‌جای `none`، بخش تنظیمات `Request Version/Method/Path/Headers` و `Response Version/Status/Reason` ظاهر می‌شود. **هشدار:** در ایران `HTTP Camouflage` بدون `TLS`/`REALITY` به راحتی توسط `DPI` شناسایی و مسدود می‌شود؛ فقط در شبکه داخلی استفاده کنید.
-
-> **بهترین مقادیر `RAW (TCP)` برای ایران:** `HTTP Camouflage = none` و `Proxy Protocol = off` در ترکیب با `VLESS` + `REALITY` (با `Flow = xtls-rprx-vision` روشن).
+| گزینه در `RAW` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`Proxy Protocol`** | فقط زمانی روشن کنید که جلوی اینباند شما `HAProxy` یا `Nginx` با `proxy_protocol on` قرار دارد. | **خاموش (`OFF`)** *(در غیر این صورت اتصال خراب می‌شود)*. |
+| **`HTTP Obfuscation` (`Camouflage`)** | با روشن کردن آن، فیلدهای هدر جعلی `HTTP` (`Request method/path/headers` و `Response status/reason/headers`) ظاهر می‌شوند. | **خاموش (`OFF`)** — بدون `TLS`/`REALITY` در ایران سریع مسدود می‌شود؛ در ترکیب با `REALITY` نیازی به آن نیست (`Flow = xtls-rprx-vision` کافی است). |
 
 ---
 
 ### پ) `WebSocket (WS)` و `HTTPUpgrade`
 
-- **فیلدها:** `Proxy Protocol`، `Host`، `Path`، `Headers`، و در `WebSocket` فیلد `Heartbeat Period` (پینگ دوره‌ای برای جلوگیری از قطع شدن اتصال بیکار).
-- **وابستگی مهم در `WebSocket + TLS`:** هنگام انتخاب `WebSocket` با `TLS`، `Mikrozia` به‌طور خودکار `ALPN` را روی `http/1.1` تنظیم می‌کند تا Handshake وب‌سوکت با موفقیت انجام شود.
-- **کاربرد در ایران:** بهترین و پایدارترین انتخاب برای زمانی که می‌خواهید سرور را پشت `Cloudflare CDN` ببرید (`Host` = دامنه کلودفلر، `Path` = مسیر دلخواه مثل `/ws-app`).
+| گزینه در `WS` / `HTTPUpgrade` | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`Host` و `Path`** | نام دامنه و مسیر `URL` (مثل `/ws-app`). | **پشت `Cloudflare`:** `Host` را دامنه خودتان بگذارید و `Path` را مسیر عادی بگذارید. |
+| **`Heartbeat Period`** *(فقط `WebSocket`)* | پینگ دوره‌ای برای جلوگیری از قطع شدن اتصال بیکار. | پیش‌فرض `0` (یا `30` در صورت قطعی مداوم پشت `CDN`). |
+| **`Proxy Protocol` و `Headers`** | پذیرش هدر `PROXY` از لودبالانسر و افزودن هدرهای سفارشی `HTTP`. | `Proxy Protocol = OFF` و `Headers` در حالت عادی خالی. |
+
+> **وابستگی مهم در `WebSocket + TLS`:** هنگام انتخاب `WebSocket` با `TLS`، `Mikrozia` به‌طور خودکار `ALPN` را روی `http/1.1` تنظیم می‌کند تا `Handshake` وب‌سوکت با موفقیت انجام شود.
 
 ---
 
 ### ت) `gRPC`، `mKCP` و `XDRIVE`
 
-- **`gRPC`:** دارای فیلدهای `Service Name`، `Authority` و `Multi Mode` (افزایش سرعت اتصال هم‌زمان). مناسب برای اتصال مستقیم یا پشت `CDN`های سازگار با `HTTP/2 gRPC`؛ هرچند در برابر `DPI` ایران، `XHTTP` جدیدتر و مقاوم‌تر است.
-- **`mKCP`:** انتقال مبتنی بر `UDP` با تنظیمات `MTU`، `TTI (ms)`، `Uplink/Downlink Capacity`، `Congestion`، `Write/Read Buffer` و `Seed`. هنگام انتخاب `mKCP`، ماسک `mkcp-legacy` خودکار به `FinalMask` اضافه می‌شود. امروزه به‌جای `mKCP`، پروتکل‌های `Hysteria2` یا `TUIC v5` سرعت و امنیت بسیار بالاتری دارند.
-- **`XDRIVE` *(شرطی — فقط در `VLESS` ظاهر می‌شود)*:** ترنسپورت تخصصی انتقال داده از طریق فضای ابری یا پوشه محلی (`Storage service`: `Google Drive` / `Local folder` / `Custom template`، همراه با `Remote folder`، `Client ID`، `Client secret`، `Refresh token` و تنظیمات اختیاری `Front address/port`، `Segment size`، `Flush/Poll/Eager/Missing/TTL/Concurrency`)؛ در این حالت بخش `Security` به‌صورت خودکار غیرفعال (`none`) می‌شود. برای سناریوهای معمولی نیازی به آن ندارید.
+| ترنسپورت و گزینه‌ها | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`gRPC`** (`Service Name`، `Authority`، `Multi Mode`) | انتقال روی `HTTP/2 gRPC`؛ با `Multi Mode` سرعت برقراری اتصال هم‌زمان بیشتر می‌شود. | قابل استفاده با `TLS` (یا پشت `CDN`های سازگار)، ولی **`XHTTP`** در برابر `DPI` ایران بسیار مقاوم‌تر است. |
+| **`mKCP`** (`MTU`، `TTI`، `Uplink/Downlink`، `CWND`، `Max Sending Window`) | انتقال `UDP`-محور؛ هنگام انتخاب آن، ماسک `mKCP Legacy` خودکار به `UDP Masks` اضافه می‌شود. | به‌جای `mKCP` از **`Hysteria2`** یا **`TUIC v5`** استفاده کنید که امنیت و سرعت بالاتری دارند. |
+| **`XDRIVE`** *(شرطی — فقط در `VLESS`)* | انتقال داده از طریق `Google Drive`، `Local folder` یا `Custom template` (`Remote folder`، `Client ID/Secret`، `Refresh token` و تنظیمات `Segment/Poll`)؛ امنیت `Security` خودکار `none` می‌شود. | برای مصرف عمومی نیازی به آن نیست. |
 
 ---
 
@@ -111,14 +117,13 @@ icon: ShieldCheck
 
 ## ۳. `FinalMask`، `Sockopt` و `Fallbacks`
 
-- **`FinalMask` (`TCP Masks` و `UDP Masks`):** لایه مبهم‌سازی روی بسته‌های شبکه (*برای `Tunnel` نمایش داده نمی‌شود*):
-  - **`TCP Masks` (۵ نوع):** `Fragment` (تکه‌تکه کردن بسته‌های `TCP` برای عبور از `DPI` با فیلدهای `Packets`، `Lengths`، `Delays`، `Max Split`)، `Header Custom`، `Sudoku`، `XMC (Minecraft)` و `Filter (source IPs)`.
-  - **`UDP Masks` (۸ نوع روی `mKCP` و `Hysteria2`):** `mKCP Legacy`، `xDNS`، `xICMP`، `Realm`، `Header Custom`، `Noise`، `Sudoku`، `Filter (source IPs)` (و `Salamander` در `Hysteria2`).
-- **`Sockopt` (`SockoptForm`):**
-  - **دریافت `IP` واقعی کلاینت (`Real client IP`):** دارای ۳ پیش‌تنظیم آماده `Off / direct`، `Cloudflare CDN` و `L4 relay / Spectrum (PROXY)`، به همراه لیست `Trusted X-Forwarded-For` (`CF-Connecting-IP`، `X-Real-IP`، `True-Client-IP`، `X-Client-IP`).
-  - **پارامترهای `TCP` و شبکه:** `Route Mark`، `TCP Keep Alive Interval/Idle`، `TCP Max Seg`، `TCP User Timeout`، `TCP Window Clamp`، `Proxy Protocol`، `TCP Fast Open`، `Penetrate`، `V6 Only`، `TProxy` (`Off`/`Redirect`/`TProxy`) و `Custom sockopt` (`Add custom option`).
-  - **هشدار مهم `RouterOS` درباره `TCP Congestion (BBR)`:** در کانتینر `RouterOS`، کرنل میکروتیک ماژول `tcp_bbr` را به داخل کانتینر نمی‌دهد؛ بنابراین `Mikrozia` این گزینه را روی `OS Default (Unset)` نگه می‌دارد تا خطای کرنل رخ ندهد.
-- **`Fallbacks` (`FallbacksCard`):** فقط در `VLESS` و `Trojan` روی `RAW/TCP + TLS/REALITY` ظاهر می‌شود و ترافیک مشکوک یا مرورگرهای عادی را به یک وب‌سایت واقعی یا اینباند دیگر هدایت می‌کند.
+| بخش و گزینه‌ها | توضیح ساده برای مبتدی | پیشنهاد برای ایران |
+| --- | --- | --- |
+| **`TCP Masks` (`FinalMask` — ۵ نوع)** | لایه مبهم‌سازی روی بسته‌های `TCP`: شامل `Fragment` (تکه‌تکه کردن بسته با `Packets`، `Lengths`، `Delays`، `Max Split`)، `Header Custom`، `Sudoku`، `XMC (Minecraft)` و `Filter (source IPs)` *(در `Tunnel` وجود ندارد)*. | در صورت نیاز به شکستن بسته‌ها در `TLS`/`RAW` از `Fragment` (مثلاً `Packets = 1-3`، `Lengths = 100-200`) استفاده کنید؛ در `XHTTP + REALITY` معمولاً لازم نیست. |
+| **`UDP Masks` (`FinalMask` — ۸ نوع)** | لایه مبهم‌سازی روی `UDP`: شامل `mKCP Legacy`، `xDNS`، `xICMP`، `Realm`، `Header Custom`، `Noise`، `Sudoku`، `Filter (source IPs)` (و `Salamander` در `Hysteria2`). | در **`Hysteria2`** حتماً `Salamander` را روشن نگه دارید. |
+| **`Sockopt` — `Real client IP`** | دارای ۳ پیش‌تنظیم آماده `Off / direct`، `Cloudflare CDN` و `L4 relay / Spectrum (PROXY)` همراه با `Trusted X-Forwarded-For` (`CF-Connecting-IP`، `X-Real-IP` و غیره). | اگر پشت `Cloudflare` هستید روی **`Cloudflare CDN`** بگذارید تا `IP` واقعی کاربران ثبت شود؛ در غیر این صورت `Off / direct`. |
+| **`Sockopt` — پارامترهای `TCP` و `BBR`** | گزینه‌های `Route Mark`، `TCP Keep Alive`، `Max Seg`، `User Timeout`، `Window Clamp`، `TCP Fast Open`، `TProxy`، `TCP Congestion` و `Custom sockopt`. | روی کانتینر `RouterOS`، کرنل میکروتیک ماژول `tcp_bbr` را نمی‌دهد؛ بنابراین `TCP Congestion` را حتماً روی **`OS Default (Unset)`** نگه دارید. |
+| **`Fallbacks`** *(شرطی)* | هدایت ترافیک غیرمجاز یا مرورگرهای عادی به وب‌سایت واقعی؛ *فقط در `VLESS` و `Trojan` روی `RAW` + `TLS`/`REALITY` فعال است.* | در حالت `TLS` می‌توانید به یک سایت واقعی (یا پورت `80`) هدایت کنید. |
 
 ---
 
