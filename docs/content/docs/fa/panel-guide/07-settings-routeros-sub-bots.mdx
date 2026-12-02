@@ -1,70 +1,92 @@
 ---
-title: ۷. تنظیمات (بخش ۲) — RouterOS API، Managed NAT، اشتراک‌ها، Hosts و ربات‌ها
-description: راهنمای کامل یکپارچه‌سازی RouterOS API و Managed NAT، آپدیت بدون SSH، تنظیمات Subscription و Sub Balancers، صفحه Hosts و ربات‌های تلگرام/دیسکورد/ایمیل.
+title: ۷. تنظیمات پنل (بخش ۲) — RouterOS NAT، اشتراک‌ها، Happ/Incy و ربات‌ها
+description: آموزش کامل بخش دوم منوی Panel Settings (زیرمنوهای RouterOS NAT با ۵ تب، Telegram Bot، Email، Discord Bot و Subscription با ۷ تب شامل Happ، Clash و Incy) همراه با مثال‌های واقعی ایران.
 icon: Router
 ---
 
-این فصل مهم‌ترین بخش‌های اختصاصی **Mikrozia** برای روتر میکروتیک و همچنین مدیریت لینک‌های اشتراک (`Subscription`) و ربات‌ها را پوشش می‌دهد.
+در ادامه بخش اول تنظیمات پنل ([فصل ۶](/fa/docs/panel-guide/06-settings-panel-acme-mcp))، در این فصل ۵ زیرمنوی باقی‌مانده از **`Panel Settings`** را بررسی می‌کنیم: **`RouterOS NAT`**، **`Telegram Bot`**، **`Email`**، **`Discord Bot`** و **`Subscription`**.
 
 ---
 
-## ۱. تب RouterOS API، Managed NAT و آپدیت بدون SSH (`RouterOS`)
+## ۱. زیرمنوی `RouterOS NAT` (دارای ۵ تب)
 
-### الف) اتصال به RouterOS API (`RouterOS API Configuration`)
-با ساخت یک کاربر اختصاصی با دسترسی محدود روی روتر میکروتیک و وارد کردن **Host (معمولاً IP گیت‌وی veth مثل `172.16.10.1`)**، **Port (`8728`)**، **Username** و **Password**، پنل Mikrozia به امکانات زیر دست پیدا می‌کند:
-- نمایش مدل برد و نسخه RouterOS و خواندن ترافیک واقعی `veth` در داشبورد.
-- نمایش **RouterOS Container Logs** و دکمه **Restart Container** در Overview.
-- امکان استفاده از قانون موقت پورت ۸۰ در صدور گواهی ACME.
+![تنظیمات یکپارچه‌سازی RouterOS API و Managed NAT در پنل Mikrozia](/images/guide/05-routeros-nat-dark.png)
 
-### ب) Managed RouterOS NAT (اختیاری / `Opt-in`)
-- به‌صورت پیش‌فرض **خاموش** است (میکروزیا هرگز بدون اجازه شما به فایروال روتر دست نمی‌زند).
-- اگر روشن شود، می‌توانید **Target IP** (IP کانتینر مثل `172.16.10.2`) و **WAN Interface** (یا تشخیص خودکار) را مشخص کنید.
-- میکروزیا فقط رول‌های دارای برچسب اختصاصی خودش (`mikrozia:managed:inbound:*` و در صورت انتخاب، `mikrozia:managed:service:panel|sub`) را در جدول NAT روتر می‌سازد، همگام‌سازی می‌کند و در جدول اینباندها وضعیت NAT هر پورت را با شمارنده زنده نشان می‌دهد. **هیچ‌وقت رول‌های دستی شما را تغییر یا حذف نمی‌کند.** (جزئیات کامل در [مستندات Managed RouterOS NAT](/fa/docs/operations/routeros-nat))
-
-### پ) به‌روزرسانی بدون SSH (`Zero-SSH In-Panel Updates`)
-در زیرتب **Updates** (وقتی RouterOS API و نام کانتینر تنظیم شده باشد):
-- بررسی نسخه جدید منتشرشده روی Docker Hub (`echodev7/mikrozia`).
-- دریافت ایمیج جدید، انتقال خودکار با همان Mountهای پایدار (`/etc/x-ui` و `/root/cert`) و متغیرهای محیطی (`MIKROZIA_ENV`)، و پاک‌سازی ایمیج قدیمی با یک کلیک از داخل پنل.
+| تب در `RouterOS NAT` | گزینه‌ها و توضیح ساده برای مبتدی | مثال واقعی و نکته مهم |
+| --- | --- | --- |
+| **تب ۱: `Connection & NAT`** | تنظیم اتصال به `API` روتر (`RouterOS API Host`، `Port = 8728`، `Username`، `Password`)، `Enable Managed RouterOS NAT`، `Container Target IP` (+ `Auto-Detect`)، `In-Interface` (+ `Auto-Detect`)، `Container Comment`، کلید `Manage Panel & Subscription Ports (NAT)` و دکمه‌های `Test Connection`، `Sync All Inbounds` و `Sync Panel & Sub Ports`. | **مثال:** کاربر `mikrozia-nat` را که در گام ۶ [نصب](/fa/docs/guide/installation) ساختید اینجا وارد کرده و `Test Connection` بزنید. در حالت `Managed NAT` فقط رول‌های دارای برچسب `mikrozia:managed:*` ساخته می‌شوند و رول‌های دستی شما دست‌نخورده می‌مانند ([NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat)). |
+| **تب ۲: `Managed NAT Rules`** | جدول زنده رول‌های مدیریت‌شده (`INBOUND`، `PROTOCOL`، `PORT`، `TARGET`، `MATCH`، `STATUS`، `TRAFFIC`) همراه با دکمه‌های `Refresh` و `Cleanup Orphaned Rules`. | اگر اینباندی را پاک کردید و رولی در روتر جا مانده بود، با `Cleanup Orphaned Rules` تمیزش کنید. |
+| **تب ۳: `Setup Guide`** | راهنمای آماده ۳مرحله‌ای دستورات `RouterOS` با دکمه `Copy` برای ساخت گروه، کاربر و باز کردن پورت `8728`. | برای کپی سریع دستورات در روتر جدید. |
+| **تب ۴: `Diagnostics`** | دکمه **`Run Pre-flight Diagnostics`** برای بررسی سلامت `RouterOS Free Disk Space`، `Connection Tracking Table`، `Hardware Health`، `Container VETH`، `Gateway IP`، رول `Outbound Masquerade` و تداخل پورت‌ها. | **پیش از عیب‌یابی دستی** همیشه یک بار این تست را بزنید تا فوراً بفهمید آیا اینترنت کانتینر (`Masquerade`) یا پورتی تداخل دارد یا نه! |
+| **تب ۵: `Updates`** *(آپدیت بدون `SSH`)* | دکمه `Check Docker Hub`، نمایش نسخه فعلی و جدیدترین نسخه، تیک حذف خودکار کانتینر متوقف‌شده قبلی پس از بالا آمدن سالم نسخه جدید، دکمه **`Download & Stage New Version`** و بخش دستورات آماده `RouterOS`. | بدون نیاز به `SSH`، با یک کلیک ایمیج جدید را دریافت و با حفظ کامل `Mount`های `/etc/x-ui` و `/root/cert` جایگزین کنید ([به‌روزرسانی و حذف](/fa/docs/guide/update-uninstall)). |
 
 ---
 
-## ۲. تب تنظیمات اشتراک (`Subscription` / `Sub Formats` / `Sub Balancers`)
+## ۲. زیرمنوهای `Telegram Bot`، `Email` و `Discord Bot`
 
-### الف) تنظیمات عمومی اشتراک (`Subscription General`)
-- **فعال‌سازی سرور اشتراک (`Enable Subscription`):** سرور اختصاصی ساب را روشن می‌کند (پیش‌فرض روی پورت `2096`).
-- **دامنه (`Listening Domain`)، پورت (`Port`)، مسیر URL (`Sub URI Path`) و مسیر JSON (`Sub Json URI Path`):** همانند پنل، برای ساب هم دامنه و گواهی SSL جداگانه (`Sub Cert / Key`) یا مشترک قابل تنظیم است.
-- **نشان دادن صفحه وب اشتراک (`Show Web Page`):** وقتی کاربر لینک ساب را در مرورگر باز کند، یک صفحه گرافیکی زیبا با مصرف باقی‌مانده، تاریخ انقضا، دکمه‌های کپی و **تغییر فرمت QR (جدید در `v2.5.0`)** می‌بیند.
-- **محدودیت نرخ درخواست اشتراک (`Rate Limit` — جدید در `v2.5.0`):** گزینه اختیاری برای محدود کردن تعداد درخواست‌های پشت‌سرهم روی یک لینک ساب جهت جلوگیری از Flood.
-- **پاسخ خطای HWID (`Replace Rejected Configs with Disabled Dummy` — جدید در `v2.5.0`):** اگر دستگاهی از سقف `HWID` عبور کرد یا بن شد، به‌جای خطای خالی HTTP، یک کانفیگ غیرفعالِ راهنما (با متن هشدار) در اپلیکیشن کاربر نمایش داده می‌شود.
-- **تنظیمات اپ‌ها (`Happ`, `Incy`, `Clash/Mihomo`, `JSON Profile`):** سفارشی‌سازی قالب خروجی Clash/JSON، مرتب‌سازی هاست‌ها و قوانین مسیریابی سمت کلاینت.
+هر سه زیرمنو دارای ۲ تب هستند: تب اول برای اتصال (`General` یا `SMTP Settings`) و تب دوم (**`Notifications`**) برای انتخاب زمان‌بندی (`Notification Time` پیش‌فرض `@daily` یا `Custom crontab`)، بکاپ خودکار دیتابیس (`Database Backup` در تلگرام و دیسکورد) و تیک هشدار رویدادها (`Outbound Up/Down`، `Xray Core Crash`، `Nodes Up/Down`، `System CPU/Memory high %` با سقف پیش‌فرض `80%` و `Security Login attempt`).
 
-### ب) فرمت‌های اشتراک (`Subscription Formats`) و بالانسرها (`Sub Balancers`)
-- **Sub Formats:** تنظیم دقیق فیلتر پروتکل‌ها و خروجی برای کلاینت‌های مختلف.
-- **Sub Balancers + عیب‌یابی خودکار (`v2.5.0`):** می‌توانید چند اینباند را در قالب یک Balancer داخل خروجی JSON اشتراک قرار دهید. در نسخه `v2.5.0`، اگر بالانسری به دلیل حذف اینباند، خاموش بودن، نداشتن کلاینت، ناسازگاری پروتکل یا خطای Host هیچ خروجی نسازد، یک **تگ هشدار زردرنگ (`Problems`)** همراه با علت دقیق کنارش نمایش داده می‌شود.
+| زیرمنو | فیلدهای تب اول (`General` / `SMTP`) | مثال واقعی و نکته مهم در ایران |
+| --- | --- | --- |
+| **`Telegram Bot`** | `Enable Telegram Bot`، `Telegram Token`، `Admin Chat ID` (پشتیبانی از چندین آی‌دی با کاما و `:topicId` برای گروه)، `Telegram Bot Language`، `Telegram API Server` و دکمه `Send Test Message`. | **مثال واقعی در ایران:** اگر سرور شما داخل ایران است و به `api.telegram.org` دسترسی ندارد، یا در `General` یک `Panel Traffic Outbound` ([فصل ۶](/fa/docs/panel-guide/06-settings-panel-acme-mcp)) تنظیم کنید یا آدرس یک پروکسی `Telegram API` معتبر را در `Telegram API Server` بگذارید ([ربات تلگرام](/fa/docs/operations/telegram-bot)). |
+| **`Email`** | `Enable Email Notifications`، `SMTP Host`، `SMTP Port` (پیش‌فرض `587`)، `SMTP Username/Password`، `SMTP From Address`، `SMTP Sender Name`، `Recipients`، `Encryption` (`STARTTLS`) و `Send Test Email`. | مناسب ارسال هشدارها به ایمیل مدیر در صورت قطعی تلگرام. |
+| **`Discord Bot`** | `Enable Discord Notifications`، `Discord Bot Token`، `Channel ID`، `Admin User IDs` (آی‌دی ادمین‌های مجاز به اجرای دستور)، `Discord Bot Language` و `Send Test Notification`. | برخلاف تصور رایج، با توکن ربات و `Channel ID` کار می‌کند و از دستورات تعاملی هم پشتیبانی می‌کند ([ربات دیسکورد](/fa/docs/operations/discord-bot)). |
 
 ---
 
-## ۳. منوی هاست‌ها (`Hosts` در نوار کناری یا مرتبط با اشتراک)
+## ۳. زیرمنوی `Subscription` (دارای ۷ تب کامل)
 
-**کاربرد `Hosts` چیست؟ (بسیار مهم برای مبتدی‌ها!)**
-بسیاری از کاربران فراموش می‌کنند که تنظیم اینباند تنها نیمی از کار است؛ **وقتی سرور شما پشت CDN (مثل Cloudflare) است یا IP تمیز دیگری برای اتصال کاربران دارید**، در منوی **Hosts** می‌توانید برای هر اینباند (یا به‌صورت گروهی) مشخص کنید که در لینک خروجی کاربران چه **آدرس (`Address`)**، **پورت (`Port`)**، **SNI** و **نام نمایشی (`Remark`)** قرار بگیرد — بدون اینکه تنظیمات واقعی گوش‌دادن اینباند تغییر کند!
+تنظیمات این بخش تعیین می‌کند وقتی کاربر لینک اشتراک خود را در مرورگر یا اپ‌هایی مثل `v2rayNG`، `Happ`، `Incy`، `Clash/Mihomo` و `Shadowrocket` باز می‌کند، دقیقاً چه خروجی و امکاناتی دریافت کند.
 
-- *مثال کاربردی در ایران:* اینباند شما روی پورت `443` کانتینر گوش می‌دهد، اما شما می‌خواهید در اشتراک کاربر ۳ سرور مجزا با ۳ **آی‌پی تمیز کلودفلر** ساخته شود. کافی است در `Hosts` سه ردیف برای آن اینباند بسازید و در هر کدام IP تمیز دلخواه را بگذارید؛ Mikrozia هر ۳ لینک را به‌صورت خودکار برای همه کلاینت‌های متصل می‌سازد!
+### تب ۱ تا ۴: تنظیمات پایه، اطلاعات، پروفایل و گواهینامه
+
+| تب در `Subscription` | گزینه‌های کلیدی و توضیح ساده | پیشنهاد برای ایران و مثال واقعی |
+| --- | --- | --- |
+| **تب ۱: `General`** | `Subscription Service` (روشن/خاموش)، `JSON subscription`، `Clash / Mihomo subscription`، **`Replace configs when HWID is rejected`** (در صورت رد شدن `HWID` به جای خطای `404` یک کانفیگ راهنمای غیرفعال نشان می‌دهد)، `Subscription Node Ordering`، `Listen IP/Domain/Port` (پیش‌فرض `2096`)، `URI Path` و `Reverse Proxy URI`. | تیک **`Replace configs when HWID is rejected`** را روشن کنید تا اگر مشتری روی گوشی اضافه وصل شد، پیام واضح ببیند و گیج نشود! پورت `2096` را هم در `RouterOS` فوروارد کنید ([نصب](/fa/docs/guide/installation)). |
+| **تب ۲: `Information`** | `Encode` (`Base64`)، `Remark Template` (+ `Template Variables` و `Preview`)، `Show identity on every link`، `Separate Info Config / Dummy Node`، `Month-end expiry`، `Expired / Traffic Depleted Template`، `Update Intervals` (پیش‌فرض `12` ساعت)، **`Subscription rate limit`** (`Requests per minute = 60`) و `External subscription User-Agent` (`v2rayNG/1.8.5`). | **مثال واقعی `Remark Template`:** از `{{INBOUND}} \| 📊{{TRAFFIC_LEFT}} \| ⏳{{DAYS_LEFT}}D` استفاده کنید تا کاربر داخل اپ خود حجم و روز باقی‌مانده را ببیند. |
+| **تب ۳: `Profile`** | `Subscription Title`، `Support URL`، `Profile page`، `Announce` و `Sub Theme Directory` (برای شخصی‌سازی صفحه وب اشتراک). | لینک پشتیبانی تلگرام خودتان را در `Support URL` بگذارید. |
+| **تب ۴: `Certificates`** | `Public Key Path` و `Private Key Path` اختصاصی برای `HTTPS` لینک اشتراک. | با صدور گواهی `ACME` در [فصل ۶](/fa/docs/panel-guide/06-settings-panel-acme-mcp) خودکار پر می‌شود. |
+
+### تب ۵ تا ۷: تنظیمات اختصاصی کلاینت‌ها (`Happ`، `Clash / Mihomo` و `Incy`)
+
+| تب کلاینت | بخش‌ها و گزینه‌های کلیدی | پیشنهاد طلایی برای ایران |
+| --- | --- | --- |
+| **تب ۵: `Happ`** | کلیدهای `Happ Header Auto-Detection` و **`Encrypted subscription links`** (رمزنگاری لینک ساب مخصوص `Happ` در پنجره `QR Code` [فصل ۴](/fa/docs/panel-guide/04-clients-groups-hwid)) + ۴ زیرتب:<br/>۱) **`Routing & Rules`:** پیش‌تنظیم آماده **`Iran Bypass`** + تیک `Include AdBlock` + `Apply preset` + `Visual Rule Generator` + `No-Limit Mode` + `Hide server settings`<br/>۲) **`Appearance & Theme`:** بنر اعلانات، بنر انقضا، لینک تمدید و رنگ تم (`Violet` / `Turquoise`)<br/>۳) **`Network & TUN Engine`:** `TUN Mode/Engine`، `Exclude Apple APNs`، `Latency Ping Method`، `Auto-Connect`، `Android Per-App Proxy`<br/>۴) **`Migration & App Management`:** `Provider ID`، لینک مهاجرت و `Enforce Hardware ID (HWID)` | در زیرتب `Routing & Rules` حتماً **`Iran Bypass`** + `Include AdBlock` را `Apply` کنید تا کاربران `Happ` سایت‌های ایرانی و بانکی را بدون قطعی و مستقیم باز کنند. |
+| **تب ۶: `Clash / Mihomo`** | کلیدهای `Enable routing`، `Global routing rules` و `Use DNS from remote rules`. | برای کاربران `Clash Verge` / `Mihomo` قوانین بایپس ایران را قرار دهید. |
+| **تب ۷: `Incy`** | کلید `Incy header auto-detection` + ۵ زیرتب: `App`، `Banners`، `Privacy` (`Hide subscription URL`، `No-Limit mode (iOS)`، `Per-app mode (Android)`)، **`Network`** (`Fragmentation`، `Noise packets` و `DoH`) و `Routing`. | در زیرتب `Network` می‌توانید برای کاربران `Incy` تنظیمات **`Fragmentation`** و **`DoH`** را برای عبور بهتر از `DPI` ایران فعال کنید. |
 
 ---
 
-## ۴. تب ربات‌های اطلاع‌رسانی (`Telegram Bot` / `Discord` / `Email`)
+## ۴. متغیرهای قالب نام لینک (`Template Variables`) و ابزارهای تعاملی
 
-- **ربات تلگرام (`Telegram Bot`):** با وارد کردن `Bot Token` و `Admin Chat ID` می‌توانید از راه دور بکاپ خودکار دیتابیس بگیرید، گزارش ورودها و هشدار منابع را دریافت کنید و به کاربران اجازه دهید با استارت ربات مصرف خود را ببینند. *(اگر سرور در ایران است و به `api.telegram.org` دسترسی مستقیم ندارد، از بخش `Panel Outbound` یا پراکسی ربات استفاده کنید.)*
-- **دیسکورد (`Discord Webhook`) و ایمیل (`SMTP Email`):** ارسال هشدارهای انقضا، تمام شدن حجم، لاگین و وضعیت سیستم (همراه با محافظت Markdown در نسخه `v2.5.0`).
-
----
-
-## ۵. متغیرهای قالب نام لینک اشتراک (`Remark Tokens`) و ابزارهای تعاملی
-
-در تنظیمات اشتراک می‌توانید با استفاده از متغیرهای `{{...}}` نام نمایشی لینک‌های کاربران را شخصی‌سازی کنید (برای مثال `{{INBOUND}} | {{TRAFFIC_LEFT}} | {{DAYS_LEFT}}`):
-`{{EMAIL}}`, `{{INBOUND}}`, `{{HOST}}`, `{{STATUS_EMOJI}}`, `{{DAYS_LEFT}}`, `{{JALALI_EXPIRE_DATE}}`, `{{EXPIRE_DATE}}`, `{{TRAFFIC_USED}}`, `{{TRAFFIC_LEFT}}`, `{{TRAFFIC_TOTAL}}`, `{{USAGE_PERCENTAGE}}`, `{{PROTOCOL}}`, `{{TRANSPORT}}`, `{{SECURITY}}`.
+در فیلدهای `Remark Template`، `Subscription Title` و `Announce` می‌توانید از متغیرهای زیر استفاده کنید:
+- **کاربر (`CLIENT`):** `{{EMAIL}}`، `{{INBOUND}}`، `{{HOST}}`، `{{ID}}`، `{{SHORT_ID}}`، `{{TELEGRAM_ID}}`، `{{SUB_ID}}`، `{{COMMENT}}`
+- **ترافیک (`TRAFFIC`):** `{{TRAFFIC_USED}}`، `{{TRAFFIC_LEFT}}`، `{{TRAFFIC_TOTAL}}`، `{{TRAFFIC_USED_BYTES}}`، `{{TRAFFIC_LEFT_BYTES}}`، `{{TRAFFIC_TOTAL_BYTES}}`، `{{UP}}`، `{{DOWN}}`
+- **زمان و وضعیت (`TIME & STATUS`):** `{{STATUS}}`، `{{STATUS_EMOJI}}`، `{{DAYS_LEFT}}`، `{{TIME_LEFT}}`، `{{USAGE_PERCENTAGE}}`، `{{EXPIRE_DATE}}`، `{{JALALI_EXPIRE_DATE}}`، `{{EXPIRE_UNIX}}`، `{{CREATED_UNIX}}`، `{{RESET_DAYS}}`، `{{RESET_DAY}}`
+- **اتصال (`CONNECTION`):** `{{PROTOCOL}}`، `{{TRANSPORT}}`، `{{SECURITY}}`
 
 <ShareLinkInspector />
 
 <SubscriptionBuilder />
+
+---
+
+## گام‌های بعدی
+
+<Cards>
+  <Card
+    title="فصل ۶: تنظیمات پنل، ACME، 2FA و MCP (قبلی)"
+    href="/fa/docs/panel-guide/06-settings-panel-acme-mcp"
+    description="تنظیمات عمومی، صدور گواهی SSL با ACME، احراز هویت دومرحله‌ای و توکن‌های API."
+  />
+  <Card
+    title="نقشه کامل منوهای پنل"
+    href="/fa/docs/panel-guide"
+    description="بازگشت به فهرست اصلی همه بخش‌های راهنمای پنل Mikrozia."
+  />
+  <Card
+    title="NAT خودکار میکروتیک"
+    href="/fa/docs/operations/routeros-nat"
+    description="آموزش کامل اتصال RouterOS API و مدیریت رول‌های NAT."
+  />
+</Cards>
