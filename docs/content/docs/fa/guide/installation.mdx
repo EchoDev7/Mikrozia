@@ -1,33 +1,48 @@
 ---
-title: نصب
-description: نصب Mikrozia روی MikroTik RouterOS Container با Image نسخه‌دار OCI و Mountهای پایدار.
+title: نصب روی RouterOS (از صفر تا اجرا)
+description: آموزش کامل و گام‌به‌گام نصب Mikrozia روی MikroTik RouterOS Container برای کاربران مبتدی، همراه با تمامی دستورات ترمینال از فعال‌سازی کانتینر تا اجرای پنل.
 icon: Download
 ---
 
-Mikrozia **فقط به‌صورت RouterOS Container** نصب می‌شود. پلتفرم پشتیبانی‌شده
-MikroTik RouterOS نسخهٔ `7.25+` همراه با بستهٔ Container دقیقاً هم‌نسخه است؛
-CHR x86_64 محیط مرجع این مسیر مبتدی است. Mikrozia روی VPS لینوکسی، با systemd،
-از Tarball یا آرشیو انتشار، روی Windows، یا به‌عنوان Stack تولیدی Docker Compose
-نصب نمی‌شود.
+این راهنما طوری نوشته شده است که حتی اگر **تا به حال با کانتینر (`Container`) در میکروتیک کار نکرده‌اید** و فقط یک روتر `MikroTik RouterOS` (روی سرور مجازی `CHR` یا دستگاه فیزیکی `RouterBOARD`) راه‌اندازی کرده‌اید، بتوانید از صفر تا صد پنل `Mikrozia` را بدون جا انداختن هیچ مرحله‌ای نصب و اجرا کنید.
+
+`Mikrozia` **فقط به‌صورت `RouterOS Container`** نصب می‌شود. پلتفرم پشتیبانی‌شده، `MikroTik RouterOS` نسخه `7.25+` همراه با بسته `container` دقیقاً هم‌نسخه است و سرور `CHR x86_64` محیط مرجع این راهنماست. نصب این پروژه روی `VPS` لینوکسی، `systemd`، ویندوز یا فایل نصاب اسکریپتی پشتیبانی نمی‌شود.
 
 <Callout type="warn">
-  Mikrozia هرگز Rule مربوط به Firewall، NAT، Port Forward، Masquerade، Routing،
-  Address List یا Access Control را در RouterOS ایجاد یا تغییر نمی‌دهد. این
-  تصمیم‌ها در اختیار مدیر RouterOS است. Mikrozia فقط پورت‌هایی را که داخل
-  کانتینر گوش می‌دهد مستند می‌کند.
+  **مرز امنیتی شبکه:** `Mikrozia` به صورت خودکار هیچ رولی در `Firewall`، `NAT`، `Port Forward`، `Masquerade`، `Routing` یا `Access Control` روتر شما ایجاد یا تغییر نمی‌دهد. در انتهای همین راهنما، مسیر دقیق تنظیم دسترسی به پنل و اینترنت کانتینر معرفی شده است.
 </Callout>
 
-## پیش‌نیازها
+## نقشه کلی مراحل نصب
+
+```mermaid
+flowchart TD
+    S0["۰. بررسی نسخه روتر، فضا و بکاپ‌گیری"] --> S1["۱. نصب بسته هم‌نسخه container"]
+    S1 --> S2["۲. فعال‌سازی Container در Device Mode + خاموش/روشن واقعی"]
+    S2 --> S3["۳. بررسی تداخل IP و نام Bridge / VETH"]
+    S3 --> S4["۴. ساخت پوشه‌های پایدار در روتر"]
+    S4 --> S5["۵. ساخت شبکه کانتینر (Bridge و VETH)"]
+    S5 --> S6["۶. تنظیم Mountها و متغیرهای محیطی (نام کاربری و رمز پنل)"]
+    S6 --> S7["۷. دانلود ایمیج از Docker Hub و ساخت کانتینر"]
+    S7 --> S8["۸. صبر برای Extract، استارت کانتینر و بررسی وضعیت running"]
+```
+
+---
+
+## پیش‌نیازها و سخت‌افزار مورد نیاز
 
 | منبع | حداقل | پیشنهاد |
-| ---- | ----: | ------: |
-| RouterOS | `7.25.0` Stable | آخرین Stable |
-| بستهٔ Container | دقیقاً هم‌نسخه RouterOS | دقیقاً هم‌نسخه RouterOS |
-| RAM | 2 GiB | 4 GiB |
-| فضای آزاد | 2 GiB | 8 GiB یا بیشتر |
-| معماری | `linux/amd64` (CHR) | `amd64`، `arm64/v8`، `arm/v7` منتشرشده |
+| --- | --- | --- |
+| نسخه `RouterOS` | `7.25.0` از کانال `stable` | آخرین نسخه `stable` |
+| بسته `container` | دقیقاً هم‌نسخه `RouterOS` | دقیقاً هم‌نسخه `RouterOS` |
+| حافظه `RAM` | `2 GiB` | `4 GiB` |
+| فضای آزاد دیسک | `2 GiB` | `8 GiB` یا بیشتر |
+| معماری پردازنده | `linux/amd64` (`CHR`) | `amd64`، `arm64/v8`، `arm/v7` |
 
-وضعیت فعلی را پیش از شروع بررسی کنید:
+---
+
+## گام ۰: بررسی وضعیت روتر و گرفتن بکاپ
+
+وارد برنامه `WinBox` (یا `WebFig` یا `SSH`) شوید و منوی `New Terminal` را باز کنید. ابتدا با سه دستور زیر نسخه `RouterOS`، معماری پردازنده، بسته‌های نصب‌شده و فضای دیسک خودتان را ببینید:
 
 ```text
 /system/resource/print
@@ -35,53 +50,99 @@ CHR x86_64 محیط مرجع این مسیر مبتدی است. Mikrozia روی 
 /disk/print
 ```
 
-## ابتدا از RouterOS پشتیبان بگیرید
+در خروجی `/system/resource/print` به دو مقدار دقت کنید:
+- مقدار `version`: باید `7.25` یا بالاتر باشد (اگر پایین‌تر است در گام بعدی آپدیت می‌کنیم).
+- مقدار `architecture-name`: مشخص می‌کند دستگاه شما `x86_64` (مثل `CHR`)، `arm64` یا `arm` است.
+
+### گرفتن بکاپ پیش از هر تغییری
+
+پیش از نصب کانتینر، حتماً یک بکاپ کامل و یک خروجی متنی از تنظیمات روتر بگیرید:
 
 ```text
 /system/backup/save name=before-mikrozia password="یک-رمز-قوی"
 /export hide-sensitive file=before-mikrozia
 ```
 
-هر دو فایل را پیش از هر تغییری با WinBox دانلود کنید.
+از منوی `Files` در `WinBox` هر دو فایل بکاپ ساخته‌شده (`before-mikrozia`) را روی کامپیوتر خودتان دانلود کنید تا در صورت نیاز همیشه راه برگشت داشته باشید.
 
-## فعال‌سازی پشتیبانی Container
+---
 
-1. RouterOS را از کانال `stable` ارتقا دهید.
-2. **Extra packages** همان نسخهٔ RouterOS و معماری x86 را از MikroTik دانلود کنید.
-3. فایل `container-<version>-x86.npk` را با WinBox آپلود و RouterOS را Reboot کنید.
-4. مطمئن شوید بسته موجود است و نسخهٔ آن دقیقاً با RouterOS یکسان است:
+## گام ۱: نصب بسته `container` (هم‌نسخه با `RouterOS`)
+
+در `RouterOS` قابلیت کانتینر به‌صورت پیش‌فرض نصب نیست و باید بسته اضافی `container` دقیقاً هم‌نسخه با سیستم‌عامل روتر نصب شود.
+
+### ۱.۱. اگر نسخه روتر پایین‌تر از `7.25` است، ابتدا آپدیت کنید
+
+اگر در خروجی گام قبل نسخه شما پایین‌تر از `7.25` بود، دستورات زیر را برای ارتقا از کانال `stable` بزنید:
+
+```text
+/system/package/update/set channel=stable
+/system/package/update/check-for-updates
+/system/package/update/install
+```
+
+بعد از اتمام دانلود و ریبوت خودکار روتر، دوباره وارد ترمینال شوید و شماره نسخه جدید را چک کنید:
+
+```text
+/system/resource/print
+```
+
+### ۱.۲. بررسی وجود بسته `container`
+
+دستور زیر را بزنید تا ببینید بسته `container` از قبل روی روتر هست یا خیر:
 
 ```text
 /system/package/print where name="container"
 ```
 
-5. پشتیبانی Container را در Device Mode فعال کنید:
+اگر خروجی خالی بود (یا نسخه آن با نسخه `RouterOS` یکسان نبود):
+1. به صفحه دانلود رسمی `mikrotik.com/download` بروید.
+2. بخش **Extra packages** را دقیقاً برای **همان شماره نسخه `RouterOS`** و **همان معماری پردازنده** (`x86` برای `CHR`، یا `ARM64` / `ARM` برای روتربوردها) دانلود کنید.
+3. فایل زیپ دانلودشده را روی کامپیوتر باز کنید و فقط فایل `container-<version>-<arch>.npk` (مثلاً `container-7.25.1-x86.npk` یا `container-7.25.1-arm64.npk`) را بردارید.
+4. فایل `.npk` را به پنجره `Files` در `WinBox` بکشید و رها کنید تا آپلود شود.
+5. روتر را ریبوت کنید تا بسته نصب شود:
+
+```text
+/system/reboot
+```
+
+پس از بالا آمدن روتر، دوباره چک کنید که بسته `container` دقیقاً هم‌نسخه با `RouterOS` نصب شده باشد:
+
+```text
+/system/package/print
+```
+
+---
+
+## گام ۲: فعال‌سازی `Container` در `Device Mode` (بسیار مهم)
+
+میکروتیک برای امنیت بیشتر، اجرای کانتینر را در سطح `Device Mode` قفل کرده است و بدون باز کردن آن اجازه ساخت کانتینر نمی‌دهد. دستور زیر را در ترمینال بزنید:
 
 ```text
 /system/device-mode/update container=yes
 ```
 
-در CHR، ماشین مجازی را از Hypervisor کاملاً خاموش و دوباره روشن کنید (Reboot نرم
-کافی نیست). بررسی کنید:
+پس از زدن این دستور، روتر یک پیام تأیید فیزیکی/سخت‌افزاری نمایش می‌دهد و **ریبوت نرم (`/system/reboot`) به تنهایی کافی نیست**:
+- **در سرور مجازی (`CHR`):** از پنل مدیریت سرور یا `Hypervisor` ماشین مجازی را یک بار **کاملاً خاموش (`Power Off` / `Shutdown`) و دوباره روشن (`Power On`)** کنید.
+- **در روتربورد فیزیکی (`RouterBOARD`):** در مدتی که تایمر در ترمینال شمارش می‌کند، دکمه فیزیکی `Mode` یا `Reset` روی بدنه روتر را یک بار فشار دهید (یا کابل برق روتر را قطع و دوباره وصل کنید).
+
+پس از روشن شدن مجدد روتر، وضعیت را با دستور زیر بررسی کنید:
 
 ```text
 /system/device-mode/print
 ```
 
-مقدار `container` باید `yes` باشد.
+در خروجی باید حتماً عبارت `container: yes` دیده شود. تا زمانی که `container: yes` نباشد، ادامه ندهید.
 
-## بررسی تداخل آدرس
+---
 
-مسیر مبتدی از `172.16.10.0/24` استفاده می‌کند:
+## گام ۳: بررسی تداخل شبکه و مسیر ذخیره‌سازی
 
-```text
-172.16.10.1  Bridge در RouterOS
-172.16.10.2  کانتینر Mikrozia
-```
+مسیر استاندارد و پیشنهادی `Mikrozia` از رنج شبکه `172.16.10.0/24` استفاده می‌کند:
+- آدرس `172.16.10.1` روی `Bridge` روتر (به عنوان گیت‌وی کانتینر)
+- آدرس `172.16.10.2` روی رابط مجازی `VETH` کانتینر
 
-اگر این Subnet، نام Bridge یا نام VETH قبلاً استفاده شده است، از آن دوباره
-استفاده نکنید. مقادیر آزاد انتخاب کنید و آن‌ها را در همهٔ دستورهای زیر یکسان
-اعمال کنید.
+دستورات زیر را بزنید تا مطمئن شوید این آدرس‌ها و نام‌ها قبلاً در روتر شما استفاده نشده‌اند:
 
 ```text
 /ip/address/print
@@ -90,41 +151,40 @@ CHR x86_64 محیط مرجع این مسیر مبتدی است. Mikrozia روی 
 /interface/veth/print
 ```
 
-## نصب Image نسخه‌دار
+اگر رنج `172.16.10.0/24` یا نام‌های `br-mikrozia` و `veth-mikrozia` آزاد بودند، دقیقاً با دستورات زیر ادامه دهید. اگر قبلاً اشغال شده‌اند، یک رنج آزاد دیگر انتخاب کنید و آن را در همه دستورات بعدی یکسان جایگزین نمایید.
 
-Mikrozia به‌صورت Image چندمعماری OCI در Docker Hub منتشر می‌شود. برای محیط
-تولیدی از Tag نسخه‌دار استفاده کنید؛ `latest` فقط یک Alias راحت است:
-
-```text
-echodev7/mikrozia:v1-mikrozia
-```
-
-<Callout type="warn">
-  پذیرش P1-CHR-01 برای این مسیر روی CHR x86_64 با RouterOS `7.25.1` و Image
-  `echodev7/mikrozia:v1-mikrozia` به‌صورت واقعی آزموده شده است: دریافت Image،
-  شروع و Restart، شبکهٔ داخلی، Mountهای پایدار و SQLite dump/restore جداگانه
-  موفق بوده‌اند. آزمون بازگشت میان **دو Tag سازگار متفاوت** هنوز با انتشار Tag
-  بعدی انجام می‌شود؛ پیش از ارتقای نسخهٔ اصلی، Backup بگیرید.
+<Callout type="info">
+  **نکته مهم برای روتربوردهای فیزیکی با حافظه داخلی کم:** اگر فضای داخلی روتر شما محدود است (مثلاً زیر `1 GiB`) و فلش یا دیسک جانبی مثل `usb1` یا `nvme1` متصل کرده‌اید (در خروجی `/disk/print` دیده می‌شود)، در تمام دستورات گام‌های بعدی پیشوند `usb1/` را به ابتدای مسیر پوشه‌ها اضافه کنید (مثلاً `usb1/containers/mikrozia/...`). در `CHR` معمولاً دیسک اصلی فضای کافی دارد و نیازی به پیشوند نیست.
 </Callout>
 
-این دستورها را به ترتیب در Terminal RouterOS یا WinBox اجرا کنید. فقط اشیای
-متعلق به Mikrozia ساخته می‌شوند و با `[Mikrozia:container]` علامت‌گذاری شده‌اند.
+---
 
-### ۱. ساخت پوشه‌های پایدار
+## گام ۴: ساخت پوشه‌های پایدار کانتینر
 
-پوشهٔ `data` به `/etc/x-ui`، پوشهٔ `cert` به `/root/cert` و پوشهٔ `tmp` برای
-فضای موقت Extract متصل می‌شوند. پوشهٔ Root نسخه‌دار را RouterOS هنگام Extract
-می‌سازد. این چهار دستور فقط برای نصب تمیز هستند؛ اگر یکی از آن‌ها از قبل وجود
-دارد، نصب را تکراری Paste نکنید و ابتدا بخش عیب‌یابی/به‌روزرسانی را بررسی کنید.
+در این مرحله پوشه‌هایی روی دیسک روتر می‌سازیم که اطلاعات پنل، کاربران، تنظیمات و گواهینامه‌های `SSL` همیشه درون آن‌ها بمانند (تا هنگام آپدیت ایمیج هیچ اطلاعاتی پاک نشود):
+- پوشه `data` به مسیر `/etc/x-ui` داخل کانتینر متصل می‌شود.
+- پوشه `cert` به مسیر `/root/cert` داخل کانتینر متصل می‌شود.
+- پوشه `tmp` برای استخراج موقت فایل‌های ایمیج استفاده می‌شود.
+
+دستورات زیر را به ترتیب در ترمینال اجرا کنید:
 
 ```text
 /file/add name=containers type=directory
 /file/add name=containers/mikrozia type=directory
+/file/add name=containers/mikrozia/data type=directory
 /file/add name=containers/mikrozia/cert type=directory
 /file/add name=containers/mikrozia/tmp type=directory
 ```
 
-### ۲. ساخت Bridge و VETH
+<Callout type="warn">
+  این دستورات برای نصب اولیه و تمیز هستند. اگر یکی از این پوشه‌ها از قبل وجود داشته باشد، روی همان خط پیام تکراری بودن می‌دهد که می‌توانید از آن عبور کنید؛ اما اگر قبلاً نصب ناقصی داشته‌اید، ابتدا فایل‌های قبلی را بررسی کنید.
+</Callout>
+
+---
+
+## گام ۵: ساخت شبکه کانتینر (`Bridge` و `VETH`)
+
+حالا یک پل شبکه اختصاصی (`br-mikrozia`) و یک کارت شبکه مجازی (`veth-mikrozia`) می‌سازیم تا کانتینر به روتر متصل شود:
 
 ```text
 /interface/bridge/add name=br-mikrozia comment="[Mikrozia:container] Bridge"
@@ -133,7 +193,15 @@ echodev7/mikrozia:v1-mikrozia
 /interface/bridge/port/add bridge=br-mikrozia interface=veth-mikrozia comment="[Mikrozia:container] Bridge Port"
 ```
 
-### ۳. افزودن Mountها و متغیرهای محیطی
+---
+
+## گام ۶: تنظیم `Mount`ها و متغیرهای محیطی (`MIKROZIA_ENV`)
+
+در این مرحله دو مسیر ذخیره‌سازی دائمی (`MIKROZIA_DATA` و `MIKROZIA_CERT`) و متغیرهای محیطی پنل را تعریف می‌کنیم.
+
+**حتماً پیش از اجرای دستورات زیر، دو مقدار زیر را با نام کاربری و رمز عبور دلخواه و قوی خودتان جایگزین کنید:**
+- `YOUR_ADMIN_USERNAME` ← نام کاربری ورود به پنل (مثلاً `admin_mikrozia`)
+- `YOUR_STRONG_PASSWORD` ← یک رمز عبور قوی و غیرقابل‌حدس
 
 ```text
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
@@ -145,120 +213,105 @@ echodev7/mikrozia:v1-mikrozia
 ```
 
 <Callout type="warn">
-  **Environment کانتینر RouterOS یک انبار پیکربندی است، نه انبار اسرار.** هر
-  مقدار در `/container/envs` برای هر کسی که بتواند پیکربندی روتر را بخواند یا
-  خروجی بگیرد قابل مشاهده است. برای مدیر یک رمز عبور قوی انتخاب کنید، دسترسی
-  به خود روتر و پشتیبان‌هایش را محدود نگه دارید و اگر پیکربندی از کنترل شما
-  خارج شد رمز را چرخش دهید. Mikrozia هرگز این مقادیر را در Log چاپ نمی‌کند و
-  هرگز از طریق API برنمی‌گرداند.
+  **نکته مهم درباره نام کاربری و رمز ادمین:** در `Mikrozia` هیچ رمز پیش‌فرضی مثل `admin/admin` وجود ندارد. دو متغیر `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` باید **هر دو با هم** تنظیم شوند؛ اگر فقط یکی از آن‌ها ثبت شده باشد، پنل برای امنیت بالا اجرا نخواهد شد. همچنین توجه کنید که `/container/envs` برای کسی که به تنظیمات روتر دسترسی دارد قابل خواندن است؛ پس رمز قوی انتخاب کنید و دسترسی به روتر را محدود نگه دارید.
 </Callout>
 
-دو مقدار `MIKROZIA_ADMIN_*` مرجع اصلی حساب مدیر پنل هستند: باید **با هم** تنظیم
-شوند و اگر فقط یکی از آن‌ها موجود باشد، پنل اجرا نمی‌شود. قرارداد کامل در
-[متغیرهای محیطی](/docs/reference/env-vars#اطلاعات-ورود-مدیر) آمده است.
+*(اختیاری)* اگر می‌خواهید از همان ابتدا اتصال به `RouterOS API` را برای نمایش سرعت زنده `veth` در داشبورد تنظیم کنید، می‌توانید پس از نصب از داخل خود پنل (**Settings → RouterOS**) یا از طریق [مرجع متغیرهای محیطی](/fa/docs/reference/env-vars) این کار را انجام دهید.
 
-### ۴. تنظیم Registry و افزودن Container
+---
 
-`/container/config/set` فقط Registry و پوشهٔ Extract را تنظیم می‌کند. Tag
-نسخه‌دار در `/container/add` ثابت است و `memory-high`، `memory-max` و
-`start-on-boot` مطابق قرارداد Runtime تنظیم شده‌اند.
+## گام ۷: تنظیم `Registry`، دانلود ایمیج و ساخت کانتینر
+
+حالا آدرس `Docker Hub` و پوشه موقت `tmpdir` را تنظیم کرده و کانتینر `Mikrozia` (نسخه پایدار `v2.5.0-mikrozia`) را اضافه می‌کنیم:
 
 ```text
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v1-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v1-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
-این دستورها هیچ Rule مربوط به Firewall، NAT، Masquerade، Port Forward یا Routing
-اضافه نمی‌کنند. دسترسی خروجی و دسترسی به پنل همچنان تصمیم مدیر RouterOS است.
+### توضیح پارامترهای دستور بالا
+- `remote-image`: ایمیج رسمی و نسخه‌دار `echodev7/mikrozia:v2.5.0-mikrozia` را از `Docker Hub` دریافت می‌کند (در آزمایش پذیرش `P1-CHR-01` روی `CHR x86_64` با `RouterOS 7.25.1`، دریافت ایمیج، استارت، شبکه داخلی و مانت‌های پایدار به‌صورت واقعی آزموده شده است).
+- `root-dir`: مسیر فایل‌های سیستم‌عامل کانتینر که در هر ارتقای نسخه تغییر می‌کند (در حالی که `data` و `cert` دست‌نخورده می‌مانند).
+- `memory-high=512M` و `memory-max=1024M`: سقف مصرف حافظه را برای جلوگیری از فشار روی `RAM` روتر کنترل می‌کند.
+- `start-on-boot=yes`: تضمین می‌کند پس از هر ریبوت روتر، کانتینر خودکار روشن شود.
 
-## انتظار برای Extract و شروع
+---
+
+## گام ۸: انتظار برای دانلود و استخراج (`Extract`) و اجرای کانتینر
+
+بلافاصله پس از اجرای دستور گام ۷، روتر شروع به دانلود و استخراج ایمیج می‌کند. این کار بسته به سرعت اینترنت سرور ممکن است **چند دقیقه** طول بکشد. با دو دستور زیر می‌توانید پیشرفت کار و لاگ‌ها را ببینید:
 
 ```text
 /container/print detail
 /log/print follow-only where topics~"container"
 ```
 
-Extract ممکن است چند دقیقه طول بکشد. تا پایان آن Container را حذف نکنید و CHR را
-خاموش نکنید. سپس آن را Start کنید:
+*(برای خروج از حالت زنده لاگ کلید `Ctrl+C` را بزنید.)*
+
+**تا زمانی که وضعیت (`status`) در حال `extracting` است، کانتینر را حذف نکنید و روتر را خاموش نکنید.** به محض اینکه وضعیت کانتینر به `stopped` تبدیل شد، زمان استارت زدن آن است:
 
 ```text
 /container/start [find where comment="[Mikrozia:container] Container"]
 /container/print detail where comment="[Mikrozia:container] Container"
 ```
 
-وضعیت باید `running` باشد.
+در خروجی باید وضعیت کانتینر به `running` تغییر کرده باشد. اکنون کانتینر `Mikrozia` با موفقیت روی روتر شما در حال اجراست!
 
-## دسترسی به پنل
+---
 
-پنل داخل کانتینر (`172.16.10.2`) روی `2053/TCP` گوش می‌دهد. اینکه این پورت چگونه
-از شبکهٔ مدیریتی شما قابل دسترسی شود، بخشی از طراحی شبکهٔ RouterOS شماست؛ Mikrozia
-آن را Publish یا Forward نمی‌کند. به [پورت‌ها و فایروال](/docs/reference/ports-firewall)
-مراجعه کنید.
+## گام ۹: دسترسی به پنل، اینترنت کانتینر و تغییر رمز عبور
 
-برای یک نمونهٔ دستی و آزموده‌شده که پنل را فقط برای IP مدیر باز و Subscription
-را Publish می‌کند، به [پورت‌ها و فایروال](/docs/reference/ports-firewall) بروید.
-آن دستورها اختیاری‌اند و Mikrozia آن‌ها را خودکار اجرا نمی‌کند.
+در این لحظه، پنل وب `Mikrozia` **داخل کانتینر** (روی آدرس `172.16.10.2` و پورت `2053/TCP`) در حال گوش دادن است.
 
-## مشخصات ورود اولیه
+برای اینکه بتوانید:
+1. از مرورگر خودتان وارد صفحه ورود پنل (`2053/TCP`) شوید،
+2. کانتینر به اینترنت دسترسی داشته باشد (برای کاربران، `ACME` و دریافت آپدیت‌ها)،
+3. پورت‌های تانل و `Inbound`های خودتان را به کانتینر هدایت کنید،
 
-هیچ حساب پیش‌فرض ثابت و هیچ رمز «ورود اول» تصادفی وجود ندارد. محیط کانتینر
-مالک حساب مدیر است:
+باید قوانین `NAT` و فایروال مناسب را در `RouterOS` تنظیم کنید. راهنمای کامل و دستورات آماده این بخش را در دو صفحه زیر ببینید:
+- **[پورت‌ها و فایروال در RouterOS](/fa/docs/reference/ports-firewall):** دستورات آماده برای باز کردن دسترسی امن پنل روی `IP` مدیر، اینترنت‌دار کردن کانتینر و پورت اشتراک (`2096/TCP`).
+- **[یکپارچه‌سازی RouterOS NAT](/fa/docs/operations/routeros-nat):** آموزش اتصال پنل به `RouterOS API` برای ساخت و حذف خودکار رول‌های `NAT` هنگام ساخت اینباندها.
 
-- اگر `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` تنظیم شده باشند، در هر
-  بار اجرا حساب مدیر ذخیره‌شده با همان مقادیر هم‌راستا می‌شود؛ با تغییر رمز،
-  نشست‌هایی که با رمز قبلی ساخته شده‌اند بی‌اعتبار می‌شوند.
-- اگر فقط یکی از آن‌ها تنظیم شده باشد، پنل اجرا نمی‌شود و مقدار ناقص را نام
-  می‌برد. هیچ چیز تغییر نمی‌کند.
-- اگر هیچ‌کدام تنظیم نشده باشند ولی حسابی موجود باشد، حساب ذخیره‌شده بدون تغییر
-  حفظ می‌شود و پنل Log می‌کند که مدیریت آن جای دیگری است.
-- اگر هیچ‌کدام تنظیم نشده باشند و هیچ حسابی هم نباشد، پنل اجرا نمی‌شود و هر دو
-  مقدار را طلب می‌کند.
+### تغییر رمز عبور مدیر در آینده
 
-وقتی محیط مالک حساب باشد، فرم تغییر رمز در پنل با یک اعلان جایگزین می‌شود و
-دستور `x-ui setting -username … -password …` هم تغییر را با پیامی صادقانه رد
-می‌کند تا دو منبع حقیقت رقیب به وجود نیاید.
-
-برای تغییر بعدی، دو مقدار Environment را به‌روزرسانی و کانتینر را ری‌استارت
-کنید:
+وقتی نام کاربری و رمز در `/container/envs` تعریف شده باشد، منبع اصلی ورود همان متغیرهای روتر است. برای تغییر رمز عبور در آینده، به ترتیب رمز را در محیط روتر عوض کنید و کانتینر را ری‌استارت بزنید:
 
 ```text
 /container/envs/set [find where list=MIKROZIA_ENV and key=MIKROZIA_ADMIN_PASSWORD] value="NEW_STRONG_PASSWORD"
 /container/restart [find where comment="[Mikrozia:container] Container"]
 ```
 
-سپس به [نخستین ورود](/docs/guide/first-login) ادامه دهید.
+---
 
-## دیتابیس
+## گام ۱۰: دیتابیس و سفارشی‌سازی
 
-SQLite پیش‌فرض است و یک فایل واحد در `/etc/x-ui/x-ui.db` روی Mount پایدار ذخیره
-می‌کند. PostgreSQL خارجی اختیاری است و از طریق `/container/envs` در RouterOS
-(`XUI_DB_TYPE=postgres` و `XUI_DB_DSN`) تنظیم می‌شود؛ Mikrozia هرگز سرور دیتابیس
-را داخل کانتینر نصب نمی‌کند. به [دیتابیس](/docs/reference/database) مراجعه کنید.
+- **دیتابیس پیش‌فرض:** `SQLite` است و در یک فایل واحد در مسیر `/etc/x-ui/x-ui.db` روی مانت پایدار `containers/mikrozia/data` ذخیره می‌شود.
+- **پشتیبانی اختیاری از `PostgreSQL`:** در صورت نیاز می‌توانید دیتابیس خارجی را از طریق متغیرهای `XUI_DB_TYPE=postgres` و `XUI_DB_DSN` در `/container/envs` معرفی کنید؛ به [مرجع دیتابیس](/fa/docs/reference/database) مراجعه نمایید.
+- **حفظ برچسب‌ها (`Comment`):** تمامی دستورات بالا دارای برچسب `[Mikrozia:container]` هستند. این برچسب‌ها را پاک نکنید تا دستورات به‌روزرسانی و حذف در آینده بتوانند کانتینر و شبکه `Mikrozia` را به‌درستی تشخیص دهند.
 
-## سفارشی‌سازی مقادیر
-
-اگر نام‌ها، Subnet یا مسیر ذخیره‌سازی پیش‌فرض با تنظیمات RouterOS شما تداخل دارد،
-آن‌ها را در همهٔ دستورهای بالا یکسان تغییر دهید: Bridge، VETH، آدرس‌های IP،
-پوشه‌ها، مبدأ Mountها و `mountlists`. Commentهای `[Mikrozia:container]` را
-حفظ کنید تا دستورهای Lifecycle و حذف بتوانند اشیای متعلق به Mikrozia را پیدا
-کنند. از Subnet متداخل استفاده نکنید و شیء موجود RouterOS را تغییر نام ندهید.
+---
 
 ## گام‌های بعدی
 
 <Cards>
   <Card
+    title="پورت‌ها و فایروال"
+    href="/fa/docs/reference/ports-firewall"
+    description="دسترسی امن به پنل روی پورت 2053 و تنظیم دسترسی شبکه در RouterOS."
+  />
+  <Card
     title="نخستین ورود"
-    href="/docs/guide/first-login"
-    description="به پنل دسترسی پیدا کنید و آن را ایمن کنید."
+    href="/fa/docs/guide/first-login"
+    description="ورود به پنل، ایمن‌سازی آدرس ورود، فعال‌سازی 2FA و تنظیمات اولیه."
   />
   <Card
-    title="به‌روزرسانی و حذف نصب"
-    href="/docs/guide/update-uninstall"
-    description="Image را جایگزین کنید و Mountها را نگه دارید."
+    title="به‌روزرسانی و حذف"
+    href="/fa/docs/guide/update-uninstall"
+    description="نحوه آپدیت بدون از دست رفتن اطلاعات یا حذف کامل کانتینر."
   />
   <Card
-    title="گواهی‌های TLS"
-    href="/docs/config/ssl-certificates"
-    description="گواهی را با کلاینت ACME پیوست‌شده صادر یا تمدید کنید."
+    title="راهنمای کامل پنل و ضد DPI"
+    href="/fa/docs/panel-guide"
+    description="آشنایی با تک‌به‌تک منوها و بهترین تنظیمات برای عبور از فیلترینگ ایران."
   />
 </Cards>
