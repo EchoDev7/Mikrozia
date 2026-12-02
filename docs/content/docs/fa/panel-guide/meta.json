@@ -1,0 +1,14 @@
+{
+  "title": "راهنمای کامل پنل و ضد DPI",
+  "icon": "BookOpen",
+  "pages": [
+    "index",
+    "01-overview-dashboard",
+    "02-inbounds-basics-protocols",
+    "03-inbounds-transports-security",
+    "04-clients-groups-hwid",
+    "05-xray-core-routing",
+    "06-settings-panel-acme-mcp",
+    "07-settings-routeros-sub-bots"
+  ]
+}

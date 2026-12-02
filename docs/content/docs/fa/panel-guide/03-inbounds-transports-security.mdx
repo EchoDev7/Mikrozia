@@ -1,0 +1,100 @@
+---
+title: ۳. اینباندها (بخش ۲) — ترنسپورت‌ها، امنیت و تنظیمات ضد DPI
+description: آموزش کامل تمام ترنسپورت‌ها (XHTTP، RAW/TCP، WebSocket، gRPC، mKCP، HTTPUpgrade)، امنیت (REALITY + Auto-Failover، TLS)، FinalMask، Sockopt، Sniffing و Fallbacks برای عبور از DPI ایران.
+icon: ShieldCheck
+---
+
+در ادامه فرم **افزودن/ویرایش اینباند (`InboundFormModal`)**، پس از انتخاب پروتکل (مثل `VLESS`, `VMess`, `Trojan`)، باید **نوع انتقال (`Transmission / Network`)**، **امنیت (`Security`)**، **ماسک نهایی (`FinalMask`)**، **اسنیفینگ (`Sniffing`)** و **تنظیمات سوکت (`Sockopt`)** را مشخص کنید.
+
+---
+
+## ۱. لیست کشویی ترنسپورت (`Transmission / Network`)
+
+### الف) `XHTTP` (پیشنهاد اول برای DPI ایران)
+مدرن‌ترین ترنسپورت Xray که ترافیک را به‌صورت درخواست‌های HTTP/2 یا HTTP/3 عادی ارسال می‌کند و از CDN و تفکیک مسیر آپلود/دانلود پشتیبانی می‌کند:
+
+- **هاست (`Host`) و مسیر (`Path`):** دامنه و مسیر URL (مثلاً `/api/v2/stream`). در **REALITY** خالی یا مطابق مسیر طبیعی بگذارید؛ در **پشت CDN** حتماً دامنه اصلی یا Subdomain خود را بگذارید.
+- **حالت (`Mode`):**
+  - `auto` *(توصیه‌شده)*: کلاینت بهترین حالت (`packet-up`, `stream-up`, `stream-one`) را خودکار انتخاب می‌کند.
+  - `packet-up`: آپلود به‌صورت بسته‌های POST جداگانه و دانلود به‌صورت یک جریان. بسیار سازگار با CDNها و فایروال‌های سخت‌گیر.
+  - `stream-up` / `stream-one`: ارسال جریانی؛ سریع‌تر در اتصال مستقیم بدون CDN. *(در حالت `stream-one` گزینه دانلود جداگانه غیرفعال می‌شود.)*
+- **تنظیمات آپلود (`scMaxEachPostBytes`, `scMaxBufferedPosts`, `scMinPostsIntervalMs`, `scStreamUpServerSecs`):** کنترل اندازه و فاصله بین درخواست‌های آپلود در حالت `packet-up`/`stream-up`.
+- **Padding و مبهم‌سازی (`xPaddingBytes`, `xPaddingObfsMode`, `xPaddingKey`, `xPaddingHeader`, `xPaddingPlacement`, `xPaddingMethod`):** به هدرها یا بدنه HTTP بایت‌های تصادفی اضافه می‌کند تا سایز بسته‌ها برای DPI غیرقابل تشخیص شود.
+- **نشست (`sessionIDPlacement`, `sessionIDKey`, `sessionIDTable`):** محل قرارگیری شناسه نشست (`path`, `query`, `header`, `cookie`). برای عبور بهتر از پروکسی‌های میانی، `header` یا `cookie` طبیعی‌تر است.
+- **محدودیت آپلود (`noGRPCHeader`, `uplinkChunkSize`):** `uplinkChunkSize` (مثلاً `512-1024`) در `packet-up` اندازه تکه‌های آپلود را متغیر می‌کند.
+- **کنترل مالتی‌پلکس (`XMUX`):** با روشن کردن `XMUX` می‌توانید تعداد درخواست در یک اتصال (`maxConcurrency`, `maxConnections`, `cMaxReuseTimes`, `hMaxRequestTimes`, `hMaxReusableSecs`, `hKeepAlivePeriod`) را ببندید تا کانکشن‌های طولانی‌مدت توسط DPI مشکوک شناخته نشوند و مرتب چرخش داشته باشند.
+- **اندپوینت دانلود جداگانه (`Separate Download` — ویژگی جدید `v2.5.0`):**
+  - اجازه می‌دهد مسیر **دانلود (`Download`)** از یک سرور/پورت/CDN دیگر (با `Address`, `Port`, `Host`, `Path`, `Security: tls/reality`, `SNI`, `Public Key`, `Fingerprint`, `Short ID` مستقل) بیاید و **آپلود (`Upload`)** از مسیر اصلی!
+  - *کاربرد در ایران:* مثلاً آپلود از یک مسیر مستقیم یا تمیز برود و دانلود حجیم از پشت یک CDN پرسرعت یا بالعکس.
+
+---
+
+### ب) `RAW (TCP)` — سریع و استاندارد با REALITY
+ساده‌ترین و سریع‌ترین انتقال مستقیم روی TCP:
+- **Proxy Protocol (`acceptProxyProtocol`):** فقط زمانی روشن کنید که جلوی اینباند شما HAProxy یا Nginx با `proxy_protocol on` قرار دارد؛ در غیر این صورت **خاموش** بگذارید تا اتصال خراب نشود.
+- **استتار HTTP (`HTTP Camouflage`):** هدر جعلی HTTP/1.1 روی TCP خام (`Request Version/Method/Path/Headers` و `Response Version/Status/Reason`). **هشدار:** در ایران HTTP Camouflage بدون رمزنگاری (بدون TLS/REALITY) به راحتی توسط DPI شناسایی می‌شود؛ فقط در شبکه داخلی یا همراه با تدابیر دیگر استفاده شود.
+
+---
+
+### پ) `WebSocket (WS)` و `HTTPUpgrade`
+- **فیلدها:** `Proxy Protocol`، `Host`، `Path`، `Headers`، و در WS گزینه `Heartbeat Period` (پینگ زنده ماندن اتصال).
+- **کاربرد در ایران:** بهترین گزینه برای عبور از **پشت CDN (مثل Cloudflare)** در کنار `TLS`. اگر از Cloudflare استفاده می‌کنید، حتماً `Host` را برابر دامنه روی کلودفلر بگذارید و `Path` را یک مسیر عادی (مثل `/ws-chat` یا `/cdn-cgi/trace` تغییریافته با کلید تصادفی) قرار دهید.
+
+---
+
+### ت) `gRPC`
+- **فیلدها:** `Service Name` (نام سرویس)، `Authority`، و `Multi Mode`.
+- در حالت `Multi Mode` سرعت برقراری اتصال بالاتر می‌رود. برای استفاده مستقیم یا پشت CDNهایی که HTTP/2 gRPC را پشتیبانی می‌کنند مناسب است، اما امروز در برابر DPI ایران، **XHTTP** جایگزین مدرن‌تر و مقاوم‌تر آن است.
+
+---
+
+### ث) `mKCP`
+پروتکل انتقال مبتنی بر **UDP** با تنظیمات `MTU`, `TTI (ms)`, `Uplink/Downlink Capacity`, `Congestion`, `Write/Read Buffer`, `Seed`. امروز برای ترافیک عادی، **Hysteria2** یا **TUIC** به‌جای mKCP عملکرد و امنیت بسیار بهتری دارند؛ فقط همراه با `FinalMask` (`mkcp-legacy` یا ماسک‌های مدرن) در شرایط خاص استفاده شود.
+
+---
+
+## ۲. امنیت (`Security`): `None` / `TLS` / `REALITY`
+
+### الف) `REALITY` (بدون نیاز به دامنه و گواهی SSL)
+*بهترین فناوری ضد DPI برای اتصال مستقیم به روتر MikroTik:*
+- **تارگت (`Target`):** آدرس و پورت یک وب‌سایت واقعی، معتبر و پرسرعت که از **TLS 1.3** و **HTTP/2 (H2)** پشتیبانی می‌کند (مثلاً `www.cloudflare.com:443` یا یک سایت بزرگ اروپایی نزدیک به سرور شما).
+  - از دکمه **اسکنر تارگت (`Target Scanner`)** داخل همین صفحه استفاده کنید تا Mikrozia کیفیت TLS، ALPN، Curve و تاخیر تارگت را بررسی کند!
+- **SNI (`Server Names`):** همان دامنه تارگت (می‌توانید چند ساب‌دامین مشابه هم بگذارید).
+- **اثرانگشت (`uTLS Fingerprint`):** شبیه‌سازی مرورگر واقعی کلاینت (`chrome`, `firefox`, `safari`, `ios`, `random`, `randomized`). برای کاربران عمومی **`chrome`** یا **`random`** امن‌ترین انتخاب است.
+- **کلید عمومی و خصوصی (`Public Key` / `Private Key`):** با دکمه `Get New Key` تولید می‌شوند.
+- **Short IDs:** رشته‌های هگز کوتاه (مثلاً `a1b2c3d4`). می‌توانید چند مقدار با کاما جدا کنید.
+- **SpiderX:** مسیر خزش اولیه (مثلاً `/`).
+- **ML-DSA-65 (`mldsa65Seed` / `mldsa65Verify`):** امضای پسا-کوانتومی اختیاری برای تایید هویت قوی‌تر در کلاینت‌های جدید.
+- **محدودیت سرعت جهت‌دار (`Limit Fallback Upload/Download`: `afterBytes`, `bytesPerSec`, `burstBytesPerSec`):** جلوگیری از سوءاستفاده اسکنرهای DPI از تارگت.
+- **نمایش دیباگ (`Show`)** و **xver:** برای عیب‌یابی و Proxy Protocol (در حالت عادی `Show = false` و `xver = 0` بماند).
+- **اختلاف ساعت (`Max Time Diff`) و نسخه کلاینت (`Min/Max Client Ver`):** کنترل امنیتی؛ در حالت عادی خالی یا `0` بگذارید *(و حتماً ساعت روتر میکروتیک با NTP دقیق باشد)*.
+
+#### قابلیت جدید `v2.5.0`: **REALITY Auto-Failover (`RealityWatchSection`)**
+در پایین بخش REALITY، می‌توانید قابلیت **پایش و جایگزینی خودکار تارگت** را فعال کنید:
+- **وضعیت فعلی (`Status`):** سلامت تارگت اصلی را نشان می‌دهد.
+- **سوییچ خودکار (`Auto-Failover`):** اگر فعال شود، Mikrozia هر ۱۰ دقیقه تارگت اصلی را چک می‌کند و اگر به هر دلیلی مسدود یا کند شد، به‌صورت خودکار به یکی از **تارگت‌های ذخیره (`Spares`)** که قبلاً تست شده سوئیچ می‌کند (بدون نیاز به تغییر لینک کاربران، البته به شرطی که در `Server Names` هم SNI آن را اضافه یا کلاینت‌ها را از طریق لینک اشتراک `Subscription` به‌روز نگه دارید).
+
+---
+
+### ب) `TLS` (نیازمند دامنه و گواهی SSL)
+مناسب برای اتصال از پشت **CDN (Cloudflare)**، **Trojan**، **Hysteria2** و **TUIC**:
+- **SNI (`Server Name`):** نام دامنه شما.
+- **uTLS / ALPN / Curve Preferences:** `ALPN` را برای HTTP/2 و HTTP/1.1 روی `h2,http/1.1` (و برای Hysteria2/TUIC روی `h3`) بگذارید.
+- **رد کردن SNI ناشناس (`Reject Unknown SNI`):** *بسیار مهم برای ضد DPI!* اگر کسی مستقیماً به IP سرور شما با SNI نامربوط یا خالی وصل شود، اتصال را رد می‌کند و گواهی دامنه شما را لو نمی‌دهد.
+- **گواهینامه (`Certificate`):** می‌توانید مسیر فایل‌های `/root/cert/<domain>/fullchain.pem` و `privkey.pem` را بدهید یا از دکمه صدور گواهی ACME در `Settings → General` استفاده کنید که خودکار ست می‌شود.
+- **تایید گواهی کلاینت (`Pinned Peer Cert SHA256` / `Verify Peer Cert By Name`):** برای Pin کردن هش گواهی جهت جلوگیری از حمله MITM.
+
+---
+
+## ۳. ماسک نهایی (`FinalMask`)، تنظیمات سوکت (`Sockopt`) و `Sniffing`
+
+- **FinalMask (`FinalMaskField`):** لایه مبهم‌سازی روی پکت‌های TCP/UDP (مثلاً `salamander` برای Hysteria2، `xdns` یا `udpHop` برای تغییر پورت داینامیک در UDP). برای **Hysteria2** در ایران اضافه کردن ماسک `salamander` با یک پسورد تصادفی جلوی شناسایی پروتکل QUIC را می‌گیرد.
+- **Sockopt (`SockoptForm`):**
+  - **دریافت IP واقعی کلاینت (`Real Client IP`):** اگر پشت Cloudflare یا Nginx هستید و هدر `X-Forwarded-For` یا `CF-Connecting-IP` می‌فرستید، این گزینه کمک می‌کند در محدودیت IP و لاگ‌ها آی‌پی واقعی کاربر ثبت شود.
+  - **TCP Keep-Alive / Max Seg / User Timeout / Window Clamp / TCP Fast Open (`TFO`):** تنظیمات کرنلی TCP.
+  - **هشدار RouterOS درباره `TCP Congestion (BBR)`:** در کانتینر RouterOS، کرنل میکروتیک ماژول `tcp_bbr` را به کانتینر نمی‌دهد؛ بنابراین Mikrozia گزینه را روی `OS Default (Unset)` می‌گذارد و اگر از دیتابیس قدیمی `bbr` مانده باشد، هنگام اجرای Xray آن را به‌صورت امن حذف می‌کند.
+- **Sniffing (`SniffingTab`):**
+  - تشخیص خودکار نوع ترافیک (`http`, `tls`, `quic`, `fakedns`).
+  - **وابستگی حیاتی به Routing:** اگر در **Xray Config → Routing Rules** قوانین مسدودسازی یا مسیریابی بر اساس **دامنه (`geosite_IR:ir` یا `geosite:category-ads-all`)** گذاشته‌اید، **حتماً `Sniffing` را روی اینباند روشن بگذارید**؛ وگرنه Xray فقط آی‌پی مقصد را می‌بیند و قوانین دامنه‌ای کار نمی‌کنند!
+  - گزینه `Route Only`: اگر روشن باشد، دامنه اسنیف‌شده فقط برای Routing استفاده می‌شود و آدرس مقصد پکت عوض نمی‌شود (پایدارتر برای برخی بازی‌ها و برنامه‌ها).
+- **Fallbacks (`FallbacksCard`):** مخصوص `VLESS`/`Trojan` روی `TCP + TLS`: ترافیک HTTPS عادی یا دستکاری‌شده را به یک وب‌سرور واقعی (مثل پورت `80` یا وب‌سایت داخلی) پاس می‌دهد تا اسکنر DPI تصور کند با یک سایت عادی طرف است.
