@@ -1,55 +1,65 @@
-[English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md) | [Türkçe](/README.tr_TR.md)
+[English](/README.md) · [فارسی](/README.fa_IR.md) · [Official Docs (EN)](https://echodev7.github.io/Mikrozia/) · [مستندات فارسی](https://echodev7.github.io/Mikrozia/fa/)
 
 <p align="center">
-  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="280" />
+  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="300" />
 </p>
 
-<h1 align="center">Mikrozia — RouterOS-Native Xray Control Panel</h1>
+<h1 align="center">Mikrozia — RouterOS-Native Xray &amp; AmneziaWG Control Panel</h1>
 
 <p align="center">
-  <strong>An independent, immutable, multi-architecture Xray &amp; AmneziaWG control panel purpose-built for MikroTik RouterOS Container (CHR &amp; ARM).</strong>
-</p>
-
-<p align="center">
-  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
-  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
-  <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
+  <strong>An independent, immutable, multi-architecture control panel for Xray-core, AmneziaWG, and MTProto — purpose-built for MikroTik RouterOS Container (CHR &amp; ARM).</strong>
 </p>
 
 <p align="center">
-  <a href="https://echodev7.github.io/Mikrozia/">Documentation</a> ·
-  <a href="docs/MIKROZIA_CHR_INSTALL_FA.md">Persian CHR Guide</a> ·
-  <a href="https://github.com/EchoDev7/Mikrozia/releases">Releases</a> ·
-  <a href="https://t.me/mikrozia_bot">Support &amp; Updates Bot (@mikrozia_bot)</a>
+  <a href="https://echodev7.github.io/Mikrozia/"><img src="https://img.shields.io/badge/Docs-Official%20Guide-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Official Docs" /></a>
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Hub" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.5.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.5.0-mikrozia" /></a>
+  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
+  <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-2EA043.svg?style=for-the-badge" alt="License GPL-3.0" /></a>
 </p>
+
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/docs/guide/installation/">Install on RouterOS</a> ·
+  <a href="https://echodev7.github.io/Mikrozia/docs/panel-guide/">Complete Panel Guide</a> ·
+  <a href="https://echodev7.github.io/Mikrozia/fa/">مستندات فارسی</a> ·
+  <a href="https://github.com/EchoDev7/Mikrozia/discussions">Discussions</a> ·
+  <a href="https://t.me/mikrozia_bot">Support Bot (@mikrozia_bot)</a>
+</p>
+
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/">
+    <img src="docs/public/images/guide/01-overview-dark.png" alt="Mikrozia RouterOS-Native Overview Dashboard" width="920" />
+  </a>
+</p>
+
+---
+
+## Visual Tour
+
+| Inbounds &amp; Protocols | Clients, Groups &amp; HWID |
+| :---: | :---: |
+| <img src="docs/public/images/guide/02-inbounds-dark.png" alt="Inbounds and Protocols" width="440" /> | <img src="docs/public/images/guide/03-clients-dark.png" alt="Clients, Groups and HWID" width="440" /> |
+| **ACME TLS Certificates** | **Managed RouterOS NAT &amp; Updates** |
+| <img src="docs/public/images/guide/04-certificates-dark.png" alt="In-Panel ACME Certificates" width="440" /> | <img src="docs/public/images/guide/05-routeros-nat-dark.png" alt="Managed RouterOS NAT and Diagnostics" width="440" /> |
 
 ---
 
 ## Why Mikrozia?
 
-Mikrozia is engineered from the ground up around the **MikroTik RouterOS Container** contract — with **CHR `x86_64`** as the first-class reference platform alongside `arm64/v8` and `arm/v7`. Every binary is pinned and checksum-verified at image build time, user data lives exclusively on persistent mounts, and RouterOS integration stays transparent, auditable, and strictly opt-in.
+Mikrozia is engineered from the ground up around the **MikroTik RouterOS Container** contract — with **CHR `x86_64`** as the first-class reference platform alongside `arm64/v8` and `arm/v7`. Every binary is pinned and checksum-verified at image build time, user data lives exclusively on persistent mounts (`/etc/x-ui` and `/root/cert`), and RouterOS integration stays transparent, auditable, and strictly opt-in.
 
-### Key Features in `v2.5.0-mikrozia`
+<p align="center">
+  <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="Mikrozia Architecture on MikroTik RouterOS" width="840" />
+</p>
 
-- **RouterOS-Native Overview Dashboard:**
-  - Symmetrical **2×3 KPI grid** (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL Certificate`) with click-through quick navigation to Clients, Inbounds, and Certificate settings.
-  - Full-width **Live 60s Throughput Sparkline** (`Overall Speed`) reading exact 1s upload/download rates from MikroTik `/interface/monitor-traffic` and persistent `Sent/Received` byte totals from `/interface/print` on `veth` (matching WinBox/WebFig and surviving container upgrades).
-  - **RouterOS & NAT Health strip** displaying board/architecture, RouterOS version, live Managed NAT sync/drift status, RouterOS host uptime, and container + WAN network addresses behind a privacy eye-toggle.
-  - **Actionable Alerts & Update Badge:** Silent when healthy; surfaces direct-action alerts for resource pressure, RouterOS API errors, Managed NAT drift, SSL expiry (< 14 days), Port 80 left open with active SSL, RouterOS clock skew (> 60s), and new Mikrozia releases.
-- **In-Panel SSL Certificate Issuance & Renewal (ACME / Let's Encrypt):**
-  - Issue and renew TLS certificates directly inside **Settings → General → Certificates** using the bundled, checksum-verified `acme.sh` client — stored persistently under `/root/cert/<domain>/`.
-  - **HTTP-01 (Port 80):** One-click issuance with optional **automatic temporary Port 80 NAT rule** (`mikrozia:managed:acme:http01`) — pre-flight checks `/ip/service` (`www:80`) and unmanaged NAT conflicts, opens Port 80 only for the challenge, and unconditionally removes it via `defer` (plus automatic orphan cleanup on container startup).
-  - **Cloudflare DNS-01 (Auto-Renew):** Least-privilege Cloudflare API token (`Zone:DNS:Edit`) with automatic renewal via Mikrozia's built-in scheduler and zero Port 80 exposure.
-  - **Flexible Targets (`Panel + Subscription` / `Panel Only` / `Subscription Only`):** Start with one shared domain or separate your Subscription domain at any time; renewals automatically preserve separate Panel and Subscription certificates and live-reload TLS listeners with atomic rollback on failure.
-- **Unified RouterOS API Integration & Opt-in Managed NAT:**
-  - Configure one dedicated RouterOS API account in **Settings → RouterOS** to power live telemetry, container status/logs/restart, read-only pre-flight diagnostics, Managed NAT, and in-panel Docker Hub updates.
-  - **Managed NAT (Opt-in):** Off by default. When enabled, reconciles only Mikrozia-tagged rules (`mikrozia:managed:inbound:*` and optional `mikrozia:managed:service:panel|sub`), displays live per-inbound NAT badges with RouterOS byte/packet counters, supports automatic WAN interface detection, and never touches operator-owned firewall/NAT rules.
-- **Zero-SSH In-Panel Updates:** Stage, cut over, and auto-clean previous container versions directly from **Settings → RouterOS → Updates** while reusing your persistent mounts.
-- **Environment-Owned Admin Account:** `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` are the sole authoritative source for the panel administrator account (no default credentials and no plaintext secrets printed to logs).
-- **Userspace AmneziaWG & Full Xray Protocol Suite:** Runs `amneziawg-go` purely in userspace alongside VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, MASQUE, XHTTP, and Reality.
-- **Upstream 3x-ui `v3.12.0` Security & Feature Sync:** Xray-core `v26.11.9`, MTProto `mtg` `v1.17.0`, hardened sessions / subscriptions / node input, built-in **MCP server** (`/panel/api/mcp`, off by default), **REALITY auto-failover**, **client usage & change history**, **HWID device bans**, XHTTP separate download endpoint, follow-system theme, AmneziaWG `vpn://` outbound import, and Subscription Balancer diagnostics — all adapted to the immutable RouterOS contract.
+| Capability | What Mikrozia Gives You in `v2.5.0-mikrozia` |
+| --- | --- |
+| **RouterOS-Native Telemetry** | 2×3 KPI grid (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL`), live 60s `veth` throughput sparkline from `/interface/monitor-traffic`, RouterOS health bar, and actionable drift/expiry alerts. |
+| **Opt-in Managed NAT &amp; Diagnostics** | Automatic `dst-nat` sync scoped strictly to `mikrozia:managed:*` rules with live RouterOS counters, plus read-only Pre-flight Diagnostics for disk, Conntrack, VETH, and port conflicts. |
+| **In-Panel ACME SSL (`Let's Encrypt`)** | One-click `HTTP-01` (with temporary Port 80 handling) and auto-renewed `Cloudflare DNS-01` stored under `/root/cert`, supporting separate Panel &amp; Subscription domains. |
+| **Modern Anti-DPI Protocol Suite** | `Xray-core v26.11.9`, `VLESS` (`ML-KEM-768`), `XHTTP` (`XMUX`), `REALITY` (+ Auto-Failover &amp; target scanner), `Hysteria2`, `TUIC v5`, userspace `AmneziaWG`, and `MTProto` (`mtg v1.17.0`). |
+| **Zero-SSH Updates &amp; AI Automation** | One-click image updates from **Settings → RouterOS → Updates**, built-in **MCP server** (`/panel/api/mcp`), **HWID** device limits/bans, multi-node `mTLS`, and **Telegram / Discord** bots. |
 
 > **Network ownership:** By default, Mikrozia never creates or modifies RouterOS firewall, NAT, port-forward, masquerade, routing, or access-control rules. Managed RouterOS NAT Integration and temporary ACME Port 80 handling are strictly opt-in, scoped exclusively to Mikrozia-tagged rules, and never modify operator-created rules.
 

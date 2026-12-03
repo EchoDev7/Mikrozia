@@ -1,55 +1,65 @@
-[English](/README.md) | [فارسی](/README.fa_IR.md) | [العربية](/README.ar_EG.md) | [中文](/README.zh_CN.md) | [Español](/README.es_ES.md) | [Русский](/README.ru_RU.md) | [Türkçe](/README.tr_TR.md)
+[English](/README.md) · [فارسی](/README.fa_IR.md) · [مستندات رسمی فارسی](https://echodev7.github.io/Mikrozia/fa/) · [Official Docs (EN)](https://echodev7.github.io/Mikrozia/)
 
 <p align="center">
-  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="280" />
+  <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="300" />
 </p>
 
-<h1 align="center">Mikrozia — پنل کنترل Xray بومیِ RouterOS</h1>
+<h1 align="center">Mikrozia — پنل مدیریت Xray و AmneziaWG بومیِ RouterOS</h1>
 
 <p align="center">
-  <strong>یک پنل کنترل مستقل، تغییرناپذیر (Immutable) و چندمعماری برای Xray و AmneziaWG، طراحی‌شده به‌طور اختصاصی برای MikroTik RouterOS Container (CHR و ARM).</strong>
-</p>
-
-<p align="center">
-  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/release-v2.5.0--mikrozia-2EA043.svg" alt="Release v2.5.0-mikrozia" /></a>
-  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-D92B4B.svg" alt="RouterOS 7.25+" /></a>
-  <a href="https://t.me/mikrozia_bot"><img src="https://img.shields.io/badge/Telegram-@mikrozia__bot-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram Support Bot" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License GPL-3.0" /></a>
+  <strong>یک پنل کنترل مستقل، تغییرناپذیر (Immutable) و چندمعماری برای Xray-core، AmneziaWG و MTProto — طراحی‌شده به‌طور اختصاصی برای MikroTik RouterOS Container (CHR و ARM).</strong>
 </p>
 
 <p align="center">
-  <a href="https://echodev7.github.io/Mikrozia/">مستندات</a> ·
-  <a href="docs/MIKROZIA_CHR_INSTALL_FA.md">راهنمای جامع نصب CHR (فارسی)</a> ·
-  <a href="https://github.com/EchoDev7/Mikrozia/releases">انتشارها</a> ·
-  <a href="https://t.me/mikrozia_bot">ربات پشتیبانی و اطلاع‌رسانی (@mikrozia_bot)</a>
+  <a href="https://echodev7.github.io/Mikrozia/fa/"><img src="https://img.shields.io/badge/مستندات-راهنمای%20فارسی-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="مستندات فارسی" /></a>
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Hub" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.5.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.5.0-mikrozia" /></a>
+  <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
+  <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="کانال تلگرام" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-2EA043.svg?style=for-the-badge" alt="License GPL-3.0" /></a>
 </p>
+
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/fa/docs/guide/installation/">نصب از صفر روی میکروتیک</a> ·
+  <a href="https://echodev7.github.io/Mikrozia/fa/docs/panel-guide/">راهنمای کامل پنل</a> ·
+  <a href="https://echodev7.github.io/Mikrozia/">English Docs</a> ·
+  <a href="https://github.com/EchoDev7/Mikrozia/discussions">Discussions</a> ·
+  <a href="https://t.me/mikrozia_bot">ربات پشتیبانی (@mikrozia_bot)</a>
+</p>
+
+<p align="center">
+  <a href="https://echodev7.github.io/Mikrozia/fa/">
+    <img src="docs/public/images/guide/01-overview-dark.png" alt="داشبورد بومی Mikrozia در RouterOS" width="920" />
+  </a>
+</p>
+
+---
+
+## تور تصویری پنل
+
+| اینباندها و پروتکل‌ها | کلاینت‌ها، گروه‌ها و HWID |
+| :---: | :---: |
+| <img src="docs/public/images/guide/02-inbounds-dark.png" alt="اینباندها و پروتکل‌ها" width="440" /> | <img src="docs/public/images/guide/03-clients-dark.png" alt="کلاینت‌ها و HWID" width="440" /> |
+| **گواهی‌های SSL / ACME** | **NAT خودکار میکروتیک و آپدیت‌ها** |
+| <img src="docs/public/images/guide/04-certificates-dark.png" alt="گواهی‌های ACME" width="440" /> | <img src="docs/public/images/guide/05-routeros-nat-dark.png" alt="NAT خودکار و عیب‌یابی میکروتیک" width="440" /> |
 
 ---
 
 ## چرا Mikrozia؟
 
-میکروزیا از پایه بر اساس قرارداد **MikroTik RouterOS Container** مهندسی شده است — با **CHR `x86_64`** به‌عنوان پلتفرم مرجع در کنار `arm64/v8` و `arm/v7`. تمامی باینری‌ها هنگام ساخت ایمیج با نسخهٔ ثابت و تأیید Checksum نصب می‌شوند، داده‌های کاربر منحصراً روی مانت‌های دائمی ذخیره می‌شوند و یکپارچه‌سازی با RouterOS کاملاً شفاف، قابل ممیزی و اختیاری است.
+میکروزیا از پایه بر اساس قرارداد **MikroTik RouterOS Container** مهندسی شده است — با **CHR `x86_64`** به‌عنوان پلتفرم مرجع در کنار `arm64/v8` و `arm/v7`. تمامی باینری‌ها هنگام ساخت ایمیج با نسخهٔ ثابت و تأیید Checksum نصب می‌شوند، داده‌های کاربر منحصراً روی مانت‌های دائمی (`/etc/x-ui` و `/root/cert`) ذخیره می‌شوند و یکپارچه‌سازی با RouterOS کاملاً شفاف و اختیاری است.
 
-### ویژگی‌های کلیدی در `v2.5.0-mikrozia`
+<p align="center">
+  <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="معماری Mikrozia روی MikroTik RouterOS" width="840" />
+</p>
 
-- **داشبورد Overview بومیِ RouterOS:**
-  - شبکهٔ متقارن **2×3 کارت‌های KPI** (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL Certificate`) با کلیک مستقیم برای رفتن به مدیریت کلاینت‌ها، اینباندها و تنظیمات گواهی SSL.
-  - نمودار زندهٔ ۶۰ ثانیه‌ای **Overall Speed** در تمام عرض صفحه که سرعت دقیق آپلود/دانلود را هر ثانیه از `/interface/monitor-traffic` میکروتیک و مجموع حجم `Sent/Received` را از `/interface/print` روی `veth` می‌خواند (کاملاً هم‌خوان با WinBox/WebFig و ماندگار پس از آپدیت کانتینر).
-  - **نوار وضعیت RouterOS و NAT** شامل مدل سخت‌افزار/معماری، نسخهٔ RouterOS، وضعیت لحظه‌ای همگام‌سازی Managed NAT، آپتایم روتر و آدرس‌های IP کانتینر و WAN با دکمهٔ مخفی‌سازی حریم خصوصی.
-  - **هشدارهای کاربردی و نشان آپدیت:** در وضعیت سالم کاملاً خاموش؛ در صورت فشار منابع، خطای RouterOS API، ناهماهنگی (Drift) در Managed NAT، انقضای نزدیک گواهی SSL (کمتر از ۱۴ روز)، باز ماندن پورت 80 هنگام فعال بودن SSL، اختلاف ساعت RouterOS (بیش از ۶۰ ثانیه) یا انتشار نسخهٔ جدید Mikrozia هشدار مستقیم نمایش می‌دهد.
-- **صدور و تمدید گواهی SSL درون پنل (ACME / Let's Encrypt):**
-  - صدور و تمدید گواهی TLS مستقیماً داخل **Settings → General → Certificates** با کلاینت `acme.sh` تأییدشده با Checksum — ذخیرهٔ دائمی در `/root/cert/<domain>/`.
-  - **روش HTTP-01 (پورت 80):** صدور تک‌کلیکی همراه با گزینهٔ **رول موقت خودکار پورت 80** (`mikrozia:managed:acme:http01`) — پیش از اجرا سرویس `/ip/service` (`www:80`) و تداخل NATهای دستی را بررسی می‌کند، پورت 80 را فقط برای زمان اعتبارسنجی باز کرده و به‌طور تضمینی با `defer` می‌بندد (به‌علاوهٔ پاکسازی خودکار رول‌های جامانده هنگام استارت کانتینر).
-  - **روش Cloudflare DNS-01 (تمدید خودکار):** با توکن کم‌دسترسی Cloudflare (`Zone:DNS:Edit`)، تمدید خودکار از طریق زمان‌بند داخلی پنل و بدون نیاز به باز کردن پورت 80.
-  - **تخصیص انعطاف‌پذیر (`Panel + Subscription` / `Panel Only` / `Subscription Only`):** می‌توانید با یک دامنهٔ مشترک شروع کنید یا هر زمان دامنهٔ سابسکریپشن را جدا کنید؛ تمدیدها به‌صورت هوشمند گواهی‌های جداگانهٔ پنل و ساب را حفظ کرده و سرویس‌دهنده‌ها را با رول‌بک اتمیک در صورت خطا بارگذاری مجدد می‌کنند.
-- **یکپارچه‌سازی یکپارچه با RouterOS API و Managed NAT اختیاری:**
-  - تنظیم یک اکانت اختصاصی RouterOS API در **Settings → RouterOS** برای تله‌متری زنده، مشاهدهٔ وضعیت/لاگ/ری‌استارت کانتینر، بررسی‌های پیش‌نیاز، Managed NAT و آپدیت درون‌پنلی از Docker Hub.
-  - **Managed NAT (اختیاری):** به‌صورت پیش‌فرض خاموش است. پس از فعال‌سازی، فقط رول‌های دارای برچسب میکروزیا (`mikrozia:managed:inbound:*` و در صورت انتخاب `mikrozia:managed:service:panel|sub`) را مدیریت می‌کند، نشانگر وضعیت NAT و شمارندهٔ بایت/پکت RouterOS را روی هر اینباند نمایش می‌دهد، اینترفیس WAN را خودکار تشخیص می‌دهد و هرگز به رول‌های دستی شما دست نمی‌زند.
-- **به‌روزرسانی درون‌پنلی بدون نیاز به SSH:** دانلود نسخهٔ جدید، جابه‌جایی تک‌کلیکی و پاکسازی خودکار کانتینر قبلی مستقیماً از **Settings → RouterOS → Updates** با حفظ کامل مانت‌های دائمی.
-- **مدیریت اکانت ادمین از طریق Environment:** متغیرهای `MIKROZIA_ADMIN_USERNAME` و `MIKROZIA_ADMIN_PASSWORD` تنها مرجع معتبر اکانت مدیر پنل هستند (بدون رمز پیش‌فرض و بدون چاپ رمز در لاگ‌ها).
-- **AmneziaWG در فضای کاربر و مجموعهٔ کامل پروتکل‌های Xray:** اجرای `amneziawg-go` به‌صورت کامل در فضای کاربر در کنار VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، MASQUE، XHTTP و Reality.
-- **همگام‌سازی امنیتی و قابلیتی با 3x-ui `v3.12.0`:** Xray-core `v26.11.9`، MTProto `mtg` `v1.17.0`، سخت‌سازی نشست‌ها / اشتراک‌ها / ورودی نودها، **سرور MCP داخلی** (`/panel/api/mcp`، پیش‌فرض خاموش)، **REALITY Auto-Failover**، **تاریخچه مصرف و تغییرات کلاینت**، **بن دستگاه HWID**، اندپوینت دانلود جداگانه XHTTP، تم هماهنگ با سیستم، ایمپورت Outbound با لینک `vpn://` برای AmneziaWG و عیب‌یابی Subscription Balancer — همگی سازگار با قرارداد ایمیج تغییرناپذیر RouterOS.
+| بخش | امکانات کلیدی در `v2.5.0-mikrozia` |
+| --- | --- |
+| **پایش بومی RouterOS** | کارت‌های ۲×۳ (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL`)، نمودار زنده ۶۰ ثانیه‌ای `veth` از `/interface/monitor-traffic` و نوار سلامت روتر. |
+| **NAT خودکار و عیب‌یابی** | همگام‌سازی اختیاری فقط برای رول‌های `mikrozia:managed:*` به‌همراه شمارنده ترافیک میکروتیک و عیب‌یابی پیش از پرواز دیسک، `Conntrack`، `VETH` و تداخل پورت. |
+| **گواهی‌ساز داخلی ACME** | صدور یک‌کلیکی `HTTP-01` (با مدیریت موقت پورت ۸۰) و تمدید خودکار `Cloudflare DNS-01` روی مانت `/root/cert` با تفکیک دامنه پنل و اشتراک. |
+| **پروتکل‌های ضد فیلترینگ** | `Xray-core v26.11.9`، `VLESS` (`ML-KEM-768`)، `XHTTP` (`XMUX`)، `REALITY` (+ `Auto-Failover` و اسکنر)، `Hysteria2`، `TUIC v5`، `AmneziaWG` و `MTProto`. |
+| **آپدیت بدون SSH و هوش مصنوعی** | آپدیت مستقیم از تب `Updates`، سرور داخلی **MCP** (`/panel/api/mcp`)، محدودیت و مسدودسازی **HWID**، چندنودی `mTLS` و ربات‌های تلگرام و دیسکورد. |
 
 > **مالکیت شبکه:** به‌صورت پیش‌فرض، Mikrozia هیچ رول فایروال، NAT، پورت‌فوروارد، masquerade، مسیریابی یا کنترل دسترسی در RouterOS ایجاد یا تغییر نمی‌دهد. Managed RouterOS NAT و مدیریت موقت پورت 80 برای ACME کاملاً اختیاری بوده و صرفاً محدود به رول‌های برچسب‌دار Mikrozia هستند.
 
