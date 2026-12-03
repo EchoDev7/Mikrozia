@@ -1,68 +1,41 @@
 ---
 title: پرسش‌های متداول
-description: پرسش‌های متداول دربارهٔ Mikrozia روی MikroTik RouterOS Container — مجوز، پلتفرم پشتیبانی‌شده، دیتابیس، به‌روزرسانی و پشتیبانی.
+description: پاسخ به پرتکرارترین سوال‌ها درباره Mikrozia روی MikroTik RouterOS Container — مجوز، پلتفرم، دیتابیس، کلاینت‌ها، NAT، گواهی TLS و آپدیت
 icon: CircleQuestionMark
 ---
 
-## آیا Mikrozia رایگان و متن‌باز است؟
+## آیا `Mikrozia` رایگان و متن‌باز است؟
 
-بله. Mikrozia تحت مجوز GPL-3.0 منتشر می‌شود و کپی‌رایت و ذکر منبع پروژهٔ بالادستی
-[3x-ui](https://github.com/MHSanaei/3x-ui) را حفظ می‌کند.
+بله. `Mikrozia` تحت مجوز `GPL-3.0` منتشر می‌شود و کپی‌رایت و ذکر منبع پروژه بالادستی [`3x-ui`](https://github.com/MHSanaei/3x-ui) را حفظ می‌کند.
 
 ## روی چه پلتفرمی اجرا می‌شود؟
 
-**RouterOS Container** میکروتیک، نسخهٔ `7.25+` همراه با بستهٔ Container دقیقاً
-هم‌نسخه. CHR x86_64 محیط مرجع است. Imageهای منتشرشده `linux/amd64`،
-`linux/arm64/v8` و `linux/arm/v7` هستند. Mikrozia روی VPS با systemd، از Tarball،
-روی Windows یا به‌عنوان Stack تولیدی Docker Compose اجرا نمی‌شود.
+روی **`RouterOS Container`** میکروتیک (نسخه `7.25+` همراه با پکیج `container` دقیقاً هم‌نسخه). `CHR x86_64` محیط مرجع است و ایمیج‌های رسمی برای معماری‌های `linux/amd64`، `linux/arm64/v8` و `linux/arm/v7` منتشر می‌شوند. `Mikrozia` برای نصب روی `VPS` با `systemd`، از طریق `Tarball` یا `Windows` طراحی نشده است.
 
-## SQLite یا PostgreSQL؟
+## از `SQLite` استفاده کنم یا `PostgreSQL`؟
 
-SQLite پیش‌فرض و برای بیشتر استقرارها کافی است؛ دیتابیس روی Mount پایدار
-`/etc/x-ui` قرار دارد. PostgreSQL خارجی اختیاری است و از طریق `/container/envs`
-در RouterOS (`XUI_DB_TYPE=postgres` و `XUI_DB_DSN`) تنظیم می‌شود — به
-[متغیرهای محیطی](/docs/reference/env-vars) و [دیتابیس](/docs/reference/database)
-مراجعه کنید. Mikrozia هرگز سرور PostgreSQL را داخل کانتینر نصب نمی‌کند.
+`SQLite` بک‌اند پیش‌فرض است و برای اکثر استقرارها روی `Mount` پایدار `/etc/x-ui` بهترین انتخاب محسوب می‌شود. `PostgreSQL` خارجی اختیاری است و برای استقرارهای بزرگ از طریق `/container/envs` (`XUI_DB_TYPE=postgres` و `XUI_DB_DSN`) تنظیم می‌شود. جزئیات کامل در [متغیرهای محیطی](/fa/docs/reference/env-vars) و [پایگاه داده](/fa/docs/reference/database).
 
-## کدام اپلیکیشن‌های کلاینت کار می‌کنند؟
+## کدام اپلیکیشن‌های کلاینت با آن کار می‌کنند؟
 
-هر کلاینت سازگار با Xray — برای مثال v2rayNG، Hiddify و Clash/Mihomo. لینک
-اشتراک‌گذاری یا QR Code کلاینت را Import کنید یا از
-[Subscription](/docs/config/subscription) استفاده کنید.
+همه کلاینت‌های سازگار با `Xray` — از جمله `v2rayNG`، `Hiddify`، `Happ`، `Incy`، `Shadowrocket` و `Clash/Mihomo`. کافی است لینک اشتراک (`Subscription`) یا `QR Code` را اسکن کنید. راهنمای کامل در [اشتراک پیشرفته، HWID و اتصال API](/fa/docs/operations/subscription-hwid-api).
 
-## آیا Mikrozia فایروال یا NAT را مدیریت می‌کند؟
+## آیا `Mikrozia` فایروال یا `NAT` روتر را دستکاری می‌کند؟
 
-خیر. Firewall، NAT، Masquerade، Port Forward، Routing، Address List و Access
-Control در RouterOS بر عهدهٔ کاربر است. Mikrozia فقط پورت‌هایی را که داخل کانتینر
-گوش می‌دهد مستند می‌کند. به [پورت‌ها و فایروال](/docs/reference/ports-firewall)
-مراجعه کنید.
+به‌صورت پیش‌فرض خیر؛ تمام سیاست‌های `Firewall`، `Routing` و `Access Control` روتر در اختیار خود کاربر است. با این حال اگر در پنل قابلیت اختیاری [مدیریت NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat) را فعال کنید و دسترسی `RouterOS API` بدهید، پنل می‌تواند فقط رول‌های `dst-nat` دارای کامنت اختصاصی `mikrozia:managed:` را برای پورت‌های `Inbound` همگام‌سازی کند و هرگز به بقیه تنظیمات روتر دست نمی‌زند. به [پورت‌ها و فایروال](/fa/docs/reference/ports-firewall) نیز مراجعه کنید.
 
-## آیا گواهی TLS صادر یا تمدید می‌کند؟
+## آیا گواهی `TLS` صادر یا تمدید می‌کند؟
 
-بله، با کلاینت ACME پیوست‌شده به Image — و فقط برای دامنه‌هایی که مالک آن‌ها
-هستید. صدور با HTTP-01 دستی است، صدور با Cloudflare DNS-01 به‌صورت خودکار تمدید
-می‌شود و همه‌چیز روی Mount پایدار `/root/cert` ذخیره می‌شود. همچنان می‌توانید
-گواهی خودتان را درون‌ریزی کنید و مسیر آن را در پنل تنظیم کنید. Mikrozia هرگز
-Rule فایروال، NAT یا Port Forward RouterOS را برای شما ایجاد یا تغییر نمی‌دهد.
-به [گواهی‌های TLS](/docs/config/ssl-certificates) مراجعه کنید.
+بله؛ با کلاینت `ACME` داخلی درون ایمیج. صدور با `HTTP-01` و صدور و تمدید خودکار با `Cloudflare DNS-01` انجام می‌شود و تمام گواهی‌ها روی `Mount` پایدار `/root/cert` ذخیره می‌شوند. همچنین می‌توانید گواهی دلخواه خودتان را ایمپورت کنید. راهنمای کامل در [گواهی‌های TLS](/fa/docs/config/ssl-certificates).
 
-## چگونه به‌روزرسانی کنم؟
+## چگونه `Mikrozia` را به‌روزرسانی کنم؟
 
-Image کانتینر را جایگزین کنید. Tag نسخه‌دار جدید را از Docker Hub
-`echodev7/mikrozia` دریافت کنید، کانتینر را با همان Mountهای `/etc/x-ui` و
-`/root/cert` دوباره بسازید و Image قبلی را تا تأیید نسخهٔ جدید نگه دارید. هیچ
-به‌روزرسان پنل، Xray، Geo یا نرم‌افزاری داخل کانتینر وجود ندارد. به
-[به‌روزرسانی و حذف نصب](/docs/guide/update-uninstall) مراجعه کنید.
+تنها روش پشتیبانی‌شده جایگزینی ایمیج کانتینر است: نسخه جدید `echodev7/mikrozia` را دریافت کنید و کانتینر را با حفظ همان `Mount`های پایدار `/etc/x-ui` و `/root/cert` بسازید. هیچ آپدیتری داخل کانتینر برای `RootFS` وجود ندارد. دستورالعمل گام‌به‌گام در [به‌روزرسانی و حذف](/fa/docs/guide/update-uninstall).
 
-## تفاوت Mikrozia با 3x-ui چیست؟
+## تفاوت `Mikrozia` با `3x-ui` چیست؟
 
-Mikrozia از پایهٔ کد 3x-ui برای RouterOS Container ساخته شده است: Image
-تغییرناپذیر، بدون systemd، بدون مدیریت Firewall میزبان، بدون به‌روزرسانی نرم‌افزار
-در زمان اجرا و با سیاست شبکه در اختیار RouterOS. پروژهٔ بالادستی 3x-ui منبع
-تاریخی است و مطابق مجوز ذکر می‌شود.
+`Mikrozia` به‌طور اختصاصی برای اجرای ایمن و پایدار روی `RouterOS Container` مهندسی شده است: ایمیج تغییرناپذیر (`Immutable`)، بدون `systemd`، مدیریت اختیاری `RouterOS NAT` از طریق `API`، عیب‌یابی پیش از پرواز (`Pre-flight Diagnostics`)، گروه کلاینت‌ها، `HWID`، و سرور `MCP` داخلی، همراه با حفظ ریشه‌ها و مجوز `3x-ui`.
 
 ## از کجا کمک بگیرم؟
 
-با [عیب‌یابی](/docs/help/troubleshooting) شروع کنید. هنگام گزارش مشکل، نسخهٔ
-RouterOS، Tag Image میکروزیا، وضعیت کانتینر و خطوط مرتبط Log کانتینر را ذکر کنید —
-هرگز کلید خصوصی یا رمز پنل را ارسال نکنید.
+با صفحه [عیب‌یابی](/fa/docs/help/troubleshooting) شروع کنید. هنگام گزارش مشکل، نسخه `RouterOS`، تگ ایمیج `Mikrozia`، وضعیت کانتینر و لاگ‌های مرتبط را ذکر کنید — و هرگز کلید خصوصی، توکن یا رمز پنل را ارسال نکنید.
