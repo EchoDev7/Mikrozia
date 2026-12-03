@@ -66,6 +66,11 @@ maintained code while preserving GPL-3.0 obligations and honest attribution.
   relays).
 - Internal links in `en` use `/docs/...` while internal links in `fa` use
   `/fa/docs/...`.
+- **Panel-to-Docs sync priority:** Every panel UI, feature, setting, API, or
+  CLI change/fix/removal must immediately add, update, or remove its
+  corresponding guide in `docs/content/docs/fa/` **and** its globalized mirror
+  in `docs/content/docs/en/` (plus `pnpm gen:api` if OpenAPI changed), verified
+  with `test_docs_contract.py` and the docs build.
 
 ## Upstream policy
 
@@ -108,9 +113,9 @@ Any architectural change, phase transition, feature addition/removal, or version
 change (`MIKROZIA_VERSION` / `XRAY_VERSION` / `MTG_VERSION`) without a
 matching update to `## Current State` and `## Task register` in
 `docs/MIKROZIA_PROJECT_LEDGER.md` (and `docs/MIKROZIA_PROJECT_CHARTER.md` plus
-relevant user docs when the contract changes) is **incomplete** and must not be
-reported as done. All additional completion criteria in
-`docs/MIKROZIA_PROJECT_CHARTER.md` §13 apply.
+relevant user docs in both `fa/` and `en/` when panel features or contracts
+change) is **incomplete** and must not be reported as done. All additional
+completion criteria in `docs/MIKROZIA_PROJECT_CHARTER.md` §13 apply.
 
 ## Reporting standard
 
