@@ -1,130 +1,168 @@
 ---
-title: First Login
-description: Log in with the administrator credentials from the container environment, reach the panel, enable two-factor auth, and harden it before exposing anything.
+title: First Login and Securing the Panel
+description: Initial login to the Mikrozia panel using RouterOS-configured credentials, connecting the RouterOS API, changing the port and base path, enabling 2FA, and securing with an SSL certificate.
 icon: KeyRound
 ---
 
-After installation, your first job is to log in and **secure the panel** before
-exposing anything else.
+After completing the [Installation on RouterOS](/docs/guide/installation), your first priority is to log in to the panel and **fully secure it before creating users or sharing server access**.
 
-## Reach the panel
+## Step 1: Open the Login Page and Find Your Credentials
 
-The panel listens inside the container:
+If you configured the `NAT` rule for port `2053/TCP` as shown in Step 9 of the [Installation](/docs/guide/installation) guide, the panel will open in your browser at:
 
 ```text
-http://172.16.10.2:2053/<web-base-path>
+http://<ROUTER_PUBLIC_IP>:2053
 ```
 
-Reaching that address from your management network is your RouterOS network
-design; see [Ports & firewall](/docs/reference/ports-firewall). The default panel
-port is **2053** and the default base path is `/`.
+*(On a local network or over a management tunnel, the direct container address is `http://172.16.10.2:2053`; see [Ports & Firewall](/docs/reference/ports-firewall) for details.)*
 
-### Find your credentials
+### What are the initial username and password?
 
-The administrator credential is the one you set in the container environment —
-there is no generated first-login password:
+`Mikrozia` has no default account like `admin/admin`. Your login credentials are the exact `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` values you defined in `MIKROZIA_ENV` on the router. If you forgot the password, run this command in the router terminal:
 
 ```text
 /container/envs/print where list=MIKROZIA_ENV
 ```
 
-Use the `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` values you
-configured during [installation](/docs/guide/installation). The panel
-reconciles the stored account with them on every start, so both values are the
-single source of truth. Inside the container, `x-ui settings` shows the current
-settings.
+<Callout type="warn">
+  **Router `Environment` security warning:** Every value stored in `/container/envs` is visible to anyone with permission to read or back up the router configuration. Always use a strong, unique password and restrict access to the router itself. See [Environment Variables](/docs/reference/env-vars) for the full contract.
+</Callout>
+
+---
+
+## Step 2: Connect the `RouterOS API` Inside the Panel
+
+Immediately after your first login, open **Panel Settings ← RouterOS NAT** from the left sidebar and enter the `mikrozia-nat` user credentials you created in Step 6 of the [Installation](/docs/guide/installation) guide:
+
+- `RouterOS API Host`: `172.16.10.1`
+- `RouterOS API Port`: `8728`
+- `RouterOS API Username`: `mikrozia-nat`
+- `RouterOS API Password`: The password you set in the router terminal
+
+![RouterOS API and Managed NAT settings in Mikrozia](/images/guide/05-routeros-nat-dark.png)
+
+Click `Test Connection` first to verify that the router identity and `RouterOS` version appear, then click `Save` and `Restart Panel`. This enables the live `veth` speed chart on the dashboard, container status, `Managed NAT`, and `Zero-SSH` updates (see the full guide in [Automatic MikroTik NAT](/docs/operations/routeros-nat)).
+
+---
+
+## Step 3: Change the Port, `Web Base Path`, and Password
+
+Leaving the panel exposed on the default port `2053` and root path `/` allows internet scanners and bots to discover your login page quickly.
+
+Open **Panel Settings ← General**:
+
+![General Mikrozia panel settings including port and Web Base Path](/images/guide/06-settings-dark.png)
+
+1. **Change the panel port (`Panel Port` and `XUI_PORT`):** Move the panel off the default port `2053` to a non-standard port (for example, `48291`).
+2. **Set a `Web Base Path`:** Enter a long, random path (for example, `/my-secret-panel-84x9/`) so the login page only loads when that exact path is known.
 
 <Callout type="warn">
-  The RouterOS Container Environment is a configuration store, not a secret
-  store: every value in `/container/envs` is visible to anyone who can read or
-  export the router configuration. Use a strong, unique administrator password
-  and change it in the environment (then restart the container) whenever that
-  configuration could have been exposed.
+  **Critical note on `XUI_PORT` precedence and router `NAT` rules:**
+  If you set `XUI_PORT="2053"` in `/container/envs` during installation, **`XUI_PORT` takes precedence over the in-panel `Panel Port` setting**, and the panel inside the container will continue listening on `2053`. To change the port, use one of these two methods:
+  - **Simpler & recommended method (without touching the container):** Keep `XUI_PORT="2053"` unchanged and only update the external `dst-port` in your router's `dst-nat` rule to `48291` while keeping `to-ports=2053` ([Ports & Firewall](/docs/reference/ports-firewall)).
+  - **Changing the actual port inside the container:** Update `XUI_PORT` on the router, restart the container, **and simultaneously** update your router `NAT` rule to the new port (otherwise you will lose access to the panel):
 </Callout>
 
-## Change credentials, port, and path
+```text
+/container/envs/set [find where list=MIKROZIA_ENV and key=XUI_PORT] value="48291"
+/container/restart [find where comment="[Mikrozia:container] Container"]
+```
 
-A non-default port and a long, random **web base path** make the panel much
-harder to find. Change them from **Panel Settings** in the UI, or from the
-`x-ui` menu:
+### Changing the username or password in the future
 
-- **1 — Reset Username & Password** (optionally disabling 2FA at the same time)
-- **2 — Reset Web Base Path** (randomizes it)
-- **4 — Change Port**
+When the administrator account is managed by `MIKROZIA_ENV` on the router, changing the password from inside the panel or via `x-ui setting` is disabled (to prevent the router config and panel from drifting out of sync). To change the password later, run these two commands in the router terminal:
 
-Changing your username or password **logs out all existing sessions** and, if
-two-factor auth was on, disables it.
+```text
+/container/envs/set [find where list=MIKROZIA_ENV and key=MIKROZIA_ADMIN_PASSWORD] value="NEW_STRONG_PASSWORD"
+/container/restart [find where comment="[Mikrozia:container] Container"]
+```
 
-<Callout type="info">
-  When the container environment owns the administrator account, the username and
-  password cannot be changed from the panel or from `x-ui setting -username …
-  -password …`: the panel says so plainly instead of accepting a value that the
-  next start would overwrite. Change `MIKROZIA_ADMIN_USERNAME` and
-  `MIKROZIA_ADMIN_PASSWORD` in RouterOS and restart the container instead.
-</Callout>
+Changing the username or password immediately **invalidates all active sessions**.
 
-## Two-factor authentication (2FA)
+---
 
-Mikrozia panel supports TOTP two-factor auth (compatible with Google
-Authenticator, Aegis, etc.). Enable it in **Panel Settings** — once enabled, the login page asks for a
-6-digit code in addition to your password, and turning it on forces everyone to
-log in again. You can disable it from the menu's **Reset Username & Password**
-step or with `x-ui setting -resetTwoFactor`.
+## Step 4: Enable Two-Factor Authentication (`2FA`)
 
-## Built-in login protection
+To prevent unauthorized access even if your password is compromised, enable two-factor authentication (`TOTP` — compatible with `Google Authenticator`, `Aegis`, etc.) under **Panel Settings ← Authentication**.
 
-- **Brute-force limiter:** after **5** failed logins from the same IP/username
-  within 5 minutes, that combination is blocked for **15 minutes**.
-- **Generic errors:** the login page reports "wrong username or password" for
-  both bad credentials and bad 2FA codes, so it leaks nothing.
-- **Sessions** last `sessionMaxAge` minutes (default **360** = 6 hours) and are
-  invalidated when you change credentials.
-- **LDAP** can be enabled as an auth fallback in Panel Settings.
+Once enabled, the login screen will require a 6-digit one-time code in addition to your username and password.
 
-## Essential hardening checklist
+### Built-in `Mikrozia` login protections
+
+- **Brute-force limiter (`Brute-Force Limiter`):** After **5** failed attempts from the same `IP` or username within 5 minutes, access is blocked for **15 minutes**.
+- **Uniform error message:** Whether the password or `2FA` code is wrong, only the generic `wrong username or password` message is returned to avoid leaking information.
+- **Session lifetime (`sessionMaxAge`):** Login sessions are valid for **360 minutes** (`6` hours) by default.
+- Full details for all options in this section are documented in [Panel Settings, `ACME`, and `MCP`](/docs/panel-guide/06-settings-panel-acme-mcp).
+
+---
+
+## Step 5: Enable `HTTPS / TLS` on the Panel (Essential)
+
+Until you configure an `SSL` certificate on the panel, your browser connection uses unencrypted `http://`. `Mikrozia` includes a built-in `ACME` (`Let's Encrypt`) client that stores certificates directly on the persistent `/root/cert` mount and renews them automatically:
+
+![Issuing an SSL certificate with ACME inside Mikrozia](/images/guide/04-certificates-dark.png)
+
+From **Panel Settings ← General ← Certificates**, you can issue a certificate using two methods:
+- **`HTTP-01` method:** When your domain points to the router's public `IP` and port `80` is available (with `RouterOS API` connected, even the temporary port `80` rule can be managed automatically).
+- **`Cloudflare DNS-01` method:** When your domain is on `Cloudflare` and you prefer not to open port `80` (the best option for fully automated renewal).
+
+Step-by-step certificate issuance instructions and file paths are covered in [TLS Certificates](/docs/config/ssl-certificates). If you prefer using a `Reverse Proxy` (such as `Caddy` or `Nginx`), see the [Reverse Proxy Guide](/docs/operations/reverse-proxy).
+
+---
+
+## Final Checklist Before Going Live
 
 <Steps>
 
 <Step>
-### Set strong, unique credentials
+### Test the `RouterOS API` connection
 
-Choose a strong, unique administrator password in the container environment
-before the first start, and keep it out of shared configuration exports.
+In **Panel Settings ← RouterOS NAT**, click `Test Connection` and verify a healthy connection to the router.
 </Step>
 
 <Step>
-### Use a non-default port and random base path
+### Change the port and `Web Base Path`
 
-Move the panel off `2053` and serve it under a long random path.
+Move the external panel port off `2053` (via `dst-nat` or `XUI_PORT`), set a random `Web Base Path`, and update the router `NAT` rule to match.
 </Step>
 
 <Step>
-### Enable two-factor authentication
+### Enable two-factor authentication (`2FA`)
 
-Turn on 2FA so a leaked password alone can't grant access.
+In **Panel Settings ← Authentication**, enable `TOTP` one-time passwords.
 </Step>
 
 <Step>
-### Put the panel behind TLS
+### Issue an `SSL` certificate and restrict `IP` access
 
-Issue a certificate with the bundled ACME client (menu `14 — TLS Certificates`,
-or `x-ui acme issue --http …` / `x-ui acme issue --dns …`) — it is installed on
-the `/root/cert` mount and the panel paths are updated for you — or import an
-existing certificate with `x-ui cert`. Alternatively, terminate TLS at a
-[reverse proxy](/docs/operations/reverse-proxy).
-</Step>
-
-<Step>
-### Restrict access in RouterOS
-
-Open only the ports you actually need, and limit who can reach the panel with
-RouterOS firewall and routing policy. Mikrozia does not create those rules.
+Issue an `ACME` certificate so the panel is served over `https://`, and where possible, restrict panel port access in `RouterOS` to your own `IP` address.
 </Step>
 
 </Steps>
 
-<Callout type="info">
-  Want the panel on a clean domain with automatic HTTPS? See
-  [Reverse proxy](/docs/operations/reverse-proxy). For deeper hardening, see
-  [Security](/docs/operations/security).
-</Callout>
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Complete Panel & Anti-DPI Guide"
+    href="/docs/panel-guide"
+    description="Learn every panel menu and recommended configurations for anti-DPI deployments."
+  />
+  <Card
+    title="TLS Certificates & ACME"
+    href="/docs/config/ssl-certificates"
+    description="Complete guide to issuing and auto-renewing SSL certificates on the /root/cert mount."
+  />
+  <Card
+    title="Automatic MikroTik NAT"
+    href="/docs/operations/routeros-nat"
+    description="Automatically manage dst-nat rules for all panel inbounds."
+  />
+  <Card
+    title="Ports & Firewall"
+    href="/docs/reference/ports-firewall"
+    description="Restrict panel access to the admin IP and manage RouterOS ports."
+  />
+</Cards>

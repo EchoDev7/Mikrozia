@@ -1,85 +1,87 @@
 ---
-title: Meet Mikrozia
-description: A RouterOS Container product built on the 3x-ui panel and Xray-core — manage inbounds, protocols, clients, and subscriptions from your browser.
+title: Introduction to Mikrozia
+description: Complete overview of the Mikrozia project and panel — an independent, immutable Xray-core and AmneziaWG control panel engineered to run natively on MikroTik RouterOS Container.
 icon: Info
 ---
 
-**Mikrozia** is a web control panel for
-[Xray-core](https://github.com/XTLS/Xray-core) packaged as an immutable
-MikroTik RouterOS Container image. Instead of writing and reloading Xray's JSON
-configuration by hand, you manage everything — inbounds, protocols, clients,
-certificates, subscriptions — from a browser dashboard.
+**Mikrozia** is an independent, open-source project (licensed under `GPL-3.0`) that provides a **complete web control panel** along with the `Xray-core` engine, userspace `AmneziaWG` engine, and `MTProto` service inside an **immutable container image (`OCI`)** built exclusively for **MikroTik RouterOS Container** (`CHR x86_64` and `ARM64` / `ARMv7` RouterBOARDs).
 
-## How the pieces fit together
+The project initially started as a fork of the well-known `3x-ui` panel to build upon a mature, battle-tested core, and was then completely re-engineered for the constraints, networking model, and security of **RouterOS** — evolving into an independent product with its own name, identity, build pipeline, and dedicated capabilities.
 
-<Mermaid
-  chart={`
-flowchart LR
-  Admin["Admin browser"] -->|panel port| ROS["RouterOS network policy (user-managed)"]
-  ROS -->|container address| Panel["Mikrozia panel (container)"]
-  Panel -->|writes config, reloads| Xray["Xray-core (same image)"]
-  Panel --- DB[("SQLite or external PostgreSQL")]
-  Clients["Client apps"] -->|VLESS / VMess / Trojan / ...| ROS
-  Xray -->|proxied traffic| Internet["Internet"]
-`}
-/>
+---
 
-- **The panel** is the management layer: it stores your configuration in a
-  database, renders the dashboard, exposes a REST API, and writes the live Xray
-  configuration.
-- **Xray-core** is the data plane: it terminates client connections on your
-  **inbounds** and forwards traffic to its destination.
-- **Client apps** (such as v2rayNG, Clash/Mihomo, Hiddify, and others) connect
-  using a share link or a subscription that the panel generates for each client.
-- **RouterOS** owns the container runtime, the network path, and all firewall,
-  NAT, and routing policy.
+## 1. Mikrozia Project Philosophy and Architecture
 
-## What it gives you
+Previously, many MikroTik users had to rent a separate Linux VPS, manually install Linux, manage `systemd` services, and deal with risky in-place updates just to run `Xray`. Mikrozia's goal is to deliver all the capabilities of a professional panel **directly inside a RouterOS container — with no extra OS and without modifying the router kernel**.
 
-- A dashboard for **inbounds** across every major protocol — VLESS, VMess,
-  Trojan, Shadowsocks, WireGuard, AmneziaWG (userspace), TUIC v5, Hysteria2,
-  SOCKS, HTTP, and Dokodemo-door.
-- First-class **REALITY** and **XTLS-Vision** support for stealthy, fast
-  transports.
-- **Per-client** traffic quotas, expiry dates, IP logging, online status, and
-  one-click share links / QR codes.
-- **Subscriptions** in VLESS, Clash/Mihomo, and JSON formats.
-- Operational tooling: **multi-node** management, **Telegram and Discord bots**, backups,
-  and a documented REST API.
+![Mikrozia container architecture on MikroTik RouterOS](/images/guide/mikrozia-architecture.jpg)
 
-## What it is not
+In this architecture, the components work together as follows:
 
-- Not a Linux VPS or systemd service; there is no host installer, distro
-  package, tarball, Windows build, or Docker Compose production path.
-- Not a firewall, NAT, port-forwarding, or access-control manager.
-- A bundled ACME client for manual HTTP-01 and automatically renewed Cloudflare
-  DNS-01; certificates and renewal state persist under `/root/cert`.
-- Not self-updating: panel, Xray, sidecars, and Geo data change only by replacing
-  the image.
+1. **MikroTik RouterOS Router (Host and Network Layer):**
+   The host router manages container execution, the `VETH` virtual interface, and full ownership of network policies (`Firewall`, `NAT`, `Routing`). By default, Mikrozia never modifies any firewall or NAT rule on the router; only if you explicitly enable the optional **Managed RouterOS NAT** feature does it synchronize its own tagged rules.
+2. **Mikrozia Container (Immutable Image):**
+   All runtime software — including the **Go + React web panel**, **`Xray-core v26.11.9`**, **`amneziawg-go`** engine, **`mtg-multi v1.17.0`** sidecar, **`acme.sh`** client, and **`GeoIP / GeoSite`** databases — is pinned at image build time with `SHA-256` checksum verification. Nothing is modified or downloaded at runtime; to update, simply replace the container with the new image.
+3. **Two Persistent Mounts (`/etc/x-ui` and `/root/cert`):**
+   The entire client database, panel settings, traffic history, and `SSL` certificates are stored on the router's persistent storage so that not a single byte of data is lost during image replacement, upgrades, or rollbacks.
 
-## Under the hood
+---
 
-| Layer        | Technology |
-| ------------ | ---------- |
-| Platform     | MikroTik RouterOS Container (CHR x86_64 reference) |
-| Backend      | Go with the Gin web framework |
-| Frontend     | TypeScript / React |
-| Database     | SQLite on `/etc/x-ui` (default) or external PostgreSQL |
-| Proxy engine | Xray-core (bundled in the image) |
+## 2. What Capabilities Does the Mikrozia Panel Provide?
 
-The default SQLite database lives at `/etc/x-ui/x-ui.db`, and the panel listens
-on port **2053** inside the container. Both are configurable — see
-[First login](/docs/guide/first-login) and the environment variable reference.
+### Native RouterOS Dashboard and Live Monitoring (`Overview`)
 
-## Who it's for
+![Mikrozia dashboard overview and live veth monitoring](/images/guide/01-overview-dark.png)
 
-Mikrozia is for RouterOS operators who want an Xray panel without giving up
-RouterOS ownership of the network. If you need a systemd VPS install, use
-upstream [3x-ui](https://github.com/MHSanaei/3x-ui) instead.
+Unlike generic panels that report inaccurate container metrics, the Mikrozia dashboard is purpose-built for RouterOS:
+- **Live `veth` Speed Chart (`Overall Speed`):** Connects to the router API to read real-time upload/download throughput and total `Sent / Received` bytes matching WinBox.
+- **Status Cards (`KPI Grid`):** Displays `CPU`, `RAM` (with automatic `GOMEMLIMIT` tuning based on the container `cgroup`), online clients, top-usage inbounds, disk space, and `SSL` certificate status.
+- **Smart Alerts:** Automatically detects clock skew between the router and container (critical for `REALITY` and `2FA`), upcoming certificate expiration, and NAT drift.
+
+---
+
+### Complete Protocol Management and Anti-Censorship Tools (`Inbounds`)
+
+![Inbound management and NAT status in Mikrozia](/images/guide/02-inbounds-dark.png)
+
+Mikrozia supports a comprehensive suite of protocols and `DPI`-evasion layers:
+- **Core Protocols:** `VLESS` (with post-quantum `ML-KEM-768` encryption), `Trojan`, `VMess`, and `Shadowsocks 2022`.
+- **Modern Transports:** `XHTTP` (with `XMUX` settings and **separate download endpoint**), `RAW/TCP`, `WebSocket`, `HTTPUpgrade`, `gRPC`, and `mKCP`.
+- **Anti-Censorship Security:** `REALITY` (with built-in target scanner and **`Auto-Failover`** to automatically replace unreachable targets) and `TLS` with unknown-`SNI` rejection.
+- **UDP & Kernel-Free Tunnel Protocols:** `Hysteria2` (with `Masquerade` and `Salamander` obfuscation), `TUIC v5`, **100% userspace `AmneziaWG`** (`DPI`-resistant with obfuscation parameters and `vpn://` link import), and `MTProto` (with traffic routing through `Xray`).
+
+---
+
+### Granular User Control, Traffic History, and Security (`Clients` & `Settings`)
+
+- **Client Traffic & Change History:** Records total `Lifetime Traffic`, past periods after resets or auto-renewals, and a detailed audit log of changes made to each user.
+- **Device Control (`HWID`) and Device Banning:** Limit the number of devices connected to a `Subscription` link and ban offending devices.
+- **Environment-Owned Admin Account (`MIKROZIA_ADMIN_*`):** There are no default credentials like `admin/admin`; login credentials are read from the container's RouterOS environment variables.
+- **Built-in `MCP` Server (`/panel/api/mcp`):** Allows AI agents to manage the panel using scoped API tokens (`Scoped API Tokens` — disabled by default).
+- **In-Panel `ACME` Certificates:** Issue and renew Let's Encrypt certificates directly using `HTTP-01` or fully automated `Cloudflare DNS-01`.
+
+---
+
+### Optional RouterOS Integration and Zero-SSH Updates
+
+![RouterOS API integration and Managed NAT in Mikrozia](/images/guide/05-routeros-nat-dark.png)
+
+By configuring a dedicated, restricted `RouterOS API` account in panel settings:
+- **Managed NAT (Optional):** When enabled, every inbound you create or edit is automatically NATted on the router (with a dedicated `mikrozia:managed:*` comment), without touching any of your manual rules.
+- **Zero-SSH Updates:** Pull a new image version from Docker Hub and migrate the container with full data preservation directly from inside the panel.
+
+---
+
+## 3. Summary: What Mikrozia Is — and What It Is Not
+
+| What It Is (Core Features) | What It Is Not (Design Boundaries) |
+| --- | --- |
+| An immutable, checksum-verified image for **RouterOS Container** | Not an installable service for a Linux VPS or `systemd` |
+| Includes a full web panel, `REST API`, `Subscription`, and Telegram/Discord bots | Does not modify the router firewall automatically or without permission |
+| Includes a built-in `ACME` client, `veth` monitoring, and one-click updates | Not self-updating; runtime binaries are never modified or replaced in place |
+| Derived from `3x-ui` while preserving full `GPL-3.0` obligations | Does not require host kernel modules (`BBR` or `AmneziaWG Kernel`) |
 
 <Callout type="info">
-  Mikrozia is derived from 3x-ui, an enhanced fork of the original X-UI project.
-  The upstream project and its GPL-3.0 license are preserved and credited.
+  **Recommended starting path:**
+  If you have not installed Mikrozia yet, start with [Installation on RouterOS](/docs/guide/installation). If the panel is already installed and you want to learn every menu and recommended anti-DPI configuration, go to the [Complete Panel Guide](/docs/panel-guide).
 </Callout>
-
-Ready to install? Continue to [Installation](/docs/guide/installation).

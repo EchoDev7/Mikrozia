@@ -1,70 +1,86 @@
 ---
 title: Mikrozia Documentation
-description: Documentation for Mikrozia — the 3x-ui-derived panel packaged as an immutable MikroTik RouterOS Container image.
+description: Official documentation for Mikrozia (v2.5.0-mikrozia) — an independent, immutable Xray-core and AmneziaWG control panel engineered to run natively on MikroTik RouterOS Container.
 icon: House
 ---
 
-**Mikrozia** packages the [3x-ui](https://github.com/MHSanaei/3x-ui) panel and
-[Xray-core](https://github.com/XTLS/Xray-core) as a versioned OCI image for
-**MikroTik RouterOS Container**, with CHR x86_64 as the reference platform. It
-gives you the panel dashboard, inbounds, clients, traffic accounting,
-subscriptions, and a REST API — without systemd, host-firewall management, or
-runtime software updates.
+**`Mikrozia`** is an independent, open-source (`GPL-3.0`), immutable management panel for **`Xray-core`** (`v26.11.9`), the userspace **`AmneziaWG`** engine, and **`MTProto`** (`mtg-multi v1.17.0`), delivered as an `OCI` container image exclusively for **`MikroTik RouterOS Container`** (`CHR x86_64` and `ARM64` / `ARMv7` RouterBOARDs).
 
-This site also contains **interactive, in-browser tools** (config generators)
-that run entirely on your device — no data ever leaves the page.
+In addition to a step-by-step guide for installing and running the panel on MikroTik from scratch, this site includes a **complete menu-by-menu panel reference**, **recommended anti-DPI configurations**, and **interactive in-browser tools** (running completely offline on your device).
 
-## Start here
+![Mikrozia container architecture on MikroTik RouterOS](/images/guide/mikrozia-architecture.jpg)
+
+---
+
+## 1. Start Here (Step-by-Step Path for Beginners)
+
+If you are new to Mikrozia, follow these cards in exact order:
 
 <Cards>
   <Card
-    title="Install on RouterOS"
+    title="Introduction to Mikrozia"
+    href="/docs/guide"
+    description="Complete overview of the project, RouterOS design philosophy, and v2.5.0-mikrozia capabilities."
+  />
+  <Card
+    title="Installation on RouterOS (From Scratch to Running)"
     href="/docs/guide/installation"
-    description="The one supported path: versioned image, persistent mounts."
+    description="Complete installation guide from a clean MikroTik router with all terminal commands, MikroTik API setup, and NAT rules."
   />
   <Card
-    title="First login"
+    title="First Login and Securing the Panel"
     href="/docs/guide/first-login"
-    description="Reach the panel and harden it before anything else."
+    description="Initial login, connecting the RouterOS API, changing the port and base path, enabling 2FA, and issuing SSL certificates."
   />
   <Card
-    title="Update & uninstall"
+    title="Complete Panel Guide"
+    href="/docs/panel-guide"
+    description="Detailed walkthrough of every menu, dropdown submenu, tab, dependency, and anti-DPI configuration."
+  />
+  <Card
+    title="Update & Uninstall"
     href="/docs/guide/update-uninstall"
-    description="Replace the image while keeping your data mounts."
+    description="One-click Zero-SSH or manual updates with full data preservation, rollback, and clean removal."
   />
   <Card
-    title="Ports & firewall"
+    title="Ports & Firewall"
     href="/docs/reference/ports-firewall"
-    description="What Mikrozia listens on, and who owns network policy."
+    description="Internal container ports and manual examples for restricting panel access on RouterOS."
   />
 </Cards>
 
-## The RouterOS contract
+---
 
-- Mikrozia runs only as a RouterOS Container; it is not a VPS or systemd
-  installation.
-- The supported update is a new versioned image with the same persistent mounts
-  (`/etc/x-ui` and `/root/cert`).
-- RouterOS firewall, NAT, port-forwarding, routing, and access-control policy is
-  user-managed. Mikrozia never changes it and ships no firewall tooling.
-- The bundled ACME client issues certificates through manual HTTP-01 or
-  automatically renewed Cloudflare DNS-01. Certificates, keys, account state,
-  and renewal state persist under `/root/cert`; importing an existing pair is
-  also supported.
-- Panel, Xray, sidecars, and Geo data are immutable image content. There is no
-  runtime software updater.
+## 2. Full Documentation Map
 
-## Highlights
+| Sidebar Section | What You Will Learn | Direct Link |
+| --- | --- | --- |
+| **Getting Started** | Project overview, full installation on MikroTik from scratch, first login, and update/uninstall | [Introduction to Mikrozia](/docs/guide) |
+| **Complete Panel Guide** | Deep dive into all menus: `Dashboard`, `Inbounds (Part 1 & 2)`, `Clients - Groups`, `Nodes - Hosts`, `Outbounds - Routing - Xray Config`, and `Panel Settings (Part 1 & 2)` | [Complete Panel Menu Map](/docs/panel-guide) |
+| **Advanced Operations** | Automatic MikroTik `NAT`, `Multi-Node` management, Telegram & Discord bots, `Reverse Proxy`, and backups | [Automatic MikroTik NAT](/docs/operations/routeros-nat) |
+| **Reference** | Environment variables (`MIKROZIA_ENV`), database (`SQLite` / `PostgreSQL`), ports, and `REST API` docs | [Environment Variables Reference](/docs/reference/env-vars) |
+| **Help** | Common troubleshooting, `FAQ`, migrating from `3x-ui`, and contributing | [Troubleshooting](/docs/help/troubleshooting) |
 
-- **Every major protocol** — VLESS, VMess, Trojan, Shadowsocks, WireGuard,
-  AmneziaWG (userspace), TUIC v5, Hysteria2, SOCKS, HTTP, and Dokodemo-door.
-- **REALITY & XTLS-Vision** — modern, censorship-resistant transports.
-- **Per-client controls** — traffic quotas, expiry dates, IP logging, share
-  links, and QR codes.
-- **Subscriptions** — VLESS, Clash/Mihomo, and JSON formats.
-- **Operations** — multi-node management, Telegram and Discord bots, backups, and a REST API.
+---
+
+## 3. `Mikrozia` on `RouterOS` Contract (Non-Negotiable Principles)
+
+| Architectural Principle | Simple Explanation |
+| --- | --- |
+| **`RouterOS Container` Only** | `Mikrozia` is not installed on a Linux `VPS` or `systemd`; it runs exclusively as an immutable container (`Immutable OCI`). |
+| **Updates Without Modifying `RootFS`** | To update, the container is replaced with a new image (from inside the panel without `SSH` or via router terminal); throughout the process, both `/etc/x-ui` (database) and `/root/cert` (certificates) mounts remain untouched. |
+| **Network Security Belongs to the Router Admin** | `Mikrozia` never changes any `Firewall`, `NAT`, `Routing`, or `Access Control` rules without your permission; only if you optionally enable `Managed RouterOS NAT` does it manage its own tagged rules. |
+| **Built-in `ACME` Certificate Client** | Issue and renew `Let's Encrypt` certificates directly inside the panel using `HTTP-01` or `Cloudflare DNS-01` (auto-renewal) stored on the persistent `/root/cert` mount. |
+
+---
+
+## 4. Key Features in `v2.5.0-mikrozia`
+
+- **Native `RouterOS` Dashboard:** `2×3` resource cards, live `veth` speed chart read directly from MikroTik, health status bar, and smart alerts (`Clock Skew`, `NAT Drift`, `SSL` expiration).
+- **Full Anti-Censorship Protocol Support:** `VLESS` (with post-quantum `ML-KEM-768` encryption), `XHTTP` (`XMUX` and separate download endpoint), `REALITY` (+ `Auto-Failover` and target scanner), `Trojan`, `VMess`, `Shadowsocks 2022`, `Hysteria2` (`Salamander`), `TUIC v5`, 100% userspace `AmneziaWG`, and `MTProto` (`mtg-multi` routed through `Xray`).
+- **Advanced Client & Subscription Management:** Device limit and blocking (`HWID`), lifetime traffic and change history, client groups, `Hosts` (clean `CDN` IPs), and support for `Happ` (`regional bypass`), `Clash/Mihomo`, and `Incy`.
+- **Integration & Automation:** `Managed NAT`, one-click `Zero-SSH` updates, multi-node (`Nodes` with `mTLS`), Telegram and Discord bots, built-in `MCP` server, and `REST API`.
 
 <Callout type="info">
-  New to Mikrozia? Read [Meet Mikrozia](/docs/guide) first, then follow the
-  [installation guide](/docs/guide/installation).
+  **Just getting started?** First read [Introduction to Mikrozia](/docs/guide), then follow the step-by-step [Installation on RouterOS](/docs/guide/installation) guide.
 </Callout>

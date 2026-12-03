@@ -1,85 +1,181 @@
 ---
 title: Update & Uninstall
-description: Manage Mikrozia with the x-ui menu and CLI, update via container replacement, and uninstall cleanly on RouterOS.
+description: Safely update Mikrozia (via Zero-SSH in-panel updates or RouterOS terminal commands), roll back an image update, manage with the x-ui menu, and cleanly uninstall the container.
 icon: RefreshCw
 ---
 
-Inside the container or via terminal, the `x-ui` command is your management center. Run it with
-no arguments for the interactive menu, or pass a subcommand for a one-shot action.
+In `Mikrozia`'s architecture, the panel binaries, `Xray-core`, and sidecars live inside an immutable (`Immutable`) container image, while your data (user database and `SSL` certificates) is stored on two persistent mounts on the router: `/etc/x-ui` and `/root/cert`. For this reason, **updates are performed exclusively by replacing the Container or Container Image**, and there is no in-place update script inside the container.
 
-```bash
-x-ui
+---
+
+## 1. Updating `Mikrozia` (Upgrading to a New Version)
+
+Before any version upgrade, always take a backup of the panel database following the [Backup & Restore](/docs/operations/backup-restore) guide.
+
+### Method 1 (Recommended): One-Click In-Panel Update (`Zero-SSH Updates`)
+
+If you connected the `RouterOS API` in Step 6 of [Installation](/docs/guide/installation) and Step 2 of [First Login](/docs/guide/first-login), you do not need a terminal or `SSH`:
+
+1. In the panel, go to **Panel Settings ← RouterOS NAT ← `Updates` tab**.
+2. Check your current version and the latest release published on `Docker Hub`.
+3. Trigger the upgrade so the new container replaces the old one while preserving the `/etc/x-ui` and `/root/cert` `Mount`s intact.
+
+Full details for this feature are documented in [RouterOS Settings, Subscription, and Bots](/docs/panel-guide/07-settings-routeros-sub-bots) and [Automatic MikroTik NAT](/docs/operations/routeros-nat).
+
+### Method 2: Manual Update via `RouterOS` Terminal
+
+In the `WinBox` or `SSH` terminal on the router, run these steps in order:
+
+1. **Stop and remove the old container** *(this does not touch your database or certificates in `containers/mikrozia/data` and `containers/mikrozia/cert`)*:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
 ```
 
-## The `x-ui` management menu
+2. **Create the container with the new version tag** *(replace `<NEW_TAG>` with the new release tag, e.g., `v2.5.0-mikrozia` or a newer version)*:
 
-The menu (items `0`–`16`) displays the panel and Xray status at the top:
+```text
+/container/add remote-image="echodev7/mikrozia:<NEW_TAG>" interface=veth-mikrozia root-dir=containers/mikrozia/root-<NEW_TAG> mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+```
 
-| #     | Item                                   | What it does                                              |
-| ----- | -------------------------------------- | --------------------------------------------------------- |
-| 1     | Environment-Managed Admin Credentials  | Show the credential source and the RouterOS commands that set it |
-| 2     | Reset Web Base Path                    | Reset the web base path                                   |
-| 3     | Reset Settings                         | Reset panel settings (your account is preserved)          |
-| 4     | Change Port                            | Change the panel port                                     |
-| 5     | View Current Settings                  | Show username, port, web base path, cert paths            |
-| 6–7   | Show RouterOS Start / Stop Command     | Print RouterOS `/container/start` & `/container/stop` commands |
-| 8     | Reload Panel & Restart Xray            | Reload panel web/sub (`SIGHUP`) & restart Xray (`SIGUSR1`) without restarting the container |
-| 9     | Restart Xray Only                      | Send `SIGUSR1` to restart only Xray-core inside the container |
-| 10    | Check Status                           | Panel, Xray, and MTProto runtime status plus RouterOS autostart command |
-| 11    | Logs Management                        | View panel debug log / RouterOS container log commands    |
-| 12–13 | Show RouterOS Enable / Disable Autostart Command | Print RouterOS `/container/set ... start-on-boot` & `restart-policy` commands |
-| 14    | TLS Certificates                        | Issue, import, and inspect certificates with the bundled ACME client |
-| 15    | RouterOS Network Policy Notice         | Notice on configuring network and firewall in RouterOS    |
-| 16    | Database Tools                         | Convert SQLite `.db` ↔ `.dump` & external PostgreSQL guide |
-| 0     | Exit                                   | Exit Script                                               |
+3. **Wait for `Extract` and start the new container:**
 
-Some of these options have their own guides: [TLS certificates](/docs/config/ssl-certificates)
-(item 14), [Panel settings](/docs/config/panel) (TLS), and [Database](/docs/reference/database) (PostgreSQL).
+```text
+/container/print detail
+```
 
-## CLI subcommands
+Once the container status changes from `extracting` to `stopped`, start it:
 
-For scripts and quick actions, `x-ui` accepts subcommands directly:
+```text
+/container/start [find where comment="[Mikrozia:container] Container"]
+/container/print detail where comment="[Mikrozia:container] Container"
+```
 
-| Command                    | Action                                              |
-| -------------------------- | --------------------------------------------------- |
-| `x-ui version`             | Show Mikrozia version                               |
-| `x-ui start` / `stop`      | Print RouterOS `/container/start` and `/container/stop` commands (managed on RouterOS) |
-| `x-ui restart`             | Reload panel web/sub and restart Xray internally (does not restart the RouterOS container) |
-| `x-ui restart-xray`        | Restart only Xray-core inside the running container (`SIGUSR1`) |
-| `x-ui status`              | Show Panel/Xray/MTProto status and RouterOS autostart check command |
-| `x-ui settings`            | Show current settings                               |
-| `x-ui enable` / `disable`  | Print RouterOS `/container/set` commands for `start-on-boot` and `restart-policy` |
-| `x-ui log`                 | View debug log                                      |
-| `x-ui migrateDB [file]`    | Convert SQLite `.db` ↔ `.dump`                      |
-| `x-ui acme <command>`     | `status`, `check`, `issue`, `renew`, `cloudflare setup` — certificates |
+4. *(Optional)* Once you have verified that the new version is running properly, you can delete the previous version's `root-<OLD_TAG>` directory from `Files` on the router to free up disk space.
 
-## Updating
+<Callout type="info">
+  If you use external storage (such as `usb1/`), adjust the `root-dir` path in the `/container/add` command above to match your disk (e.g., `usb1/containers/mikrozia/root-<NEW_TAG>`).
+</Callout>
 
-In Mikrozia, panel updates are performed exclusively by replacing the Container or Container Image. Legacy in-place self-update scripts (`update.sh`) that ran inside the container have been completely removed to protect the container RootFS and preserve stability on RouterOS.
+---
 
-To update Mikrozia:
-1. Pull the new Mikrozia container image tag (e.g. from Docker Hub `echodev7/mikrozia`).
-2. Stop the current container and recreate it with the new image, reusing the existing persistent mounts (`/etc/x-ui` and `/root/cert`).
-3. Start the new container.
+## 2. Rolling back an image update
 
-Your database, accounts, and certificates in the mounted persistent directories are fully preserved across container updates. Always take a [backup](/docs/operations/backup-restore) before upgrading across major releases.
+If you encounter an issue after updating, returning to the previous version is straightforward:
 
-### Rolling back an image update
-
-If the new image fails validation, keep the container stopped, recreate it with the previous versioned image tag, and reuse the same `/etc/x-ui` and `/root/cert` mounts. The database and certificates are not part of the image. If the new image already migrated the database schema, restore the pre-update database backup before starting the older image; an older panel must never open a newer schema. Image rollback never requires copying data into the image RootFS.
+1. Stop and remove the new container (`/container/stop` and `/container/remove`).
+2. If the new version migrated the database schema (`Schema`), restore the pre-update database backup to `containers/mikrozia/data/x-ui.db` first (an older panel must never open a newer schema).
+3. Run `/container/add` with the exact **previous version tag** and the same `mountlists="MIKROZIA_DATA,MIKROZIA_CERT"` and `envlist=MIKROZIA_ENV`, then run `/container/start` (image rollback never requires copying data into the image `RootFS`).
 
 <Callout type="info">
   Mikrozia never modifies its own RootFS at runtime. Container image replacement guarantees a clean, immutable, and reproducible deployment.
 </Callout>
 
-For a full container restart from RouterOS Terminal or WinBox, run: `/container/restart [find where comment="[Mikrozia:container] Container"]`.
+---
 
-## Uninstalling
+## 3. Uninstalling `Mikrozia` in `RouterOS`
 
-To uninstall Mikrozia in RouterOS:
-1. Stop the container: `/container/stop [find where comment="[Mikrozia:container] Container"]`
-2. Remove the container instance: `/container/remove [find where comment="[Mikrozia:container] Container"]`
+### Option A: Remove Only the Container (Keep Data and Settings)
+
+If you only want to remove the container while keeping the user database and `SSL` certificates:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
+```
 
 <Callout type="warn">
-  Removing the RouterOS container does not automatically delete your persistent mount folders (`/etc/x-ui` and `/root/cert`). Deleting database files and certificates must always be a separate, deliberate, and explicit operator action on the host storage, ensuring zero accidental data loss.
+  Removing the container in `RouterOS` does not automatically delete your persistent storage folders (`/etc/x-ui` and `/root/cert`), preventing accidental data loss.
 </Callout>
+
+### Option B: Completely Remove the Container, Mounts, Env Vars, and Network
+
+If you want to remove `Mikrozia` completely from the router, the commands below use the `[Mikrozia:container]` comment so that **only** Mikrozia-owned objects are removed:
+
+```text
+/container/stop [find where comment="[Mikrozia:container] Container"]
+/container/remove [find where comment="[Mikrozia:container] Container"]
+/container/mounts/remove [find where comment~"Mikrozia:container"]
+/container/envs/remove [find where comment~"Mikrozia:container"]
+/interface/bridge/port/remove [find where comment~"Mikrozia:container"]
+/interface/veth/remove [find where comment~"Mikrozia:container"]
+/ip/address/remove [find where comment~"Mikrozia:container"]
+/interface/bridge/remove [find where comment~"Mikrozia:container"]
+```
+
+Then, if needed, you can delete the `containers/mikrozia` folder from `Files` in `WinBox`, and remove any manual `[Mikrozia:operator]` rules as described at the end of [Ports & Firewall](/docs/reference/ports-firewall).
+
+---
+
+## 4. Managing Inside the Container with the `x-ui` Menu
+
+To run quick commands inside the container, first enter the container shell from the `RouterOS` terminal:
+
+```text
+/container/shell [find where comment="[Mikrozia:container] Container"]
+```
+
+Then run `x-ui` with no arguments to open the interactive menu, or pass a CLI subcommand directly:
+
+### Interactive `x-ui` Menu (Options `0` to `16`)
+
+| # | Option Name | What It Does |
+| --- | --- | --- |
+| `1` | `Environment-Managed Admin Credentials` | Show the credential source and the `RouterOS` commands that set it |
+| `2` | `Reset Web Base Path` | Reset the web base path |
+| `3` | `Reset Settings` | Reset panel settings (user data is preserved) |
+| `4` | `Change Port` | Change the panel port (when `XUI_PORT` is not set) |
+| `5` | `View Current Settings` | Show username, port, web base path, and certificate paths |
+| `6–7` | `Show RouterOS Start / Stop Command` | Print `RouterOS` `/container/start` and `/container/stop` commands |
+| `8` | `Reload Panel & Restart Xray` | Reload the panel (`SIGHUP`) and restart `Xray` (`SIGUSR1`) without restarting the whole container |
+| `9` | `Restart Xray Only` | Send `SIGUSR1` to restart only `Xray-core` |
+| `10` | `Check Status` | Panel, `Xray`, and `MTProto` status plus `RouterOS` `Autostart` check command |
+| `11` | `Logs Management` | View panel debug logs and `RouterOS` container log commands |
+| `12–13` | `Show RouterOS Enable / Disable Autostart Command` | Print `RouterOS` `/container/set` commands for `start-on-boot` and `restart-policy` |
+| `14` | `TLS Certificates` | Issue, import, and inspect certificates with the bundled `ACME` client |
+| `15` | `RouterOS Network Policy Notice` | Notice on configuring firewall and access rules in `RouterOS` |
+| `16` | `Database Tools` | Convert `SQLite` (`.db` ↔ `.dump`) and external `PostgreSQL` guide |
+| `0` | `Exit` | Exit the menu |
+
+### `x-ui` CLI Subcommands
+
+| Command | Action |
+| --- | --- |
+| `x-ui version` | Show current `Mikrozia` version |
+| `x-ui start` / `stop` | Print `RouterOS` commands (`/container/start` and `/container/stop`) |
+| `x-ui restart` | Reload the web panel and restart `Xray` inside the container |
+| `x-ui restart-xray` | Restart only `Xray-core` inside the container (`SIGUSR1`) |
+| `x-ui status` | Show panel, `Xray`, and `MTProto` status |
+| `x-ui settings` | Show current panel settings |
+| `x-ui enable` / `disable` | Print `RouterOS` commands for `start-on-boot` and `restart-policy` |
+| `x-ui log` | View panel debug log |
+| `x-ui migrateDB [file]` | Convert `SQLite` database between `.db` and `.dump` |
+| `x-ui acme <command>` | Manage certificates (`status`, `check`, `issue`, `renew`, `cloudflare setup`) |
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Backup & Restore"
+    href="/docs/operations/backup-restore"
+    description="How to take a safe database backup before any upgrade or rollback."
+  />
+  <Card
+    title="RouterOS Settings, Subscription, and Bots"
+    href="/docs/panel-guide/07-settings-routeros-sub-bots"
+    description="Complete guide to Zero-SSH updates and managing RouterOS from inside the panel."
+  />
+  <Card
+    title="TLS Certificates & ACME"
+    href="/docs/config/ssl-certificates"
+    description="Issue and auto-renew SSL certificates on the persistent /root/cert mount."
+  />
+  <Card
+    title="Database"
+    href="/docs/reference/database"
+    description="SQLite management and guide for connecting to an external PostgreSQL database."
+  />
+</Cards>

@@ -1,33 +1,51 @@
 ---
-title: Installation
-description: Install Mikrozia on MikroTik RouterOS Container using the versioned OCI image and persistent mounts.
+title: Installation on RouterOS (From Scratch to Running)
+description: Complete step-by-step guide to installing Mikrozia on MikroTik RouterOS Container for beginners, including all terminal commands, MikroTik API setup, and panel access NAT rules.
 icon: Download
 ---
 
-Mikrozia is installed **only as a RouterOS Container**. The supported platform is
-MikroTik RouterOS `7.25+` with the matching Container package; CHR x86_64 is the
-reference environment for this beginner path. Mikrozia is not installed on a
-Linux VPS, with systemd, from a tarball or release archive, on Windows, or as a
-Docker Compose production stack.
+This guide is written so that even if **you have never worked with `Container` on MikroTik before** and only have a fresh `MikroTik RouterOS` router (on a `CHR` virtual machine or a physical `RouterBOARD`), you can install `Mikrozia` from scratch without missing a single step, connect it to the internet, and access it externally via its public `IP`.
+
+`Mikrozia` is installed **only as a `RouterOS Container`**. The supported platform is `MikroTik RouterOS` `7.25+` with the exact matching `container` package, and `CHR x86_64` is the reference environment for this guide. Installing this project on a Linux `VPS`, `systemd`, Windows, or via script installers is not supported.
 
 <Callout type="warn">
-  Mikrozia never creates or changes RouterOS firewall, NAT, port-forwarding,
-  routing-policy, address-list, or access-control rules. Those decisions belong
-  to the RouterOS administrator. Mikrozia only documents the ports it listens on
-  inside the container.
+  **Network security boundary:** `Mikrozia` never automatically creates or modifies any `Firewall`, `NAT`, `Port Forward`, `Masquerade`, `Routing`, or `Access Control` rules on your router. All `NAT` and firewall commands shown on this page are **manual router administrator examples (`[Mikrozia:operator]`)** that you run yourself in the router terminal.
 </Callout>
 
-## Requirements
+## Network Map and Installation Architecture
+
+![Mikrozia container network map, mounts, and access on RouterOS](/images/guide/mikrozia-install-network.jpg)
+
+```mermaid
+flowchart TD
+    S0["0. Check RouterOS version, storage, and take a backup"] --> S1["1. Install the matching container package"]
+    S1 --> S2["2. Enable Container in Device Mode + real power cycle"]
+    S2 --> S3["3. Check IP conflicts and Bridge / VETH names"]
+    S3 --> S4["4. Create persistent directories on the router"]
+    S4 --> S5["5. Create the container network (Bridge and VETH)"]
+    S5 --> S6["6. Create the user and enable RouterOS API"]
+    S6 --> S7["7. Configure Mounts and environment variables (MIKROZIA_ENV)"]
+    S7 --> S8["8. Pull the image from Docker Hub and start the container"]
+    S8 --> S9["9. Configure manual NAT rules for Public IP access and container internet"]
+```
+
+---
+
+## Prerequisites and Hardware Requirements
 
 | Resource | Minimum | Recommended |
-| -------- | ------: | ----------: |
-| RouterOS | `7.25.0` stable | latest stable |
-| Container package | exactly the RouterOS version | exactly the RouterOS version |
-| RAM | 2 GiB | 4 GiB |
-| Free storage | 2 GiB | 8 GiB or more |
-| Architecture | `linux/amd64` (CHR) | published `amd64`, `arm64/v8`, `arm/v7` |
+| --- | --- | --- |
+| `RouterOS` version | `7.25.0` from `stable` channel | Latest `stable` |
+| `container` package | Exact match with `RouterOS` | Exact match with `RouterOS` |
+| `RAM` memory | `1 GiB` | `4 GiB` |
+| Free disk space | `2 GiB` | `8 GiB` or more |
+| CPU architecture | `linux/amd64` (`CHR`) | `amd64`, `arm64/v8`, `arm/v7` |
 
-Check the current state before you start:
+---
+
+## Step 0: Check Router Status and Take a Backup
+
+Log in via `WinBox` (or `WebFig` or `SSH`) and open `New Terminal`. First, check your `RouterOS` version, CPU architecture, installed packages, and disk space with these three commands:
 
 ```text
 /system/resource/print
@@ -35,53 +53,99 @@ Check the current state before you start:
 /disk/print
 ```
 
-## Back up RouterOS first
+In the `/system/resource/print` output, pay attention to two values:
+- `version`: Must be `7.25` or higher (if lower, we will upgrade in the next step).
+- `architecture-name`: Indicates whether your device is `x86_64` (such as `CHR`), `arm64`, or `arm`.
+
+### Take a backup before making any changes
+
+Before installing the container, always take a full binary backup and a text export of your router configuration:
 
 ```text
 /system/backup/save name=before-mikrozia password="a-strong-password"
 /export hide-sensitive file=before-mikrozia
 ```
 
-Download both files with WinBox before changing anything.
+From the `Files` menu in `WinBox`, download both generated backup files (`before-mikrozia`) to your computer so you always have a safe restore point.
 
-## Enable container support
+---
 
-1. Upgrade RouterOS from the `stable` channel.
-2. Download the **Extra packages** archive for the same RouterOS version and
-   x86 architecture from MikroTik.
-3. Upload `container-<version>-x86.npk` with WinBox and reboot.
-4. Confirm the package is present and its version matches RouterOS exactly:
+## Step 1: Install the `container` Package (Matching `RouterOS` Version)
+
+In `RouterOS`, container support is not installed by default; you must install the extra `container` package with the exact same version as your router OS.
+
+### 1.1. If `RouterOS` is older than `7.25`, upgrade first
+
+If your version in the previous step was below `7.25`, run these commands to upgrade from the `stable` channel:
+
+```text
+/system/package/update/set channel=stable
+/system/package/update/check-for-updates
+/system/package/update/install
+```
+
+After the download finishes and the router reboots automatically, open the terminal again and verify the new version:
+
+```text
+/system/resource/print
+```
+
+### 1.2. Check if the `container` package is installed
+
+Run the following command to see if the `container` package is already on the router:
 
 ```text
 /system/package/print where name="container"
 ```
 
-5. Enable container support in Device Mode:
+If the output is empty (or its version does not match `RouterOS` exactly):
+1. Go to the official download page at `mikrotik.com/download`.
+2. Download the **Extra packages** archive for the **exact same `RouterOS` version** and **CPU architecture** (`x86` for `CHR`, or `ARM64` / `ARM` for RouterBOARDs).
+3. Extract the downloaded zip file on your computer and pick only the `container-<version>-<arch>.npk` file (for example `container-7.25.1-x86.npk` or `container-7.25.1-arm64.npk`).
+4. Drag and drop the `.npk` file into the `Files` window in `WinBox` to upload it.
+5. Reboot the router so the package is installed:
+
+```text
+/system/reboot
+```
+
+Once the router comes back online, verify again that `container` is installed with the exact same version as `RouterOS`:
+
+```text
+/system/package/print
+```
+
+---
+
+## Step 2: Enable `Container` in `Device Mode` (Critical)
+
+For security, MikroTik locks container execution at the `Device Mode` level and will not allow creating containers until you unlock it. Run this command in the terminal:
 
 ```text
 /system/device-mode/update container=yes
 ```
 
-On CHR, power the VM off and on again from the hypervisor (a soft reboot is not
-enough). Verify:
+After running this command, the router displays a confirmation prompt, and **a soft reboot (`/system/reboot`) is not enough**:
+- **On a virtual server (`CHR`):** From your server management panel or `Hypervisor`, **fully power off (`Power Off` / `Shutdown`) and power on (`Power On`)** the VM once.
+- **On a physical `RouterBOARD`:** While the terminal timer is counting down, press the physical `Mode` or `Reset` button on the router chassis once (or unplug and replug the power cable).
+
+After the router boots back up, verify the status:
 
 ```text
 /system/device-mode/print
 ```
 
-`container` must be `yes`.
+The output must show `container: yes`. Do not proceed until `container: yes` is confirmed.
 
-## Check for address conflicts
+---
 
-The beginner path uses `172.16.10.0/24`:
+## Step 3: Check for Network Conflicts and Storage Paths
 
-```text
-172.16.10.1  RouterOS bridge
-172.16.10.2  Mikrozia container
-```
+The standard, recommended `Mikrozia` path uses the `172.16.10.0/24` subnet:
+- `172.16.10.1` on the router `Bridge` (as the container gateway)
+- `172.16.10.2` on the container's `VETH` interface
 
-If that subnet, bridge name, or VETH name is already in use, do not reuse it.
-Choose free values and apply them consistently to every command below.
+Run the following commands to ensure these addresses and names are not already in use on your router:
 
 ```text
 /ip/address/print
@@ -90,30 +154,22 @@ Choose free values and apply them consistently to every command below.
 /interface/veth/print
 ```
 
-## Install the versioned image
+If `172.16.10.0/24` and the names `br-mikrozia` and `veth-mikrozia` are free, continue with the exact commands below. If they are already in use, choose another free subnet and apply it consistently across all subsequent commands.
 
-Mikrozia is published as a multi-architecture OCI image on Docker Hub. Use a
-versioned tag for production; `latest` is a convenience alias only:
-
-```text
-echodev7/mikrozia:v1-mikrozia
-```
-
-<Callout type="warn">
-  These instructions follow the current RouterOS `7.25` container contract.
-  Clean-CHR acceptance for P1-CHR-01 has not been completed yet, so validate the
-  complete flow on a disposable CHR before production. No real-CHR acceptance is
-  claimed here.
+<Callout type="info">
+  **Important note for physical RouterBOARDs with limited internal storage:** If your router has limited internal flash (for example, under `1 GiB`) and you have attached a USB flash drive or NVMe disk such as `usb1` or `nvme1` (visible in `/disk/print`), prepend `usb1/` to all directory paths in the next steps (e.g., `usb1/containers/mikrozia/...`). On `CHR`, the main disk usually has plenty of space and no prefix is needed.
 </Callout>
 
-Run these commands in order from the RouterOS Terminal or WinBox. They create
-only Mikrozia-owned objects, marked with `[Mikrozia:container]`.
+---
 
-### 1. Create persistent directories
+## Step 4: Create Persistent Container Directories
 
-`data` becomes `/etc/x-ui`, `cert` becomes `/root/cert`, and `tmp` holds
-extraction scratch space. RouterOS creates the versioned root directory during
-extraction. If a directory already exists, skip its `/file/add` line.
+In this step, we create directories on the router's disk where the panel database, users, settings, and `SSL` certificates persist permanently (so nothing is deleted when updating the image):
+- `data` mounts to `/etc/x-ui` inside the container.
+- `cert` mounts to `/root/cert` inside the container.
+- `tmp` is used for temporary image extraction.
+
+Run these commands in order in the terminal:
 
 ```text
 /file/add name=containers type=directory
@@ -123,7 +179,15 @@ extraction. If a directory already exists, skip its `/file/add` line.
 /file/add name=containers/mikrozia/tmp type=directory
 ```
 
-### 2. Create the bridge and VETH
+<Callout type="warn">
+  These commands are for a clean initial installation. If any of these directories already exists, RouterOS will report a duplicate on that line, which you can skip; however, if you had an incomplete previous installation, inspect the existing files first.
+</Callout>
+
+---
+
+## Step 5: Create the Container Network (`Bridge` and `VETH`)
+
+Now we create a dedicated bridge (`br-mikrozia`) and a virtual Ethernet interface (`veth-mikrozia`) to connect the container to the router:
 
 ```text
 /interface/bridge/add name=br-mikrozia comment="[Mikrozia:container] Bridge"
@@ -132,145 +196,234 @@ extraction. If a directory already exists, skip its `/file/add` line.
 /interface/bridge/port/add bridge=br-mikrozia interface=veth-mikrozia comment="[Mikrozia:container] Bridge Port"
 ```
 
-### 3. Add mounts and environment variables
+---
+
+## Step 6: Create the User and Enable `RouterOS API` (Critical)
+
+Many core `Mikrozia` features — including **live `veth` speed graphs on the dashboard**, **container status and logs**, **automatic `NAT` rule creation for inbounds (`Managed NAT`)**, and **one-click `Zero-SSH` updates** — operate through a restricted `RouterOS API` account.
+
+Run the following commands to create a dedicated group and user with only the required permissions, and enable the router's `API` service **only for the internal container subnet (`172.16.10.0/24`)**:
+
+```text
+/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
+/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_API_PASSWORD"
+/ip/service/set api disabled=no port=8728 address=172.16.10.0/24
+```
+
+If your router's input firewall (`chain=input`) blocks traffic from the container bridge to the router itself, allow port `8728` from the container subnet:
+
+```text
+/ip/firewall/filter/add chain=input action=accept protocol=tcp dst-port=8728 src-address=172.16.10.0/24 comment="[Mikrozia:operator] Allow container RouterOS API"
+```
+
+<Callout type="warn">
+  **Disallowed characters in MikroTik terminal passwords:** When writing a password inside `"..."` in the `RouterOS` terminal, do not use **`$`, `"`, `\`, `[`, `]`, `?`, or spaces** (especially `$`, which RouterOS interprets as a variable and strips, causing authentication failures). Stick to English letters, numbers, and safe symbols like `@ # % ^ _ - . !`.
+</Callout>
+
+![RouterOS API integration and Managed NAT in Mikrozia](/images/guide/05-routeros-nat-dark.png)
+
+---
+
+## Step 7: Configure `Mount`s and Environment Variables (`MIKROZIA_ENV`)
+
+In this step, we define the persistent storage mounts (`Mount`) and the panel environment variables (`Env`) in two parts.
+
+### 7.1. Configure persistent `Mount`s
+
+These two mounts keep your user database, panel settings, and `SSL` certificates on the router disk so they survive image updates:
+
+| List Name (`list`) | Router Path (`src`) | Container Path (`dst`) | Purpose |
+| --- | --- | --- | --- |
+| `MIKROZIA_DATA` | `containers/mikrozia/data` | `/etc/x-ui` | Stores `x-ui.db`, users, and panel settings |
+| `MIKROZIA_CERT` | `containers/mikrozia/cert` | `/root/cert` | Stores `SSL` certificates and `ACME` data |
+
+Run these commands in the terminal:
 
 ```text
 /container/mounts/add list=MIKROZIA_DATA src=containers/mikrozia/data dst="/etc/x-ui" comment="[Mikrozia:container] Data Mount"
 /container/mounts/add list=MIKROZIA_CERT src=containers/mikrozia/cert dst="/root/cert" comment="[Mikrozia:container] Cert Mount"
+```
+
+### 7.2. Configure environment variables (`MIKROZIA_ENV`)
+
+These 4 variables are required for starting the panel and creating the administrator account:
+
+| Key (`key`) | Value (`value`) | Description |
+| --- | --- | --- |
+| `XUI_PORT` | `2053` | Web panel port inside the container |
+| `HOME` | `/root` | Container `Home` directory for `acme.sh` and configuration |
+| `MIKROZIA_ADMIN_USERNAME` | `YOUR_ADMIN_USERNAME` | Panel login username (required) |
+| `MIKROZIA_ADMIN_PASSWORD` | `YOUR_STRONG_PASSWORD` | Panel login password (required) |
+
+**Be sure to replace `YOUR_ADMIN_USERNAME` and `YOUR_STRONG_PASSWORD` with your own desired username and strong password before running the commands below:**
+
+```text
 /container/envs/add list=MIKROZIA_ENV key=XUI_PORT value="2053" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=HOME value="/root" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_USERNAME value="YOUR_ADMIN_USERNAME" comment="[Mikrozia:container] Environment"
 /container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ADMIN_PASSWORD value="YOUR_STRONG_PASSWORD" comment="[Mikrozia:container] Environment"
-# Optional read-only RouterOS API status; use placeholders and a dedicated account.
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_HOST value="172.16.10.1" comment="[Mikrozia:container] Environment"
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_USERNAME value="YOUR_READ_ONLY_API_USER" comment="[Mikrozia:container] Environment"
-/container/envs/add list=MIKROZIA_ENV key=MIKROZIA_ROUTEROS_API_PASSWORD value="YOUR_API_PASSWORD" comment="[Mikrozia:container] Environment"
 ```
 
-The RouterOS API health integration is optional. Either omit all three
-`MIKROZIA_ROUTEROS_API_*` values or set them together; use the private literal
-address of the router and ensure its native API service is already available on
-TCP/8728. Mikrozia will not enable or modify RouterOS services. See the
-[environment reference](/docs/reference/env-vars#routeros-api-health-status) for
-the full contract. RouterOS Environment values are visible to router
-administrators; use a dedicated least-privilege read-only API account.
-
-<Callout type="warn">
-  **The RouterOS Container Environment is a configuration store, not a secret
-  store.** Every value in `/container/envs` is visible to anyone who can read or
-  export the router configuration. Pick a strong administrator password, keep
-  access to the router itself restricted, and rotate the password if the
-  configuration ever left your control. Mikrozia never prints these values to
-  logs and never returns them through an API.
+<Callout type="info">
+  **Where do the `RouterOS API` credentials go?** The username (`mikrozia-nat`) and password you created in Step 6 do not need to be added to `/container/envs`; after logging into the panel, you will enter them directly under **Panel Settings ← RouterOS NAT**.
 </Callout>
 
-The two `MIKROZIA_ADMIN_*` values are the authoritative source of the panel
-administrator account: they must be set **together**, and the panel refuses to
-start when only one of them is present. See
-[Environment variables](/docs/reference/env-vars#administrator-credentials) for
-the full contract.
+<Callout type="warn">
+  **Important note on admin username and password:** `Mikrozia` has no default password like `admin/admin`. Both `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` must be set **together**; if only one is set, the panel will refuse to start. Also note that `/container/envs` is readable by anyone with access to the router configuration, so choose a strong password and restrict access to the router.
+</Callout>
 
-### 4. Configure the registry and add the container
+---
 
-`/container/config/set` only changes the registry and extraction directory. The
-versioned tag is pinned in `/container/add`; `memory-high`, `memory-max`, and
-`start-on-boot` match the runtime contract.
+## Step 8: Pull the Image from `Docker Hub` and Start the Container
+
+Now configure the `Docker Hub` registry URL and temporary `tmpdir`, and add the `Mikrozia` container (stable release `v2.5.0-mikrozia`):
 
 ```text
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v1-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v1-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
-These commands do not add firewall, NAT, masquerade, port-forwarding, or routing
-rules. Outbound connectivity and panel reachability remain RouterOS
-administrator decisions.
+### Parameter breakdown
+- `remote-image`: Pulls the official versioned image `echodev7/mikrozia:v2.5.0-mikrozia` from `Docker Hub` (validated in real-world `P1-CHR-01` acceptance testing on `CHR x86_64` with `RouterOS 7.25.1`, covering image pull, startup, internal networking, and persistent mounts).
+- `root-dir`: Path for the container OS files, which changes on each version upgrade (while `data` and `cert` remain untouched).
+- `memory-high=512M` and `memory-max=1024M`: Caps memory usage to prevent pressure on router `RAM`.
+- `start-on-boot=yes`: Ensures the container starts automatically after every router reboot.
 
-## Wait for extraction and start
+### Wait for `Extract` and start the container
+
+Immediately after running the command above, the router begins downloading and extracting the image. Depending on your server's internet speed, this may take **several minutes**. Monitor progress with:
 
 ```text
 /container/print detail
 /log/print follow-only where topics~"container"
 ```
 
-Extraction can take several minutes. Do not remove the container or power off
-CHR until it finishes. Then start it:
+*(Press `Ctrl+C` to exit live log following.)*
+
+**While the `status` is `extracting`, do not remove the container or power off the router.** As soon as the container status changes to `stopped`, start it:
 
 ```text
 /container/start [find where comment="[Mikrozia:container] Container"]
 /container/print detail where comment="[Mikrozia:container] Container"
 ```
 
-The state must be `running`.
+The output should now show the container status as `running`.
 
-## Reach the panel
+---
 
-The panel listens on `2053/TCP` **inside** the container (`172.16.10.2`). How
-that port becomes reachable from your management network is your RouterOS
-network design; Mikrozia does not publish or forward it for you. See
-[Ports & firewall](/docs/reference/ports-firewall).
+## Step 9: External Panel Access via Public `IP` and Container Internet (Manual `NAT` Commands)
 
-## Initial credentials
+At this point, the `Mikrozia` web panel is running inside the container (`172.16.10.2:2053`), but **the container does not yet have internet access and you cannot reach the panel from outside via the router's public `IP`**.
 
-There is no fixed default account and no generated first-login password. The
-container environment owns the administrator account:
+To establish full connectivity, find your router's internet (`WAN`) interface name and enter the manual `NAT` rules below in the router terminal.
 
-- `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` set → on every start
-  the stored administrator account is reconciled with those values. A changed
-  password invalidates the sessions issued with the old one.
-- Only one of them set → the panel refuses to start and names the missing
-  value. Nothing is changed.
-- Neither set, but an account already exists → the stored account is preserved
-  unchanged and the panel logs that it is managed elsewhere.
-- Neither set and no account exists → the panel refuses to start and asks for
-  both values.
+### 9.1. Find your `WAN` interface name
 
-When the environment owns the account, the panel's password-change form is
-replaced by a notice, and `x-ui setting -username … -password …` refuses the
-change with a truthful message instead of creating a second source of truth.
+Run the following commands to list the router interfaces and IP addresses (on most `CHR` servers, the internet interface is `ether1`; replace `<WAN_INTERFACE>` with your actual interface name in the commands below):
 
-To change the credential later, update the two environment values and restart
-the container:
+```text
+/interface/print
+/ip/address/print
+```
+
+### 9.2. Enable internet access for the container (`srcnat` / `masquerade`)
+
+Without this rule, the `Mikrozia` container cannot forward client traffic to the internet or issue `SSL` certificates:
+
+```text
+/ip/firewall/nat/add chain=srcnat src-address=172.16.10.0/24 out-interface=<WAN_INTERFACE> action=masquerade comment="[Mikrozia:operator] Mikrozia container internet"
+```
+
+### 9.3. Open external access to the panel (`2053/TCP`) and subscription (`2096/TCP`) via Public `IP`
+
+There are two ways to expose the panel externally:
+
+- **Safer method (restricted to your own `IP` — recommended):** If you have a static public `IP`, allow only that `IP`:
+
+```text
+/ip/firewall/address-list/add list=MIKROZIA_PANEL_ADMINS address=<YOUR_ADMIN_PUBLIC_IP>/32 comment="[Mikrozia:operator] Panel administrator source"
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp src-address-list=MIKROZIA_PANEL_ADMINS dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel allow-listed port forward"
+```
+
+- **Quick method (open for initial testing on the router's public `IP`):** If your `IP` is dynamic and you want to open the panel via public `IP` for now (be sure to configure `TLS` and `Web Base Path` inside the panel right after logging in):
+
+```text
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel public port forward"
+```
+
+- **Subscription server port (`Subscription` on `2096/TCP`):** So users can fetch their subscription links:
+
+```text
+/ip/firewall/nat/add chain=dstnat in-interface=<WAN_INTERFACE> protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="[Mikrozia:operator] Subscription port forward"
+```
+
+*(Important note: If your router's `chain=forward` firewall has a final `drop` rule, add the following accept rules above that `drop` rule so traffic can pass:)*
+
+```text
+/ip/firewall/filter/add chain=forward in-interface=<WAN_INTERFACE> protocol=tcp dst-address=172.16.10.2 dst-port=2053 connection-nat-state=dstnat action=accept comment="[Mikrozia:operator] Allow panel forward"
+/ip/firewall/filter/add chain=forward in-interface=<WAN_INTERFACE> protocol=tcp dst-address=172.16.10.2 dst-port=2096 connection-nat-state=dstnat action=accept comment="[Mikrozia:operator] Allow subscription forward"
+```
+
+<Callout type="info">
+  If your `CHR` server sits behind a cloud firewall (`Cloud Firewall` or `Security Group` in a datacenter panel such as Hetzner, AWS, DigitalOcean, etc.), make sure to open `2053/TCP` and `2096/TCP` (and your inbound ports) in the datacenter firewall as well.
+</Callout>
+
+### 9.4. Log in to the panel via Public `IP`
+
+Now open your browser and navigate to:
+
+```text
+http://<ROUTER_PUBLIC_IP>:2053
+```
+
+Sign in with the `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` you configured in Step 7. After logging in, you will see the native `Mikrozia` dashboard with live `veth` and router status:
+
+![Native Mikrozia dashboard after successful login](/images/guide/01-overview-dark.png)
+
+### Changing the administrator password in the future
+
+When the username and password are defined in `/container/envs`, those router variables are the authoritative source of truth. To change the password later, update the value on the router and restart the container:
 
 ```text
 /container/envs/set [find where list=MIKROZIA_ENV and key=MIKROZIA_ADMIN_PASSWORD] value="NEW_STRONG_PASSWORD"
 /container/restart [find where comment="[Mikrozia:container] Container"]
 ```
 
-Then continue to [First login](/docs/guide/first-login).
+---
 
-## Database
+## Step 10: Database and Customization
 
-SQLite is the default and stores a single file at `/etc/x-ui/x-ui.db`, on the
-persistent mount. External PostgreSQL is optional and is configured through
-RouterOS `/container/envs` (`XUI_DB_TYPE=postgres` and `XUI_DB_DSN`); Mikrozia
-never installs a database server inside the container. See
-[Database](/docs/reference/database).
+- **Default database:** `SQLite`, stored in a single file at `/etc/x-ui/x-ui.db` on the persistent `containers/mikrozia/data` mount.
+- **Optional `PostgreSQL` support:** If needed, you can configure an external database via `XUI_DB_TYPE=postgres` and `XUI_DB_DSN` in `/container/envs`; see the [Database reference](/docs/reference/database).
 
-## Customizing the values
+<Callout type="warn">
+  **Very important — never delete the comments (`Comment`):**
+  All container commands in this guide carry the `[Mikrozia:container]` comment (and manual rules carry `[Mikrozia:operator]`). **Do not delete or edit these comments in `WinBox` or the terminal** so that future **update**, **in-panel update**, and **safe uninstall** commands can accurately identify Mikrozia's container and network objects.
+</Callout>
 
-If the default names, subnet, or storage location conflict with your RouterOS
-setup, change them consistently in every command above: the bridge, VETH, IP
-addresses, directories, mount sources, and `mountlists`. Keep the same
-`[Mikrozia:container]` comments so the lifecycle and teardown commands can find
-the owned objects. Do not adopt a conflicting subnet or rename an existing
-RouterOS object.
+---
 
-## Next steps
+## Next Steps
 
 <Cards>
   <Card
-    title="First login"
+    title="First Login"
     href="/docs/guide/first-login"
-    description="Reach the panel and secure it."
+    description="Log in to the panel, secure the login URL, enable 2FA, and configure initial settings."
   />
   <Card
-    title="Update & uninstall"
+    title="Automatic MikroTik NAT"
+    href="/docs/operations/routeros-nat"
+    description="Enable Managed NAT in the panel to automatically create NAT rules for inbounds."
+  />
+  <Card
+    title="Update & Uninstall"
     href="/docs/guide/update-uninstall"
-    description="Replace the image and keep your mounts."
+    description="How to update without data loss or cleanly remove the container."
   />
   <Card
-    title="TLS certificates"
-    href="/docs/config/ssl-certificates"
-    description="Issue or renew certificates with the bundled ACME client."
+    title="Complete Panel & Anti-DPI Guide"
+    href="/docs/panel-guide"
+    description="Learn every panel menu and recommended configurations for anti-DPI deployments."
   />
 </Cards>
