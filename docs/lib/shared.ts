@@ -23,9 +23,6 @@ export const gitConfig = {
 
 export const productRepoUrl = `https://github.com/${productRepo.user}/${productRepo.repo}`;
 
-// AI-generated interactive wiki of the Mikrozia codebase.
-export const deepWikiUrl = `https://deepwiki.com/${productRepo.user}/${productRepo.repo}`;
-
 // Official Mikrozia community channel on Telegram (announcements & support).
 export const telegramChannel = 'Mikrozia';
 export const telegramChannelUrl = `https://t.me/${telegramChannel}`;
