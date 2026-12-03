@@ -1,0 +1,201 @@
+---
+title: Inbounds Part 1
+description: Beginner-friendly guide to every basic inbound field, conditional option, technical term, and all 13 protocols in Mikrozia with recommended configurations.
+icon: Server
+---
+
+The **Inbounds** menu is the core of `Mikrozia`. In simple terms, each **Inbound** acts like a dedicated "entry door" on your router listening on a specific **port** and **protocol** so users can connect.
+
+![Inbounds management page and NAT status in Mikrozia](/images/guide/02-inbounds-dark.png)
+
+At the top of the Inbounds page, you will see three summary cards (`TOTAL SENT/RECEIVED`, `TOTAL USAGE`, `TOTAL INBOUNDS`), the `+ Add Inbound` button, the `General Actions` menu (bulk import/export and sync), a search bar, and a `NAT` status column for each inbound.
+
+![Inbound form tab structure and anti-DPI protocol selection guide](/images/guide/inbounds-protocol-guide.jpg)
+
+Clicking `+ Add Inbound` opens a form with 6 tabs: `Basic`, `Protocol`, `Transport / Stream`, `Security` (`TLS` / `REALITY`), `Sniffing`, and `Advanced` (direct `JSON` editor). This chapter covers `Basic`, `Protocol`, and `Advanced` (`Transport`, `Security`, and `Sniffing` are covered in [Chapter 3](/docs/panel-guide/03-inbounds-transports-security)).
+
+---
+
+## 1. Basic Inbound Fields (`Basic` Tab — All Protocols)
+
+The table below explains every basic field along with options that appear only under specific conditions:
+
+| Panel Option | Beginner Explanation | Visibility, Recommended Value & Dependencies |
+| --- | --- | --- |
+| **`Enable`** | Turns this inbound on or off. | *Shown inside the form only during creation (`Add`)*; afterwards toggled from the `ENABLED` column in the table. Disabled inbounds are excluded from user `Subscription` links. |
+| **`Remark`** | A friendly label for identifying the inbound (shown both in the panel table and in users' client apps, e.g., `EU-VLESS-Reality`). | Use a short English name without special characters so all client apps render it cleanly. |
+| **`Deploy To`** | Chooses whether this inbound is created on the main panel or on a secondary server (`Nodes`). | *Appears only if at least one `Node` is configured.* Cannot be changed when editing; only `online` nodes can be selected ([Multi-Node Operations](/docs/operations/multi-node)). |
+| **`Protocol`** | Dropdown selecting the server-client protocol (13 protocols: `vmess`, `vless`, `trojan`, `shadowsocks`, `wireguard`, `hysteria`, `http`, `mixed`, `tunnel`, `tun`, `mtproto`, `amneziawg`, `tuic`). | **Cannot be changed after creation**; create a new inbound to switch protocols. Depending on the selected protocol, tabs such as `Protocol`, `Stream`, `Security`, or `Sniffing` show or hide automatically. |
+| **`Address` / `Listen IP`** | Specifies which interface or IP inside the container to listen on. Blank or `0.0.0.0` listens on all interfaces. Also accepts a `Unix Socket` path (e.g., `/run/xray/in.sock` or `@xray/in.sock`) with port `0`. | Normally **leave blank**. Set to `127.0.0.1` only if a `Reverse Proxy` (such as `Nginx` or `Caddy`) sits in front of it ([Reverse Proxy](/docs/operations/reverse-proxy)). |
+| **`Share Address Strategy`** | Determines what address is written into generated share links (`vless://`, etc.): `Inbound listen` (`Listen`), `Custom`, or `Node`. | *Hidden for `MTProto`.* Select `Custom` if you are behind a `CDN` or use a separate domain not registered in `Hosts`. |
+| **`Custom Share Address`** | Custom domain or clean `IP` (e.g., `edge.example.com`) placed into user subscription links. | *Appears only when `Custom` is selected above.* |
+| **`Sub Sort Index`** | Priority number for ordering this inbound in user subscriptions (smaller numbers appear higher). | Use `1` or `10` to place your primary server at the top of the user's list. |
+| **`Exclude from Sub`** | Excludes this inbound from user subscription output (useful for test inbounds or internal relays). | *Dependency:* A `Sub Balancer` linked to this inbound can still use it as a balancer member. |
+| **`Disable Flow`** | Prevents automatically adding `flow=xtls-rprx-vision` in `TCP + TLS / REALITY` links. | *Shown only for `VLESS`.* Keep **OFF** for `VLESS + RAW/TCP + REALITY` so `Vision` remains active. |
+| **`Port`** | Numeric port (`1`–`65535`) users connect to. | If `Managed NAT` is disabled in Panel Settings, you must forward this port in `RouterOS` ([Automated MikroTik NAT](/docs/operations/routeros-nat)). *(If using port `443`, watch for `SSTP`/`www-ssl` conflicts and include `dst-address-type=local`!)* |
+| **`Total Flow`** | Total traffic cap for the entire inbound in GB (`0` = unlimited). | When reached, **the entire inbound stops for all users**. To cap individual users, set limits in [Clients](/docs/panel-guide/04-clients-groups-hwid). |
+| **`Traffic Reset`** | Automatically resets the inbound's traffic counter on a schedule: `Never`, `Hourly`, `Daily`, `Weekly`, or `Monthly`. | Selecting `Monthly` reveals **`Monthly reset day`** (`1`–`31`). |
+| **`Duration` / `Expire Date`** | Date and time when the entire inbound automatically disables. | Leave **blank** for no expiration. |
+
+---
+
+## 2. Key Terms to Know Before Choosing a Protocol
+
+- **`DPI` (Deep Packet Inspection):** Filtering systems that inspect packet structure and patterns—not just IPs and ports—to distinguish normal web browsing (`HTTPS`) from proxy tunnels.
+- **`Handshake`:** The initial exchange between client and server to establish identity and encryption. Most filters scrutinize this phase first.
+- **`Flow` (`xtls-rprx-vision`):** A `VLESS` mechanism over `TCP` that prevents `TLS-in-TLS` fingerprinting so traffic resembles a real browser session.
+- **`Userspace`:** The protocol engine (such as `AmneziaWG`) runs entirely in user space without requiring `RouterOS` kernel modules.
+- **`MTU` (Maximum Transmission Unit):** Maximum packet payload size in bytes. Oversized packets fragment and slow down over constrained links; `1280`–`1380` is more resilient for tunnels.
+- **`Fallbacks`:** A `VLESS` and `Trojan` feature (on `TCP + TLS`) that forwards unauthorized probes (such as active scanners) to a real website instead of returning an error.
+
+---
+
+## 3. Protocol-by-Protocol Breakdown & Recommendations
+
+### A) `VLESS` (`vless`) — Best Standard Choice
+
+`VLESS` is the lightest, most modern `Xray` protocol. It avoids redundant encryption overhead and delegates security to `REALITY` or `TLS`.
+
+| `Protocol` Tab Option (`VLESS`) | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Decryption` / `Encryption`** | Built-in `VLESS` encryption; normally `none`. | Keep on **`none`** when paired with `REALITY` or `TLS`. |
+| **`Generate keys`** (`X25519` / `ML-KEM-768`) | 6 built-in key generation modes (`native` / `xorpub` / `random`) with `Generate` and `Clear` buttons. | Use only for specialized setups without `TLS` (requires modern clients). |
+| **`Vision testseed`** *(conditional)* | 4 padding values for `Vision` mode (default `900, 500, 900, 256`). *Shown only with `RAW` network and `TLS`/`REALITY`.* | **Leave unchanged** (`Xray` standard default). |
+| **`Fallbacks`** *(conditional — `Add fallback` / `Add all`)* | Redirects unauthorized traffic to a real website. *Shown only on `RAW` + `TLS`/`REALITY`.* | With `TLS`, point to a real web service. |
+
+> **Best `VLESS` combination:** `VLESS` + `XHTTP` (`auto` mode) or `RAW` + `REALITY`, with `Disable Flow = OFF` (for `xtls-rprx-vision` on `RAW`) and port `443` (with `dst-address-type=local` on MikroTik) or alternative ports like `8443` and `2083`.
+
+---
+
+### B) `Trojan` (`trojan`) & `VMess` (`vmess`)
+
+| Protocol & Active Tabs | Beginner Explanation & Options | Recommendation |
+| --- | --- | --- |
+| **`Trojan`** *(has `Protocol` tab)* | Designed to mimic standard `HTTPS` using per-user passwords. On `RAW` + `TLS`/`REALITY`, **`Fallbacks`** (`Add fallback` / `Add all`) becomes available in the `Protocol` tab. | Great with genuine `TLS` (panel `ACME` cert) + `RAW` or `XHTTP`/`WebSocket` on port `443` or `8443` (especially behind `Cloudflare`). |
+| **`VMess`** *(no `Protocol` tab)* | Legacy `V2Ray` protocol with built-in encryption; configured directly in `Stream` and `Security`. | **Never use without `TLS`!** Pair only with `WebSocket` or `XHTTP` + `TLS` (preferably behind a `CDN`) for older clients. |
+
+---
+
+### C) `Shadowsocks` & `Shadowsocks 2022` (`shadowsocks`)
+
+| `Protocol` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Encryption Method`** | Cipher suite, including `2022` series (`2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`, `2022-blake3-chacha20-poly1305`) and legacy (`aes-256-gcm`, `chacha20-ietf-poly1305`, etc.). | **`2022-blake3-aes-128-gcm`** (fast and secure), paired with `XHTTP` or `WebSocket + TLS`. |
+| **`Password`** | Shared server key; in `2022` modes, `Regenerate` creates a properly sized `Base64` key. | Generate via `Regenerate` and do not edit manually. |
+| **`Network`** | Transport protocol (`TCP, UDP`, `TCP` only, or `UDP` only). | `TCP, UDP` (runs over `TCP` when wrapped in `XHTTP`/`WS`). |
+| **`ivCheck`** | Protects against replay attacks on duplicate packets. | **ON** |
+
+<Callout type="info">
+  **Safety Lock in `Mikrozia v2.5.0`:** An `SS2022` inbound will not remain open unless it has at least one active client, preventing unintended open access.
+</Callout>
+
+> **General Recommendation:** Raw `Shadowsocks` is easily detected by modern `DPI`; use it only inside `XHTTP` or `WebSocket + TLS` (or for private server-to-server relays).
+
+---
+
+### D) `Hysteria2` (`hysteria`) — High Speed Over `UDP`
+
+`Hysteria2` is built on `QUIC` (`UDP`) and performs exceptionally well on high-latency or lossy links. `Hysteria2` has no `Protocol` tab; its settings live directly in the **`Stream`** tab:
+
+| `Stream` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Version`** | Protocol version (locked to `2`). | Leave at `2` |
+| **`UDP idle timeout (s)`** | How long an idle `UDP` session stays open (`2`–`600` seconds). | Default **`60` seconds** |
+| **`Masquerade`** | Serves a decoy web response to browsers or unauthorized scanners (`off`, `proxy`, `file`, `string`). | Enable **`proxy`** pointing to a legitimate public website (best anti-`DPI`). |
+| **`UDP Masks` (`Salamander`)** | Obfuscation layer on `QUIC` packets with `Type = Salamander (Hysteria2)` and `Password` (+ `Regenerate`). | **Keep enabled** and generate the password with `Regenerate` to mask the `QUIC` fingerprint. |
+| **`Sockopt` & `QUIC Params`** | Optional toggles for socket options and `QUIC` congestion windows. | Leave at defaults for normal use. |
+
+> **Critical MikroTik Note:** `Hysteria2` requires real `TLS` (panel `ACME` certificate) and runs over **`UDP`**, so you must create a **`udp`** `dst-nat` rule in `RouterOS` (or enable `Managed NAT`). It will not work on networks that block `UDP` entirely.
+
+---
+
+### E) `TUIC v5` (`tuic`) — Modern `UDP` Alternative to `Hysteria2`
+
+Powered by `tuic-server` with `BBR` congestion control in userspace (in `TUIC`, `Stream`, `Security`, and `Sniffing` are consolidated into the `Protocol` tab):
+
+| `Protocol` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Public Key` / `Private Key`** | `TLS` certificate paths (default `/root/cert.pem` and `/root/privkey.pem`) with `Set Cert from Panel`, `Auto Fill`, and `Clear`. | Click **`Set Cert from Panel`** to attach your panel `ACME` certificate. |
+| **`Congestion Control`** | Speed and congestion algorithm (`BBR`, `Cubic`, `New Reno`). | **`BBR`** |
+| **`ALPN` & `SNI`** | Negotiated protocol (`h3`, `spdy/3.1`) and your certificate domain. | `ALPN = h3` and `SNI` matching your certificate domain. |
+| **`UDP Relay Mode`** | How `UDP` packets are relayed. | **`Native (Recommended)`** |
+| **`Zero-RTT Handshake`** *(in `Advanced Settings`)* | Faster initial connection setup. | **OFF** on strict networks so the handshake remains standard. |
+| **`Log Level` & Timers** *(in `Advanced Settings`)* | Log level (`Info`), `Max Idle Time` (`15s`), `Auth Timeout` (`3s`), and `Max UDP Packet Size` (`1500`). | Panel defaults are well-balanced. |
+
+---
+
+### F) `AmneziaWG` (`amneziawg`) — Obfuscated Network-Layer Tunnel
+
+In `Mikrozia`, `AmneziaWG` runs **100% in userspace (`amneziawg-go`)** and requires no MikroTik kernel modules:
+
+| `Protocol` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Private Key` / `Public Key`** | Tunnel encryption keys (generated via `Regenerate`). | Generate with `Regenerate`. |
+| **`Subnet` / `Subnet CIDR`** | Internal IP range for tunnel clients (default `10.8.1.0` with `/24`). | Default (ensure it does not overlap with your router subnet such as `172.16.10.0/24`). |
+| **`MTU`** | Maximum packet size in bytes. | **`1280` to `1320`** (prevents packet fragmentation on constrained links). |
+| **`Primary DNS` / `Secondary DNS`** | Client `DNS` servers (default `8.8.8.8` and `8.8.4.4`). | `1.1.1.1` / `8.8.8.8` or your preferred `DNS`. |
+| **`Enable IPv6`** | Enables `IPv6` support (reveals `IPv6 Subnet` and `IPv6 External Interface`). | Enable only if you have working `IPv6`. |
+| **`Obfuscation Parameters` (`Jc..I5`)** | `WireGuard` packet obfuscation (`Jc`, `Jmin`, `Jmax`, `S1..S4`, `H1..H4`, `I1..I5`) + advanced timers (`HeaderProtectionKey`, `RandomTrailers`, `DisableCookies`). | Click **`Regenerate`** to populate randomized `v3.1` parameters. |
+
+---
+
+### G) `WireGuard` (`wireguard`)
+
+Provides `Secret Key`, `Public Key`, `Subnet` / `CIDR`, `MTU` (`1420`), `DNS`, and `No-kernel TUN` (always runs in userspace inside the container). **Because standard `WireGuard` lacks obfuscation, `DPI` detects and blocks it quickly on restricted networks**; prefer **`AmneziaWG`** for client access (reserve plain `WireGuard` for trusted server-to-server links).
+
+---
+
+### H) `MTProto` (`mtproto`) — Dedicated Telegram Proxy (`mtg-multi v1.17.0`)
+
+| `Protocol` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`FakeTLS domain (SNI)`** | Domain spoofed during the `Handshake` (default `www.cloudflare.com`). | Use a reputable public site (e.g., `aws.amazon.com` or `www.cloudflare.com`). |
+| **`Domain fronting IP / Port / PROXY`** | Forwards suspicious scanner probes to this real backend. | Fill in for stronger camouflage; `v2.5.0` blocks strangers from relaying to `CDN`s. |
+| **`Route through Xray`** | Reveals `Outbound Tag` so Telegram traffic exits through an `Xray` outbound. | Enable and attach a healthy `Outbound` if your server has trouble reaching Telegram directly. |
+| **`Public IPv4` / `Public IPv6`** | Public IP embedded in `tg://proxy?...` links (with `IP preference` defaulting to `prefer-ipv6`). | Enter your router's public `IP`. |
+| **`Max connections` / `Pending handshakes` / `Debug`** | Connection caps and debug logging (plus `Accept PROXY protocol`). | Keep defaults to protect router `RAM`. |
+
+---
+
+### I) Utility Protocols (`Mixed`, `HTTP`, `Tunnel`, `TUN`)
+
+- **`Mixed` (`mixed` — `SOCKS5 + HTTP`):** Includes an `Accounts` list (`Add` with `Username` / `Password`), `Auth` type (`password` / `noauth`), and `UDP` toggle. **Never expose without authentication on the public internet**; intended for internal router/LAN use.
+- **`HTTP` (`http`):** Simple `HTTP` proxy with `Accounts` (`Add` for `Username`/`Password`) and `Allow transparent`. For internal use only.
+- **`Tunnel / Dokodemo-door` (`tunnel`):** Transparent port forwarder (`Rewrite address`, `Rewrite port`, `Allowed network`, `Port Mapping`, and `Follow redirect`). Ideal for relaying a port between two servers *(no `Security` tab)*.
+- **`TUN` (`tun`):** Captures network-layer traffic (`Interface name` default `xray0`, Windows `Adapter type`, `MTU` default `1500`, `Gateway`, `DNS`, `User Level`, `Auto system routes`, `Auto outbounds interface`, Linux `System DNS to gateway`, and Windows `Block leaks (WFP)`). For specialized gateway scenarios.
+
+---
+
+## 4. `Advanced` Tab (Direct `JSON` Editor)
+
+The final tab in the inbound form is **`Advanced`**, which provides 4 sub-tabs: `All` (full inbound config), `Settings` (`settings` only), `Stream` (`streamSettings` only), and `Sniffing` (`sniffing` only). Use it whenever you need a newer `Xray-core` parameter that does not yet have a form field.
+
+---
+
+## 5. Interactive Protocol & Transport Selector
+
+If you are still deciding which combination fits your environment, use the interactive wizard below:
+
+<ProtocolWizard />
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 3: Transports & Security (XHTTP, REALITY, TLS)"
+    href="/docs/panel-guide/03-inbounds-transports-security"
+    description="Complete guide to XHTTP/XMUX, REALITY target scanner, Auto-Failover, FinalMask, and Sniffing."
+  />
+  <Card
+    title="Chapter 4: Clients, Groups & HWID"
+    href="/docs/panel-guide/04-clients-groups-hwid"
+    description="Create users on your inbound, configure traffic/time caps, and manage device limits."
+  />
+  <Card
+    title="Automated MikroTik NAT"
+    href="/docs/operations/routeros-nat"
+    description="Automatically open TCP and UDP inbound ports in RouterOS."
+  />
+</Cards>

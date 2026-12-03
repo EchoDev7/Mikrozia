@@ -1,0 +1,72 @@
+---
+title: Advanced Subscriptions, HWID & API Integration
+description: Practical guide to device limits (HWID) with Happ and Incy apps, Subscription link customization, and REST API automation in Mikrozia
+icon: KeyRound
+---
+
+For administrators managing a large user base or integrating external billing and bots, combining **device limits (`HWID`)**, the **Subscription server**, and **`API Tokens`** provides fine-grained control and full automation.
+
+![Client management, groups, and HWID limits in Mikrozia](/images/guide/03-clients-dark.png)
+
+---
+
+## Scenario 1: Preventing Account Sharing with `HWID` (`Happ` / `Incy`)
+
+`IP`-based limits alone are often unreliable on mobile networks because carrier `IPs` change frequently. `HWID` records a device's hardware identifier when it fetches the subscription link:
+
+| Setting | Panel Path | Explanation & Practical Tip |
+| --- | --- | --- |
+| **Enable `HWID` in Subscriptions** | `Panel Settings -> Happ / Incy` | Enable `HWID` header inspection and set a default device limit (e.g., `2`) |
+| **Per-Client Device Limit** | `Inbounds -> Client -> Device Limit` | Set `1` or `2` for standard users and `3` to `5` for family accounts (`0` means unlimited) |
+| **Manage & Remove Devices** | Client Profile -> Devices section | If a user switches phones, remove the old device with one click so the new phone can register |
+
+> **Client App Note:** Automatic `HWID` registration works in apps that send device identification headers when updating a `Subscription` (such as `Happ` and `Incy`). The subscription link must be served over valid `HTTPS` or a clean domain.
+
+---
+
+## Scenario 2: Customizing Subscription Links (`Subscription`)
+
+In `Panel Settings -> Subscription`, you can tailor how delivered links behave and appear so users can connect without confusion:
+
+- **Send Traffic & Expiry Metadata (`Subscription Headers`):** Apps like `v2rayNG`, `Hiddify`, `Happ`, and `Shadowrocket` read subscription headers to display remaining data and days directly inside the client app.
+- **Config Naming Pattern (`Remark Template`):** Use built-in template variables (such as inbound name, client name, and country emoji in `Managed Hosts`) to keep config names tidy inside the user's app.
+- **Automatic Client Refresh:** Set `Update Interval` (for example, `12` or `24` hours) so client apps automatically refresh their config list when you change ports or add new nodes.
+
+---
+
+## Scenario 3: Connecting Billing Systems or External Scripts with `API Token`
+
+Instead of logging in with the admin username and password in scripts, use an `API Token` from `Panel Settings -> API Tokens`:
+
+### Example `curl` Request (Listing Status or Inbounds)
+
+```bash title="Example REST API call with Bearer Token"
+curl -sS -H "Authorization: Bearer YOUR_MIKROZIA_API_TOKEN" \
+  "https://panel.example.com:2053/panel/panel/api/inbounds/list"
+```
+
+> **URL Structure:** If your panel `Web Base Path` is `/panel`, the API prefix is `https://DOMAIN:PORT/panel/panel/api/...`. The full list of endpoints is available in the `API Reference` section of the documentation.
+
+### `API` Integration Security Tips
+
+- Create a **separate token** for each external system (such as a billing bot, monitoring script, or `MCP`) so you can `Revoke` a single integration without affecting others.
+- Always send `API` requests over `HTTPS` and, where possible, restrict access in your firewall or reverse proxy to the billing server's `IP`.
+
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| User gets `HWID Limit Reached` | Registered devices have reached `Device Limit` | Open the client's details and remove old devices or raise the limit |
+| Client app does not show remaining traffic | A reverse proxy stripped custom subscription headers, or the client app is outdated | Ensure your proxy passes subscription headers and update the `Subscription` in the app |
+| `API` request returns `404` | `Web Base Path` is missing from the start of the `URL` | Prepend the base path configured in `Panel Settings -> General` before `/panel/api/...` |
+
+---
+
+## Related Pages
+
+- [Clients & Groups](/docs/panel-guide/04-clients-groups-hwid)
+- [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)
+- [AI Panel Management (MCP)](/docs/operations/ai-mcp)
+- [Reverse Proxy & Domain](/docs/operations/reverse-proxy)

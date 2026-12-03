@@ -1,0 +1,121 @@
+---
+title: Complete Panel Menu Map
+description: Comprehensive, unabridged guide to every menu, dropdown submenu, and option in the Mikrozia v2.5.0-mikrozia panel along with recommended anti-DPI and resilience profiles.
+icon: Map
+---
+
+This section is a **complete, beginner-friendly, unabridged guide** to every menu, tab, button, dropdown, and option inside the `Mikrozia` (`v2.5.0-mikrozia`) panel. Throughout every page in this guide:
+
+- **Exact English UI labels** for every section and field are provided so you can locate them immediately.
+- **Plain-language explanations** describe what each option does for newcomers.
+- **Related dependencies** ("if you enable this option, make sure to also configure that setting in the panel or `RouterOS`") are clearly called out.
+- Each section ends with **recommended configurations for anti-DPI resilience and stability** with technical rationale.
+
+![Mikrozia panel menu map and recommended anti-DPI profiles](/images/guide/panel-menus-map.jpg)
+
+---
+
+## 1. Complete Sidebar Menu Map
+
+All management sections in the `Mikrozia` sidebar are organized as follows:
+
+| Main Panel Menu | Key Submenus / Tabs | Purpose & Complete Guide |
+| --- | --- | --- |
+| `Overview` | `KPI` cards, live `veth` chart, `RouterOS` status, alerts, logs, and backup | [Chapter 1: Overview Dashboard](/docs/panel-guide/01-overview-dashboard) |
+| `Inbounds` | Add and manage inbounds, protocols, transports, `REALITY`, `TLS`, `FinalMask`, `Sniffing` | [Chapter 2: Basics & Protocols](/docs/panel-guide/02-inbounds-basics-protocols) and [Chapter 3: Transports & Security](/docs/panel-guide/03-inbounds-transports-security) |
+| `Clients` | User management, usage history, change log, bans, and device limits (`HWID`) | [Chapter 4: Clients, Groups & HWID](/docs/panel-guide/04-clients-groups-hwid) |
+| `Groups` | Group users and apply shared policies | [Chapter 4: Clients, Groups & HWID](/docs/panel-guide/04-clients-groups-hwid) |
+| `Nodes` | Manage multiple node servers (`Multi-Node`) and `mTLS` connections | [Chapter 4.5: Nodes & Hosts](/docs/panel-guide/nodes-hosts) and [Multi-Node Operations](/docs/operations/multi-node) |
+| `Hosts` | Define custom domains, ports, `SNI`, and clean `CDN` IPs for subscription output | [Chapter 4.5: Nodes & Hosts](/docs/panel-guide/nodes-hosts) and [Chapter 7: RouterOS, Subscriptions & Bots](/docs/panel-guide/07-settings-routeros-sub-bots) |
+| `Outbounds` | `Direct`, `Blackhole`, `WARP`/`NordVPN`/`PIA` outbounds, and `vpn://` import (`AmneziaWG`) | [Chapter 5: Outbounds, Routing & Xray Configs](/docs/panel-guide/05-xray-core-routing) |
+| `Routing` | Routing rules (`Basic Routing`, `Routing Rules`, and `Route Tester`) | [Chapter 5: Outbounds, Routing & Xray Configs](/docs/panel-guide/05-xray-core-routing) |
+| `Panel Settings` | Expandable submenu with `General` (and `Certificates` / `ACME`), `Authentication` (`2FA` & `MCP`), `RouterOS NAT`, `Telegram Bot`, `Email`, `Discord Bot`, `Subscription` | [Chapter 6: Panel, ACME & MCP](/docs/panel-guide/06-settings-panel-acme-mcp) and [Chapter 7: RouterOS, Subscriptions & Bots](/docs/panel-guide/07-settings-routeros-sub-bots) |
+| `Xray Configs` | Expandable submenu with 4 sections: `Basics`, `Balancers`, `DNS`, and `Advanced` (`JSON`) | [Chapter 5: Outbounds, Routing & Xray Configs](/docs/panel-guide/05-xray-core-routing) |
+| `API Docs` | Interactive `OpenAPI / Swagger` documentation and live `REST API` request tester | [Panel API Reference](/docs/reference/api) |
+| `Sponsors` / `Log Out` | Project sponsors and secure sign-out from the current session | [First Login & Hardening](/docs/guide/first-login) |
+
+![Overview dashboard and sidebar menu in Mikrozia](/images/guide/01-overview-dark.png)
+
+---
+
+## 2. Recommended Order for Reading & Setup (For Beginners)
+
+If this is your first time logging into the panel, follow this sequence so you do not miss any dependent settings:
+
+```mermaid
+flowchart LR
+    A["1. Login Security & RouterOS API"] --> B["2. First Inbound (VLESS + REALITY / XHTTP)"]
+    B --> C["3. Create Client & Subscription Link"]
+    C --> D["4. Configure Routing (Bypass & Security)"]
+    D --> E["5. SSL Certificates (ACME) & Bots"]
+```
+
+1. Complete the hardening checklist in [First Login](/docs/guide/first-login) and test the `RouterOS API` connection under `Panel Settings → RouterOS NAT`.
+2. Read Chapters 1 through 7 below in order and apply the recommended settings for your network environment.
+
+---
+
+## 3. Quick Summary: Best Combinations for Strict Networks
+
+If you want a stable, `DPI`-resistant setup without guesswork, choose one of the three profiles below based on your server and network conditions:
+
+| Goal & Network Condition | Best Combination in `Mikrozia` | Why It Works Well |
+| --- | --- | --- |
+| **Option 1 (No Domain / Direct)** | `VLESS` + `XHTTP` (`auto` mode) or `RAW/TCP` + `REALITY` (with `flow = xtls-rprx-vision` on `TCP` and port `443`) | Requires no domain purchase or `SSL` certificate; traffic looks identical to a genuine `TLS 1.3` connection to a major website, and `XHTTP` with `XMUX` makes packet-pattern fingerprinting much harder for `DPI`. |
+| **Option 2 (Behind a `CDN` like `Cloudflare`)** | `VLESS` or `Trojan` + `XHTTP` or `WebSocket` + `TLS` (with built-in panel `ACME` certificate) | When your router IP is rate-limited or restricted, routing through a clean `CDN` edge with `XHTTP` or `WebSocket` keeps connectivity reliable. |
+| **Option 3 (High Speed on Unstable Networks)** | `Hysteria2`, `TUIC v5`, or `AmneziaWG` (userspace) | `UDP`-based protocols like `Hysteria2` and `TUIC` excel under high latency and packet loss, while `AmneziaWG` provides an obfuscated network-layer tunnel (`Jc/Jmin/Jmax/S1/S2/H1..H4`) *(provided `UDP` is not blocked by the ISP)*. |
+
+<Callout type="warn">
+  **Important Note on Port `443` on MikroTik & Tunnel Conflicts:**
+  Port `443` has the most natural traffic profile for `REALITY` and `TLS` against `DPI`, but keep two critical MikroTik details in mind:
+  - **Avoid breaking `HTTPS` traffic for other tunnels:** If you write a manual `NAT` rule for port `443`, always include `in-interface` (your `WAN` interface) and `dst-address-type=local`; otherwise MikroTik will redirect all outbound `443` web traffic and other tunnels into the container. (When using **Managed NAT** in the panel, `dst-address-type=local` is applied automatically.)
+  - **Service conflicts & alternative ports:** If `SSTP`, `OpenVPN`, or `www-ssl` already uses port `443` on the same router, use another free port for `VLESS + REALITY` (such as `8443`, `9443`, or a high custom port — *keep `Target` on `443`*), and behind `Cloudflare` use supported ports such as `8443`, `2083`, `2087`, or `2096`.
+  - Also, if you are not using **Managed RouterOS NAT**, remember to forward each new `Inbound` port in `RouterOS` ([Automated MikroTik NAT](/docs/operations/routeros-nat) and [Ports & Firewall](/docs/reference/ports-firewall)).
+</Callout>
+
+---
+
+## 4. Complete Panel Guide Chapters (Menu by Menu)
+
+<Cards>
+  <Card
+    title="Chapter 1: Overview Dashboard"
+    href="/docs/panel-guide/01-overview-dashboard"
+    description="Live veth monitoring, RouterOS status cards, smart alerts, logs, and backup/restore."
+  />
+  <Card
+    title="Chapter 2: Inbounds — Basics & Protocols"
+    href="/docs/panel-guide/02-inbounds-basics-protocols"
+    description="Every basic field and all 13 protocols (VLESS, Trojan, Hysteria2, AmneziaWG, MTProto...)."
+  />
+  <Card
+    title="Chapter 3: Inbounds — Transports & Security"
+    href="/docs/panel-guide/03-inbounds-transports-security"
+    description="XHTTP/XMUX, RAW, WS, gRPC, REALITY (+ Auto-Failover), TLS, FinalMask, and Sniffing."
+  />
+  <Card
+    title="Chapter 4: Clients, Groups & HWID"
+    href="/docs/panel-guide/04-clients-groups-hwid"
+    description="Creating users, traffic/time limits, usage history, device limits (HWID), and groups."
+  />
+  <Card
+    title="Chapter 4.5: Nodes & Hosts"
+    href="/docs/panel-guide/nodes-hosts"
+    description="Multi-server management (Nodes/mTLS) and clean CDN IP overrides in subscriptions (Hosts)."
+  />
+  <Card
+    title="Chapter 5: Xray Core & Routing"
+    href="/docs/panel-guide/05-xray-core-routing"
+    description="Outbounds, vpn:// import, Routing rules, Balancers, DNS, and Reverse."
+  />
+  <Card
+    title="Chapter 6: Panel Settings, ACME & MCP"
+    href="/docs/panel-guide/06-settings-panel-acme-mcp"
+    description="General settings, authentication & 2FA, ACME SSL issuance, API tokens, and MCP server."
+  />
+  <Card
+    title="Chapter 7: RouterOS, Subscriptions & Bots"
+    href="/docs/panel-guide/07-settings-routeros-sub-bots"
+    description="RouterOS API connection, Managed NAT, SSH-free updates, Subscription, and Telegram/Discord bots."
+  />
+</Cards>

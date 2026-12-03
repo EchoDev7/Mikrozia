@@ -1,0 +1,125 @@
+---
+title: Panel Settings Part 1
+description: Complete guide to the first half of Panel Settings (General with 6 tabs and Authentication with 3 tabs) in Mikrozia v2.5.0-mikrozia with practical examples and security tips.
+icon: Lock
+---
+
+The **`Panel Settings`** menu in the sidebar expands into **7 submenus**: `General`, `Authentication`, `RouterOS NAT`, `Telegram Bot`, `Email`, `Discord Bot`, and `Subscription`. This chapter covers the first two—**`General`** and **`Authentication`**—with every tab and field ([Chapter 7](/docs/panel-guide/07-settings-routeros-sub-bots) covers the remaining five).
+
+<Callout type="info">
+  After editing any tab, click **`Save`** at the top of the page. For network and security changes (port, domain, `URI Path`, or `SSL` certificate), also click **`Restart Panel`** to apply them.
+</Callout>
+
+---
+
+## 1. `General` Submenu (6 Tabs)
+
+![General Panel Settings in Mikrozia](/images/guide/06-settings-dark.png)
+
+### Tab 1: `General`
+
+| `General` Tab Option | Beginner Explanation | Recommendation & Practical Example |
+| --- | --- | --- |
+| **`Listen IP`** | IP address the web panel binds to inside the container (blank = all interfaces). | Leave **blank** normally; set to `127.0.0.1` only if behind a `Reverse Proxy` (`Nginx`/`Caddy`) ([Reverse Proxy](/docs/operations/reverse-proxy)). |
+| **`Listen Domain`** | If set, the panel only accepts requests matching this hostname. | **Be careful:** if you access the panel by `IP` without a domain, leave this **blank** or IP access will be blocked! |
+| **`Listen Port`** | Web panel port (default `2053`, with a `Default` button). | **Example:** if `XUI_PORT` is set in `/container/envs` on RouterOS, `XUI_PORT` takes precedence; the easiest way to expose a different external port is via `dst-nat` in `RouterOS` ([First Login](/docs/guide/first-login)). |
+| **`URI Path`** | Base URL path for the panel login page (default `/`). | **Example:** change `/` to `/panel-x9k2/` so automated scanners hitting `https://domain:2053/` cannot locate the login screen. |
+| **`Session Duration`** | Admin login session lifetime in minutes (`60`–`525600`; default `360` minutes = 6 hours). | Default `360` is balanced and secure. |
+| **`Trusted proxy CIDRs`** | Proxy IP ranges (`127.0.0.1/32,::1/128`) trusted for reading the real admin IP. | Keep the default when behind a local `Nginx` reverse proxy. |
+| **`Reality scan candidates`** | List of 10 default `:443` targets used by the `REALITY` scanner in Inbounds ([Chapter 3](/docs/panel-guide/03-inbounds-transports-security)). | Add clean, low-latency domains close to your server. |
+| **`Panel Traffic Outbound`** | Selects which `Outbound` the panel itself uses for Telegram notifications, `Docker Hub` update checks, or `ACME` (default `Direct connection`). | **Example:** if your router cannot reach `api.telegram.org` directly due to network restrictions, create a relay `Outbound` in [Chapter 5](/docs/panel-guide/05-xray-core-routing) and select it here so bot notifications stay reliable. |
+| **`Pagination Size`** | Rows displayed per table page (`0`–`1000`; default `25`). | `25` or `50` works well. |
+| **`Restart Xray After Client Disable`** | Automatically restarts `Xray` when a client is disabled (ON by default). | Turn **OFF** if you want to avoid brief connection drops for other users when toggling one client. |
+| **`Language`** | Panel UI language (`English`, `فارسی`, etc.). | Choose your preferred language. |
+
+---
+
+### Tab 2: `Notifications`
+
+| `Notifications` Tab Option | Beginner Explanation | Recommendation & Example |
+| --- | --- | --- |
+| **`Expiration Date Notification`** | Days before a client expires to send an alert (`0` = disabled). | **Example:** set **`3`** to notify you/your user via Telegram or Email 3 days before expiry. |
+| **`Traffic Cap Notification`** | Remaining traffic threshold (`0`–`100 GB`) to trigger a low-data alert (`0` = disabled). | **Example:** set **`2`** (`GB`) to alert before a user runs completely out of quota. |
+
+---
+
+### Tab 3: `Certificates` (Issuing `SSL` Certificates with `ACME`)
+
+![ACME SSL certificate issuance and auto-renewal in Mikrozia](/images/guide/04-certificates-dark.png)
+
+In this tab you can issue free `Let's Encrypt` certificates directly inside the panel or view/enter existing certificate file paths (`/root/cert/...`):
+
+| `Certificates` Tab Option | Beginner Explanation | Recommendation & Example |
+| --- | --- | --- |
+| **`Validation Method`** | Domain ownership verification method: **`HTTP-01 (Port 80)`** or **`Cloudflare DNS-01 (Auto-Renew)`**. | If your domain uses Cloudflare DNS, choose **`Cloudflare DNS-01`** so certificates auto-check every 12 hours and renew without opening port `80`! |
+| **`Apply Certificate To`** | Which services use the certificate: `Panel + Subscription`, `Panel Only`, or `Subscription Only`. | **`Panel + Subscription`** (if both share the same domain). |
+| **`Domain Name` & `Email`** | Your domain/subdomain (e.g., `sub.yourdomain.com`) and optional email for `Let's Encrypt` alerts. | Point the domain to your router's `IP` (for `HTTP-01`, pause orange-cloud proxy temporarily; `DNS-01` works even with orange-cloud enabled). |
+| **`Automatically open Port 80 on MikroTik...`** *(conditional — `HTTP-01` only)* | Uses `RouterOS API` ([Installation](/docs/guide/installation)) to open port `80` for a few seconds during issuance and close it immediately after. | Keep **ON** if using `HTTP-01` with `RouterOS API` connected. |
+| **`Cloudflare API Token`** *(conditional — `DNS-01` only)* | Token created in `Cloudflare` with **`Zone:DNS:Edit`** permission. | **Example:** create a `Custom Token` in Cloudflare scoped strictly to `Zone -> DNS -> Edit` for your domain and paste it here. |
+| **`Issue Certificate` & `Issued ACME Certificates` List** | Issues the certificate immediately and lists active certs with expiration dates and `Renew` buttons. | Once issued, **`Public Key Path`** and **`Private Key Path`** populate automatically ([TLS Certificates Reference](/docs/config/ssl-certificates)). |
+
+---
+
+### Tab 4: `External Traffic`
+
+| `External Traffic` Tab Option | Beginner Explanation | Use Case |
+| --- | --- | --- |
+| **`External Traffic Inform`** | Enables sending usage webhooks to an external billing/accounting server. | Only for external billing integrations. |
+| **`External Traffic Inform URI`** | Target webhook `URL`. | Leave blank normally. |
+
+---
+
+### Tab 5: `Date and Time`
+
+| `Date and Time` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Time Zone`** | Panel display timezone (default `Local`). | Set to your preferred timezone (e.g., `UTC`, `Europe/Berlin`, or `Local`) alongside `NTP` on RouterOS ([Chapter 1](/docs/panel-guide/01-overview-dashboard)). |
+| **`Calendar Type`** | Panel calendar format (`Gregorian (Standard)` or `Jalali`). | Keep **`Gregorian (Standard)`** (or select `Jalali` if preferred). |
+
+---
+
+### Tab 6: `LDAP`
+
+Designed for organizations syncing employee accounts from **`Active Directory`** or **`OpenLDAP`**. Enabling **`Enable LDAP sync`** reveals connection settings (`LDAP host`, `LDAP port` default `389`, `Use TLS (LDAPS)`, `Skip TLS verification`, `Bind DN`, `Password`, `Base DN`), attribute mapping (`User filter`, `User attribute = mail`, `VLESS flag attribute`, `Truthy values`), and sync scheduling (`Sync schedule = @every 1m`, `Inbound tags`, `Auto create/delete clients`, default quota/expiry/`IP limit`). Home users do not need this tab.
+
+---
+
+## 2. `Authentication` Submenu (3 Tabs)
+
+### Tab 1: `Admin credentials`
+
+On `Mikrozia` for `RouterOS Container`, the admin username and password are controlled exclusively by `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` in `/container/envs` on RouterOS. Editing them in the UI is intentionally locked so credentials are never lost across image updates or container restarts (see [First Login](/docs/guide/first-login) for update commands).
+
+### Tab 2: `Two-factor authentication`
+
+Enabling **`Enable 2FA`** displays a `QR` code to scan with `Google Authenticator`, `Aegis`, or `Authy`. Future logins require a 6-digit one-time code in addition to your password. *(Note: ensure RouterOS `NTP` is enabled so `2FA` codes stay in sync.)*
+
+### Tab 3: `API Token` (`API` Tokens & `MCP` Server)
+
+| `API Token` Tab Option | Beginner Explanation | Security Recommendation & Example |
+| --- | --- | --- |
+| **`MCP server`** *(new in `v2.5.0`)* | **OFF** by default. When enabled, exposes `POST /panel/api/mcp` so AI assistants (such as `Claude Desktop`) can manage the panel via an `API Token`. | Keep **OFF** unless you actively use AI agents. *(In `Mikrozia`, `MCP` tools that mutate `Xray` binaries are disabled to preserve image immutability.)* |
+| **`+ New token` (`Name` & `Scope`)** | Creates a programmatic access token without sharing your admin password, across 3 scopes:<br/>1) `Administrator` (full access)<br/>2) `Monitoring` (read-only status and stats)<br/>3) `Node synchronization` (for [Nodes](/docs/panel-guide/nodes-hosts)) | **Example:** when connecting a secondary panel as a `Node`, issue a token with `Scope = Node synchronization` rather than `Administrator`! |
+| **Existing Tokens List** | Shows token name, `Scope`, creation time, enable/disable toggle, and `Delete` for instant revocation. | Delete any tokens you no longer use. |
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 5: Outbounds, Routing & Xray Configs (Previous)"
+    href="/docs/panel-guide/05-xray-core-routing"
+    description="Create an Outbound for Panel Traffic Outbound and configure routing rules."
+  />
+  <Card
+    title="Chapter 7: RouterOS NAT, Subscriptions & Bots (Next)"
+    href="/docs/panel-guide/07-settings-routeros-sub-bots"
+    description="Continue Panel Settings: MikroTik API, SSH-free updates, Subscription, and bots."
+  />
+  <Card
+    title="TLS Certificates & ACME"
+    href="/docs/config/ssl-certificates"
+    description="Technical details and CLI commands for ACME certificates on persistent /root/cert."
+  />
+</Cards>

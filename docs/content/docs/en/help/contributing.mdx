@@ -26,7 +26,7 @@ to you, consider supporting continued development:
 
 ## Translate the documentation
 
-This site is built for translation. Content lives under `content/docs/<locale>/`
+This site is built for translation. Content lives under `docs/content/docs/<locale>/`
 (`en`, `fa`, `ru`, `zh`), and untranslated pages **fall back to English**, so you
 can translate incrementally.
 
@@ -35,8 +35,8 @@ can translate incrementally.
 <Step>
 ### Copy a page
 
-Copy a page from `content/docs/en/...` to the same path under your locale, e.g.
-`content/docs/fa/guide/installation.mdx`.
+Copy a page from `docs/content/docs/en/...` to the same path under your locale, e.g.
+`docs/content/docs/fa/guide/installation.mdx`.
 </Step>
 
 <Step>
@@ -47,10 +47,9 @@ code, commands, environment variable names, protocol names, or share links.
 </Step>
 
 <Step>
-### Mind direction
+### Check links and text direction
 
-Persian (`fa`) renders right-to-left. Keep code blocks and links left-to-right
-(the layout already handles this), and check the page in both directions.
+Internal links in localized pages must start with `/<locale>/docs/...` (for example `/fa/docs/...`), while English pages use `/docs/...`. Persian (`fa`) renders right-to-left; keep code blocks and links left-to-right (the layout already handles this), and check the page in both directions.
 </Step>
 
 </Steps>

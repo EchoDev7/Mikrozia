@@ -1,0 +1,113 @@
+---
+title: Dashboard
+description: Complete guide to all cards, buttons, live veth throughput chart, RouterOS & NAT health strip, logs, and backup/restore on the Mikrozia Overview page.
+icon: LayoutDashboard
+---
+
+The **Overview** page is the first screen you see after signing in to `Mikrozia`. It is purpose-built to monitor both the **`Mikrozia` container** and the **`MikroTik RouterOS` host** side by side.
+
+![Overview dashboard in the Mikrozia panel](/images/guide/01-overview-dark.png)
+
+![4-part anatomy of the Overview dashboard](/images/guide/overview-anatomy.jpg)
+
+---
+
+## 1. Top Action Bar (`OverviewActionBar`)
+
+Across the top of the page, you will find live system status indicators and quick-action buttons:
+
+| Section / Button | Exact Function |
+| --- | --- |
+| **`Xray Status`** | Shows whether `Xray` is `Running`, `Stop`, or in `Error` state, along with the exact `Xray` version (e.g., `v26.11.9`). Click the adjacent dropdown to `Restart Xray` or `Stop Xray`. |
+| **Update Button (`Update Available` / Current Version)** | Displays the running panel version. When a newer image is published on `Docker Hub` and `RouterOS API` is connected, an update indicator appears; clicking it takes you directly to [`RouterOS` Settings → `Updates`](/docs/panel-guide/07-settings-routeros-sub-bots). |
+| **`RouterOS API Status`** | Displays the panel's connection state to MikroTik RouterOS (`Connected`, `Not Configured`, `Authentication Failed`, `Permission Denied`, or `Unreachable`). |
+| **`Logs`** | Opens the log viewer with 3 tabs: `Panel Logs`, `Xray Runtime Logs`, and `RouterOS Container Logs` (read directly from the router when `RouterOS API` is connected). Includes row count (`20`, `50`, `100`, `200`, `500`), log level (`info`, `debug`, `warning`, `error`), `Auto Refresh`, and download. |
+| **`Access Logs`** | *Appears only when `Access Log` is enabled in `Xray` settings or environment variables.* Shows recent client connections for troubleshooting. |
+| **`AmneziaWG Logs`** | *Appears only when at least one `AmneziaWG` inbound is configured.* Shows handshake status and `amneziawg-go` interface sessions. |
+| **`View Xray Config`** | Displays the live generated `JSON` configuration currently running in `Xray`, with copy and download buttons (ideal for verifying how `Routing` rules and `Outbounds` rendered). |
+| **`Backup / Restore`** | Opens the database backup and restore modal (detailed in Section 4 below and in [Backup & Restore](/docs/operations/backup-restore)). |
+| **`Restart Panel`** | Restarts only the panel web server (active `Xray` client connections stay online unless `Xray` also needs to apply changes). |
+| **`Restart Container`** | *Active only when `RouterOS API` is connected.* Sends a stop-and-start command for the entire container via the `RouterOS API`. |
+
+---
+
+## 2. Smart Alert Bar (`OverviewAlerts`)
+
+This bar stays **hidden** during normal operation to keep the dashboard clean, and appears only when an actionable issue is detected:
+
+- **Resource Pressure (`CPU` / `RAM` / `Disk`):** Warns when container CPU or memory usage crosses threshold limits.
+- **`RouterOS API` Error or `Managed NAT` Drift (`NAT Drift`):** If a managed `NAT` rule was accidentally deleted from the router or is out of sync with an inbound, a direct button takes you to [`RouterOS NAT` Settings](/docs/operations/routeros-nat).
+- **Expiring `SSL` Certificate:** Warns when fewer than 14 days remain before certificate expiration.
+- **Port `80` Left Open After `SSL` Setup:** Security reminder to close port `80` when no longer needed.
+- **Router & Container Clock Skew (`Clock Skew > 60s`):** For `REALITY`, `TOTP` (`2FA`), and `TLS` to work reliably, router and container clocks must not drift by more than 60 seconds. If you see this warning, enable the `NTP Client` on MikroTik RouterOS:
+
+```text
+/system/ntp/client/set enabled=yes servers=pool.ntp.org
+/system/clock/print
+```
+
+<Callout type="warn">
+  **Critical for `DPI` & `REALITY`:** If the MikroTik router clock is off by more than 1 minute, `REALITY` handshakes and `2FA` verification codes will fail. Always keep `NTP` enabled on RouterOS.
+</Callout>
+
+---
+
+## 3. `KPI Grid` (2×3 Cards) & Live Throughput Chart
+
+### 2×3 KPI Cards
+
+1. **`CPU`:** Container CPU utilization percentage, core count, and `Load Average`. Clicking opens `SystemHistoryModal`.
+2. **`RAM`:** Memory usage against the container limit (`memory-max` in `RouterOS`). `Mikrozia` automatically sets `GOMEMLIMIT` from the container `cgroup` to prevent `OOM` crashes.
+3. **`Clients`:** Total clients, currently online clients, and expired/depleted counts. Clicking navigates to [Client Management](/docs/panel-guide/04-clients-groups-hwid).
+4. **`Top Inbounds`:** Highest-traffic inbounds by recorded usage. Clicking navigates to [Inbound Management](/docs/panel-guide/02-inbounds-basics-protocols).
+5. **`Storage`:** Available disk space on the persistent/root container path.
+6. **`SSL Certificate`:** Status of the panel and subscription certificates (valid, expiring soon, or unconfigured). Clicking jumps directly to the Certificates tab in [Panel Settings & `ACME`](/docs/panel-guide/06-settings-panel-acme-mcp).
+
+### Live Throughput Card (`ThroughputCard — Overall Speed`)
+
+- Displays a live 60-second upload and download chart.
+- When `RouterOS API` is connected, this chart reads **the exact container `veth` interface traffic** from MikroTik (`/interface/monitor-traffic` and `/interface/print`), so `Sent / Received` counters match `WinBox` / `WebFig` and persist across image updates.
+- Shows window average (`Avg`) and peak throughput (`Peak ↓ / ↑`).
+
+### Infrastructure Health Strip (`SystemStrip`)
+
+Three informational columns sit at the bottom of the dashboard:
+1. **`RouterOS & Managed NAT Health`:** Router hardware model (e.g., `CHR x86_64` or `RB5009`), `RouterOS` version, and Managed `NAT` sync state.
+2. **`Uptime`:** Uptime for `Xray`, the container (`CT`), and the router (`RouterOS`).
+3. **`IP Addresses`:** Public `IPv4` and `IPv6` addresses with an **Eye** toggle button to mask IPs when taking screenshots.
+
+---
+
+## 4. `BackupModal` & Related Settings
+
+The backup modal provides two main actions:
+
+- **`Export Database`:** Downloads `x-ui.db` directly (in `SQLite` mode). In `PostgreSQL` mode, exports a `.sql` / logical dump and also offers migration export.
+- **`Import Database`:** Uploads a `.db` or `.dump` file and restarts the panel automatically.
+  - **`Keep Host Settings` checkbox:** Enabled by default. Keep this checked when restoring a backup from another server so you do not overwrite the current panel port, local certificate paths, or container network settings.
+
+<Callout type="info">
+  **Relationship with `MIKROZIA_ADMIN_*`:** In `Mikrozia`, the admin username and password are controlled by container environment variables (`MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD`). If you import an older database, the next container start automatically re-syncs the admin credentials from `MIKROZIA_ENV` so you are never locked out.
+</Callout>
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 2: Inbounds — Basics & Protocols"
+    href="/docs/panel-guide/02-inbounds-basics-protocols"
+    description="Step-by-step guide to creating your first inbound and comparing all 13 protocols."
+  />
+  <Card
+    title="Automated MikroTik NAT"
+    href="/docs/operations/routeros-nat"
+    description="Connect the dashboard to RouterOS API and synchronize NAT rules automatically."
+  />
+  <Card
+    title="Backup & Restore"
+    href="/docs/operations/backup-restore"
+    description="Safe Export and Import procedures for SQLite and PostgreSQL databases."
+  />
+</Cards>

@@ -7,6 +7,15 @@ icon: Wrench
 A checklist for the most common issues. When in doubt, raise the log level
 (`XUI_LOG_LEVEL=debug`) and check the panel and Xray logs.
 
+## Quick troubleshooting table
+
+| Symptom | Most likely cause | First recommended step |
+| --- | --- | --- |
+| Container never enters `Running` state | Persistent `Mount` error, low disk/RAM, or port conflict | Check `/container/print` and `/log/print where topics~"container"` |
+| `502 Bad Gateway` behind a reverse proxy | Proxy cannot reach `172.16.10.2:2053` or the port is closed | Verify router network path and `WebSocket` headers in your proxy |
+| Client cannot connect to an `Inbound` | Port conflict (e.g., `443` with `www-ssl`), missing `NAT` rule, or config mismatch | Run `Diagnostics` in `RouterOS NAT` and check `Transport`/`Security` |
+| `TLS` certificate issuance fails | Port `80` is closed (`HTTP-01`) or Cloudflare token lacks permissions (`DNS-01`) | Inspect `x-ui acme` logs and verify `Zone -> DNS -> Edit` permission |
+
 ## The panel won't start
 
 - Check the container state and logs in RouterOS:
@@ -53,8 +62,8 @@ A checklist for the most common issues. When in doubt, raise the log level
 - Decode the client's link with the
   [share-link inspector](/docs/config/share-links) and confirm every parameter.
 - Check the **transport and security match** on both ends.
-- Make sure the client hasn't hit its **traffic, expiry, or IP limit**.
-- Confirm your RouterOS policy reaches the inbound port inside the container.
+- Make sure the client hasn't hit its **traffic, expiry, or IP/device (`HWID`) limit**.
+- Check the `Diagnostics` tab in [Automatic RouterOS NAT Management](/docs/operations/routeros-nat) to verify the `Inbound` port does not conflict with router services and its `NAT` rule is active.
 
 ## RouterOS Container Logs
 
@@ -77,5 +86,11 @@ A checklist for the most common issues. When in doubt, raise the log level
 <Callout type="info">
   Still stuck? When reporting a problem, include the RouterOS version, the
   Mikrozia image tag, `/container/print detail`, and the relevant
-  `topics~"container"` log lines. Never include private keys or panel passwords.
+  `topics~"container"` log lines. Never include private keys, tokens, or panel passwords.
 </Callout>
+
+## Related pages
+
+- [CLI Commands Reference](/docs/reference/cli-commands)
+- [Automatic RouterOS NAT Management](/docs/operations/routeros-nat)
+- [Ports & Firewall](/docs/reference/ports-firewall)

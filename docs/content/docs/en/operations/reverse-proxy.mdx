@@ -1,55 +1,36 @@
 ---
-title: Reverse Proxy
-description: Serve the Mikrozia panel and subscription behind Nginx or Caddy on a separate proxy host, with RouterOS delivering traffic to the container.
+title: Reverse Proxy & Domain
+description: Serve the Mikrozia panel and subscription server behind Nginx or Caddy on a clean domain with HTTPS, WebSocket support, and practical RouterOS scenarios
 icon: Waypoints
 ---
 
-A reverse proxy lets you serve the panel and subscription on a clean domain with
-automatic HTTPS, and hide the real ports behind ports 80/443. The proxy runs
-outside the container, typically on another host.
+A `Reverse Proxy` lets you serve the admin panel and `Subscription` server on a clean domain and standard port `443` with automatic `HTTPS` certificates while keeping internal panel ports behind a protective layer.
 
-<Callout type="info">
-  The panel can now obtain its own certificate: the image ships a pinned ACME
-  client, so you can issue a certificate with HTTP-01 or Cloudflare DNS-01 and
-  the panel serves HTTPS by itself. See
-  [TLS certificates](/docs/config/ssl-certificates). A proxy host is optional —
-  it is useful when the panel must stay on a private address, or when a second
-  layer of caching and logging is wanted in front of it.
-</Callout>
+> If your panel is exposed directly on a domain and open port, `Mikrozia` includes a built-in `ACME` client and can issue certificates directly (see [TLS Certificates](/docs/config/ssl-certificates)). A reverse proxy is useful when you want the panel to stay on an internal `IP`, host multiple services on a single port `443`, or place an intermediate server (`VPS` / `CDN`) in front of the router.
 
-The proxy must reach the panel at its container address (`172.16.10.2:2053` in
-the beginner layout). Making that path work — including any port-forwarding or
-routing — is RouterOS policy that you configure; Mikrozia does not create it.
-See [Ports & firewall](/docs/reference/ports-firewall).
+---
 
-## Generate a config
+## Network & RouterOS Prerequisites
+
+- The proxy host (`Nginx` or `Caddy`) must be able to reach the panel `IP` and port (for example, `172.16.10.2:2053` in the standard container layout) or a forwarded port on the router.
+- Opening or forwarding traffic to the container is the administrator's responsibility in `RouterOS`; `Mikrozia` never modifies router firewall or routing rules automatically. See [Ports & Firewall](/docs/reference/ports-firewall) for details.
+- For live dashboard updates, the proxy must forward `WebSocket` `Upgrade` and `Connection` headers.
+
+---
+
+## Configuration Generator
+
+To quickly generate an `Nginx` or `Caddy` config tailored to your domain, port, and panel base path, use the builder below:
 
 <ReverseProxyGenerator />
 
-<Callout type="info">
-  The panel uses WebSockets for live updates, so the proxy must pass the
-  `Upgrade`/`Connection` headers (the Nginx output above already does). Caddy
-  handles WebSocket upgrades automatically.
-</Callout>
+---
 
-## Nginx + certificate
+## Practical Scenarios
 
-With Nginx, the proxy host needs a certificate for the public domain. Obtain it
-with the CA's own tooling on the proxy host (outside the Mikrozia container) —
-`certbot` (or `acme.sh`) is the usual choice — and reference it in the server
-block:
+### Scenario 1: Serving Panel & Subscription on One Server with `Caddy` (Simplest)
 
-```bash title="certbot"
-certbot certonly --nginx -d panel.example.com
-```
-
-Reload Nginx after installing the certificate, and set up automatic renewal
-(`certbot renew` runs on a timer by default).
-
-## Caddy
-
-Caddy obtains and renews certificates for you — point a Caddyfile at the panel
-and it just works:
+`Caddy` automatically obtains and renews `TLS` certificates and supports `WebSocket` without extra configuration:
 
 ```text title="Caddyfile"
 panel.example.com {
@@ -57,26 +38,70 @@ panel.example.com {
         header_up X-Real-IP {remote_host}
     }
 }
+
+sub.example.com {
+    reverse_proxy 172.16.10.2:2096 {
+        header_up X-Real-IP {remote_host}
+    }
+}
 ```
 
-## Tips
+### Scenario 2: Using `Nginx` with `Certbot`
 
-- Keep the panel's **web base path** even behind a proxy; defense in depth.
-- If you terminate TLS at the proxy, you may want `XUI_SKIP_HSTS=true` on the
-  panel — see the [environment variables reference](/docs/reference/env-vars).
-- Proxy the [subscription](/docs/config/subscription) server too, so its contents
-  are served over HTTPS.
+On the proxy server (outside the `Mikrozia` container), obtain a certificate with `certbot` first:
 
-## Superseded: the RouterOS-owned reverse-proxy certificate flow
+```bash title="certbot"
+certbot certonly --nginx -d panel.example.com -d sub.example.com
+```
 
-Earlier guidance asked you to terminate TLS on RouterOS itself with a
-RouterOS-owned certificate, or to run a certificate issuer on the router, and to
-import that certificate into the container. That flow is retired from the
-current documentation: certificates are issued by the bundled ACME client and
-stored under `/root/cert`, and Mikrozia never imports a RouterOS private key
-into the container.
+Then in the `location` block matching your panel base path (such as `/panel`), configure the `WebSocket` and `X-Forwarded-Proto` headers:
 
-Existing installations that still use the old flow keep working untouched — an
-image update deletes and rewrites nothing. If you want to move to the supported
-path, issue a certificate with the bundled client (or import your own) and
-point the panel at it.
+```nginx title="/etc/nginx/sites-available/mikrozia.conf"
+location /panel {
+    proxy_pass http://172.16.10.2:2053;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+### Scenario 3: Placing the Panel Behind `Cloudflare`
+
+- If your panel domain is proxied (`Orange Cloud`) in `Cloudflare`, set Cloudflare's `SSL/TLS` mode to `Full (strict)`.
+- Keep your `Web Base Path` non-guessable in the panel or proxy config and enable two-factor authentication (`2FA`).
+
+---
+
+## Key Options & Settings
+
+| Option / Variable | Beginner-Friendly Explanation | Recommendation & Real Example |
+| --- | --- | --- |
+| `Web Base Path` | Secret panel login path appended to the URL | Change it even behind a proxy (e.g., `/my-secret-panel/`) |
+| `XUI_SKIP_HSTS` | Disables the panel's `HSTS` header when `TLS` is terminated at the proxy | `XUI_SKIP_HSTS=true` in [Environment Variables](/docs/reference/env-vars) |
+| `Subscription Port` | Separate subscription server port for serving links over `HTTPS` | Forward to `sub.example.com` (see [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)) |
+| `WebSocket Headers` | Passes live panel traffic and node status updates | `proxy_http_version 1.1` and `Upgrade` in `Nginx`; automatic in `Caddy` |
+
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| Panel loads but charts or live status do not update | `WebSocket` headers are missing in `Nginx` | Add `proxy_http_version 1.1` and `Upgrade` / `Connection "upgrade"` to `location`, then run `nginx -s reload` |
+| `502 Bad Gateway` error | The proxy server cannot reach the container `IP:Port` | Verify connectivity from the proxy host to `172.16.10.2:2053` and check `RouterOS` `NAT`/firewall rules |
+| `Too Many Redirects` loop | `Cloudflare` `SSL` is set to `Flexible` while the origin serves `HTTPS` | Set `Cloudflare SSL` mode to `Full (strict)` |
+| `404` on panel links | `proxy_pass` in `Nginx` has a trailing `/` or mismatched base path | Omit the trailing slash in `proxy_pass http://172.16.10.2:2053;` so the full path is preserved |
+
+---
+
+## Related Pages
+
+- [TLS Certificates & ACME](/docs/config/ssl-certificates)
+- [Ports & Firewall](/docs/reference/ports-firewall)
+- [Environment Variables Reference](/docs/reference/env-vars)
+- [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)
+- [Automated MikroTik NAT Management](/docs/operations/routeros-nat)

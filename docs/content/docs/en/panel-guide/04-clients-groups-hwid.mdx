@@ -1,0 +1,138 @@
+---
+title: Clients & Groups
+description: Complete guide to the Clients and Groups pages in Mikrozia v2.5.0-mikrozia — filters, columns, Add Client form (Basics, Credentials, Links), Client Information & usage history, and HWID limits.
+icon: Users
+---
+
+The **Clients** page in `Mikrozia` is your central user-management hub. Every client is identified by a unique **Email / ID** and can be attached to multiple `Inbounds` simultaneously (for example, `VLESS`, `Hysteria2`, and `AmneziaWG`) while sharing a single traffic quota and expiration date.
+
+![Clients management page in Mikrozia](/images/guide/03-clients-dark.png)
+
+---
+
+## 1. Status Bar, Search, Filters, Columns & Bulk Actions
+
+At the top of `Clients`, 6 quick-status pills (`CLIENTS`, `ONLINE`, `ENDED`, `DEPLETING`, `DISABLED`, `ACTIVE`) let you filter the table in one click.
+
+| Top Bar Tool in `Clients` | Beginner Explanation | Everyday Use |
+| --- | --- | --- |
+| **`Add Clients`** | Opens the new client form (`ClientFormModal`). | Creating a single user. |
+| **`More`** *(bulk actions menu)* | 6 actions: `Add Bulk` (batch creation), `Export clients`, `Import clients`, `Reset all client traffic`, `Delete depleted`, and `Delete unattached clients`. | Creating e.g. 50 accounts at once or cleaning up expired/depleted users. *(Selecting multiple rows also reveals `Attach/Detach Inbounds`, `Add to Group`, `Enable/Disable`, and `Adjust`.)* |
+| **`Search` & `Filter`** | Quick search plus advanced filtering by `Status`, `Protocol`, `Inbounds`, `Group`, `Expiry` range, `Traffic (GB)` range, `Auto Renew`, `Telegram user ID`, and `Comment`. | Finding all users in a group or accounts nearing expiration. |
+| **`Columns`** *(new in `v2.5.0`)* | Toggle 8 table columns (`Actions`, `Enabled`, `Online`, `Attached inbounds`, `Traffic`, `Speed`, `Remaining`, `Duration`). | Decluttering the table on mobile or smaller screens. |
+| **`Sort`** | 9 sort modes (`Oldest/Newest first`, `Recently updated`, `Recently online`, `Email A→Z / Z→A`, `Most traffic`, `Highest remaining`, `Expiring soonest`). | Identifying top consumers or soon-to-expire accounts. |
+
+<Callout type="info">
+  **Automatic Row Tinting (`v2.5.0`):** Rows for depleting, depleted, or expired clients are subtly tinted so you can spot their status at a glance.
+</Callout>
+
+---
+
+## 2. Add / Edit Client Form (`ClientFormModal`)
+
+This form contains 3 tabs: **`Basics`**, **`Credentials`**, and **`Links`**.
+
+### Tab 1: `Basics`
+
+| `Basics` Tab Option | Beginner Explanation | Recommendation & Related Notes |
+| --- | --- | --- |
+| **`Email`** *(+ `Regenerate`)* | Unique user identifier across the panel (no spaces, `/`, or `.`). | Changing the email during edit preserves and migrates **usage and change history** to the new name. |
+| **`Traffic Limit (GB)`** | Total data cap in GB (`0` = unlimited). | Set a sensible quota for fair usage. |
+| **`HWID Limit`** | Maximum number of devices allowed to fetch the subscription link (`0` = unlimited). | **Recommended:** Set **`2`** or **`3`** so a user can connect on their phone and laptop *(enforced on the `Subscription` link)*. |
+| **`Start After First Use`** | Changes `Expiry` to **`Duration (days)`** so the countdown starts **only on the user's first real connection**. | Ideal for pre-generated accounts handed out days later. |
+| **`Expiry` / `Duration (days)`** | Exact expiration date (or days after first connection). | Leave blank for no time limit. |
+| **`Traffic Reset`** | Automatically resets usage on `Never`, `Hourly`, `Daily`, `Weekly`, or `Monthly` schedules. | Selecting `Monthly` reveals **`Monthly reset day`** (`1`–`31`). |
+| **`Auto renewal`** | Automatic account renewal: `Disabled`, `Fixed interval (days)`, `Calendar weekly`, or `Calendar monthly`. | `Fixed interval` reveals **`Auto Renew (days)`**, **`Max renewals`** (`0` = unlimited), and a renewal preview date. |
+| **`Comment` & `Group`** | Admin notes and membership in a `Group` (`Groups`). | Great for organizing customers or resellers. |
+| **`Host Rule Override`** | Assigns a specific `Hosts` rule to this user only (overriding the global rule). | Keep on `Default (inbound rule)` normally. |
+| **`Attached inbounds`** *(required)* | Multi-select of inbounds this user can access (with `Select all` / `Clear all`). | **Attach at least 2 inbounds** (e.g., one `VLESS + REALITY` and one `CDN` or `Hysteria2`) from [Chapter 2](/docs/panel-guide/02-inbounds-basics-protocols) and [Chapter 3](/docs/panel-guide/03-inbounds-transports-security) so users have an automatic fallback if one path is disrupted. |
+| **`Enabled`** | Enables or disables this user across all attached inbounds. | Keep **ON** when creating a new user. |
+
+---
+
+### Tab 2: `Credentials`
+
+| `Credentials` Tab Option | Beginner Explanation | Recommendation & Notes |
+| --- | --- | --- |
+| **`UUID`** *(+ `Regenerate`)* | Unique encryption identifier for `VLESS` and `VMess` users. | Generate via `Regenerate` and leave as-is. |
+| **`Password`** *(+ `Regenerate`)* | Password for `Trojan`, `Shadowsocks`, and `TUIC`. | Ignored for `VLESS`/`VMess`. |
+| **`Subscription ID`** *(+ `Regenerate`)* | Unique key for the user's `Subscription` URL, also used as the **Telegram bot invite code** ([Telegram Bot](/docs/operations/telegram-bot)). | **Never leave blank**; in `v2.5.0`, an empty ID returns no subscription. |
+| **`Hysteria Auth`** *(conditional)* | Dedicated authentication secret; *appears when a `Hysteria2` inbound is attached.* | Generate via `Regenerate`. |
+| **`Flow`** | `XTLS` flow control for `VLESS` over `RAW/TCP`. | Set to **`xtls-rprx-vision`** for `VLESS + RAW + REALITY/TLS` (unless `Disable Flow` was enabled in [Chapter 2](/docs/panel-guide/02-inbounds-basics-protocols)); leave `None` for `XHTTP` and `WebSocket`. |
+
+*(Note: When `WireGuard`, `AmneziaWG`, or `MTProto` inbounds are attached, their protocol-specific fields—such as tunnel keys, `Tunnel KeepAlive` recommended at `20`–`25` seconds, or Telegram `Secret`—also appear here.)*
+
+---
+
+### Tab 3: `Links`
+
+Use **`Add External Link`** (single config) or **`Add External Subscription`** (full subscription URL) to bundle external servers or secondary panels—each with its own name, prefix, and independent expiration—into the user's subscription page.
+
+---
+
+## 3. `QR Code` Modal (Subscription & Individual Configs)
+
+Clicking the **`QR Code`** icon under `ACTIONS` opens a modal with tabs tailored to the client's attached inbounds and subscription settings:
+
+| Tab Inside `QR Code` Modal | Beginner Explanation | Notes & Dependencies |
+| --- | --- | --- |
+| **`Subscription`** | Primary subscription URL with `QR Code` and copy button. Offers **`Standard`** and **`Happ`** (encrypted link for the `Happ` app with `Regenerate`). | *Appears only when `Subscription` is enabled in [Subscription Settings](/docs/panel-guide/07-settings-routeros-sub-bots) and the client has a `Subscription ID`.* (`Happ` mode requires enabling it in those settings.) |
+| **`Subscription (JSON)`** | Structured `JSON` subscription output with `QR Code`. | Shown only when `Subscription JSON` is enabled in Subscription Settings. |
+| **Per-Inbound Config Tabs** | One tab per attached inbound (`VLESS`, `Trojan`, `VMess`, `Shadowsocks`, `Hysteria2`) labeled with protocol/transport/security. | *Note:* Very long post-quantum links (`VLESS Encryption ML-KEM-768` from [Chapter 2](/docs/panel-guide/02-inbounds-basics-protocols)) display copyable text instead of a `QR Code`. |
+| **`WireGuard Config` / `AmneziaWG Config` / `TUIC Config`** | Ready-to-use config file (`.conf` for `WireGuard`/`AmneziaWG`, `.yaml` for `TUIC`) with **Download** and `QR Code`. | Shown only when attached to one of these protocols. |
+
+---
+
+## 4. `Client Information` Modal, `HWID` Management & Usage History
+
+Each row in `ACTIONS` has 5 buttons: `QR Code`, `Client Information`, `Reset Traffic`, `Edit`, and `Delete`. Clicking **`Client Information`** (or using the Edit modal footer) opens key management tools:
+
+| Section / Button | Exact Function |
+| --- | --- |
+| **`IP Log`** | Lists IPs recently connected to this account *(in `Mikrozia`, this is `Xray`-level monitoring only and never creates `RouterOS` firewall rules; see [RouterOS Installation](/docs/guide/installation))*. |
+| **`HWID Devices`** | Lists every phone or computer that fetched the subscription link, with options to **Delete** or **Block** (new in `v2.5.0`) an offending device. |
+| **`SUB` & Inbound Links** | Quick copy, file download, or `QR Code` for the primary subscription and individual inbound configs. |
+| **`Usage & change history`** *(new in `v2.5.0`)* | Displays **`Lifetime Traffic`**, up to **100 `Past Cycles`** across resets or auto-renewals, and up to **200 `Change Log` entries** recording the source (panel, bulk action, Telegram bot, or auto-renewal). |
+| **`Reset Traffic`** | Resets current-cycle usage to zero and reactivates a depleted account. |
+
+---
+
+## 5. `Groups` Menu
+
+From `Groups` in the sidebar, you can organize clients by customer, reseller, or service tier:
+- **Top summary cards:** `TOTAL GROUPS`, `CLIENTS WITH A GROUP`, `TOTAL UPLOAD / DOWNLOAD`, and `TOTAL TRAFFIC`.
+- **`Add Group` button:** Create a group with a `Name` and add/remove clients to track aggregated traffic per group.
+
+---
+
+## 6. Best Practices for Client Management
+
+1. **Prefer `HWID Limit` over strict `IP` limits:** On mobile networks, client IP addresses change constantly across cell towers and airplane-mode toggles. `HWID Limit = 2` or `3` prevents link sharing without disrupting legitimate users.
+2. **Distribute `Subscription` links instead of raw single links:** If a target or port needs updating—or if `REALITY Auto-Failover` ([Chapter 3](/docs/panel-guide/03-inbounds-transports-security)) switches targets—users only need to refresh their subscription in `v2rayNG`, `Happ`, `Shadowrocket`, or `Hiddify` to receive the working config.
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 3: Transports & Security (Previous)"
+    href="/docs/panel-guide/03-inbounds-transports-security"
+    description="XHTTP, REALITY Auto-Failover, TLS, FinalMask, and Sniffing."
+  />
+  <Card
+    title="Chapter 5: Xray Core & Routing (Next)"
+    href="/docs/panel-guide/05-xray-core-routing"
+    description="Configure Outbounds (vpn:// import), Routing rules, Balancers, and DNS."
+  />
+  <Card
+    title="Chapter 7: RouterOS, Subscriptions & Bots"
+    href="/docs/panel-guide/07-settings-routeros-sub-bots"
+    description="Configure Subscription pages, Hosts domains, and Telegram bot Subscription IDs."
+  />
+  <Card
+    title="Complete Panel Menu Map"
+    href="/docs/panel-guide"
+    description="Return to the main index of the Mikrozia panel guide."
+  />
+</Cards>

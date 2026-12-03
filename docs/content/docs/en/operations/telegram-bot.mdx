@@ -1,126 +1,108 @@
 ---
 title: Telegram Bot
-description: Connect a Telegram bot to Mikrozia for commands, periodic reports, event alerts (login, CPU, node up/down), backups, and client self-service.
+description: Connect the Telegram bot to Mikrozia for remote management, automated backups, real-time alerts, periodic reports, and client self-service
 icon: Send
 ---
 
-Mikrozia can drive a Telegram bot for monitoring, alerts, backups, and remote
-management. Admins get full control; regular users (linked by Telegram ID) can
-check their own usage and links.
+`Mikrozia` includes a full-featured built-in Telegram bot for both **administrators** (server management, client creation, automated backups, and real-time alerts) and **end users** (checking traffic usage, expiration date, subscription link, and `QR Code`).
 
-<Callout type="info">
-  Looking for news and community support? Join the official Telegram channel
-  [@XrayUI](https://t.me/XrayUI). That's separate from the bot below, which you
-  run yourself to manage your own panel.
-</Callout>
+![Overview of Mikrozia settings and bot integrations](/images/guide/06-settings-dark.png)
 
-## Set it up
+---
+
+## Step 1: Create the Bot & Find Your Admin ID
 
 <Steps>
 
 <Step>
-### Create a bot
+### Create a Bot with `BotFather`
 
-Message [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the **bot
-token**.
+Message `@BotFather` on Telegram, send `/newbot`, choose a display name and username, and copy the **Bot Token**.
 </Step>
 
 <Step>
-### Find your Telegram ID
+### Find Your Numeric `Telegram User ID`
 
-Get your numeric Telegram user ID (the bot's own `/id` command reports it once
-connected). This is your **admin** ID.
+Retrieve your Telegram account's numeric ID (for example, via `/id` after connecting the bot or using an ID lookup bot). This number is your `Admin Chat ID`.
 </Step>
 
 <Step>
-### Configure the panel
+### Configure in `Panel Settings`
 
-In Panel Settings, enable the Telegram bot and set the **token** and **admin chat
-ID(s)** (comma-separated). Save, then message your bot.
-
-To send notifications into a specific topic of a forum supergroup, append the
-topic ID after a colon, e.g. `-1001234567890:42`. The topic ID is the number
-after the chat in a topic message link (`https://t.me/c/1234567890/42/…`). Leave
-the topic off (or use `1`) for the General topic.
+Open `Panel Settings -> Telegram Bot` (`/panel/settings#telegram`), turn on `Enable Telegram Bot`, enter your `Bot Token` and `Admin Chat ID`, and save.
 </Step>
 
 </Steps>
 
-Validate your token, admin IDs, and report schedule before pasting them into the
-panel:
+> **Posting to a Supergroup Topic:** To send reports to a specific topic in a Telegram forum supergroup, append the topic ID after a colon to the group ID—for example, `-1001234567890:42` (use `1` or omit the colon for the `General` topic).
+
+---
+
+## Bot Configuration Validator
+
+Before entering your token, admin IDs, and report schedule in the panel, you can validate them using the helper below:
 
 <TelegramSetupHelper />
 
-## Commands
+---
 
-These appear in the Telegram command menu: `/start`, `/help`, `/status`, `/id`.
-Additional commands:
+## Full Bot Settings in the Panel (`Panel Settings -> Telegram Bot`)
 
-| Command            | Who    | Action                                                       |
-| ------------------ | ------ | ------------------------------------------------------------ |
-| `/start`           | anyone | Greeting and the menu of inline buttons; an unlinked account gets only its Telegram ID |
-| `/help`            | both   | The menu of inline buttons                                   |
-| `/status`          | both   | Confirm the bot is alive                                     |
-| `/id`              | anyone | Show your Telegram numeric ID                                |
-| `/usage <arg>`     | both   | Admins search clients; users look up their own usage         |
-| `/inbound <remark>`| admin  | Show an inbound's details                                    |
-| `/restart`         | admin  | Restart Xray                                                 |
+| Option | Beginner-Friendly Explanation | Recommendation & Real Example |
+| --- | --- | --- |
+| `Telegram Bot Token` | Token obtained from `@BotFather` | `123456789:AAH...` |
+| `Telegram Bot Chat ID` | Numeric ID of the admin, group, or channel (separate multiple IDs with commas `,`) | `123456789` or `-1001234567890:42` |
+| `Telegram Bot Run Time` | Schedule for automatic periodic reports (`Cron` or preset expression) | `@daily` or `0 9 * * *` (daily at 09:00) |
+| `Telegram Bot Backup` | Automatically attach the database file and `config.json` to periodic reports | Turn `ON` for daily off-router backups |
+| `Notification Events` | Select real-time alert events (`Login`, `CPU`/`RAM` usage, `Node` status) | Enable at least `Login` and `Node Down` |
+| `Language` | Language for bot menus and messages | `en` (English) or `fa` |
 
-A user is a Telegram account linked to at least one client. Any other account
-can run only `/start` and `/id`; the bot ignores its other commands and
-button taps. To link a customer, tap **Invite Link** on the client's card in the bot and
-send them the `t.me` link: the first account to open it is linked to every
-client that shares that Subscription ID. The Subscription ID is the invite code,
-so keep it long and random. Each account gets five claim attempts an hour, and
-admins are notified when one runs out.
+---
 
-Admins also get inline-button flows for server usage, sorted traffic reports,
-resetting traffic, DB backups, ban logs, listing inbounds/clients, online
-clients, "depleting soon", and a full **add-client** wizard. Regular users get
-buttons for their own usage, subscription links, individual links, and QR codes.
+## Bot Commands
 
-## Reports & alerts
+| Command | Access Level | Function |
+| --- | --- | --- |
+| `/start` | Everyone | Shows the welcome message and button menu; unlinked accounts see only their ID |
+| `/help` | Admin & User | Displays the interactive help menu |
+| `/status` | Admin & User | Shows bot and server status |
+| `/id` | Everyone | Displays your numeric Telegram `User ID` |
+| `/usage <arg>` | Admin & User | Admins search clients; users view their own usage |
+| `/inbound <remark>` | Admin | Shows full details of an `Inbound` |
+| `/restart` | Admin | Restarts the `Xray` core |
 
-- **Periodic report** — on the `tgRunTime` schedule (default `@daily`), the bot
-  sends admins server usage (host, versions, uptime, load, memory, online
-  clients, traffic), a list of exhausted/expiring clients, and — if
-  `tgBotBackup` is on — a database + Xray config backup. Clients linked by
-  Telegram ID get their own expiry/quota warnings.
-- **Event alerts** — selected by `tgEnabledEvents` (default `login.attempt,cpu.high`):
+---
 
-  | Event           | When                                                    |
-  | --------------- | ------------------------------------------------------- |
-  | `login.attempt` | A panel login succeeds or fails (with IP and username)  |
-  | `cpu.high`      | CPU exceeds `tgCpu` percent (default 80)                |
-  | `memory.high`   | Memory exceeds `tgMemory` percent (default 80)          |
-  | `xray.crash`    | Xray-core crashes                                       |
-  | `outbound.down` / `outbound.up` | An outbound goes down / recovers        |
-  | `node.down` / `node.up`         | A node goes offline / comes back        |
+## Practical Scenarios
 
-The warning lead times come from `expireDiff` (days before expiry) and
-`trafficDiff` (GB of quota remaining); both default to `0` (off).
+### Scenario 1: Self-Service Client Binding (`Client Self-Service`)
 
-## Settings
+1. In the panel or admin bot menu, open the target client card and click **Invite Link**.
+2. Send the generated `t.me/...` link to your user.
+3. The first Telegram account that opens the link and presses `Start` is automatically bound to all clients sharing that `Subscription ID`.
+4. From then on, the user can send `/start` to view only their own traffic usage, remaining days, subscription link, and `QR Code`.
+5. For security, failed binding attempts are rate-limited to **5 attempts per hour**, and admins are alerted on suspicious attempts.
 
-| Setting        | Default                    | Meaning                                        |
-| -------------- | -------------------------- | ---------------------------------------------- |
-| `tgBotEnable`  | `false`                    | Master on/off.                                 |
-| `tgBotToken`   | _(secret)_                 | Bot API token.                                 |
-| `tgBotChatId`  | _(none)_                   | Comma-separated **admin** Telegram IDs; `chatId:topicId` targets a forum topic. |
-| `tgBotProxy`   | _(none)_                   | `socks5://`, `http://`, or `https://` proxy.   |
-| `tgBotAPIServer` | _(default)_              | Custom Telegram Bot API server.                |
-| `tgRunTime`    | `@daily`                   | Report schedule (cron / `@daily` / `@every …`).|
-| `tgBotBackup`  | `false`                    | Attach a DB backup to the periodic report.     |
-| `tgCpu` / `tgMemory` | `80` / `80`          | CPU / memory alert thresholds (percent).       |
-| `tgLang`       | `en-US`                    | Bot language.                                  |
-| `tgEnabledEvents` | `login.attempt,cpu.high`| Which events to deliver.                       |
+### Scenario 2: Nightly Backups + Admin Login Alerts
 
-<Callout type="warn">
-  The bot token controls your bot — keep it secret and only add **trusted** admin
-  chat IDs. Login alerts never include passwords.
-</Callout>
+- Enable `Telegram Bot Backup` and set `Run Time` to `@daily` so a complete backup is delivered to your Telegram every night.
+- Also enable `Login` notifications so every web panel login immediately reports the source IP and timestamp in Telegram.
 
-<Callout type="info">
-  Email (SMTP) notifications mirror the same events (`smtpEnabledEvents`) if you'd
-  rather receive alerts by email — configure SMTP in Panel Settings.
-</Callout>
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| Bot does not reply to `/start` | Outbound access to `api.telegram.org` is blocked on the router/server network, or the token is wrong | Verify outbound connectivity to Telegram from the router; if restricted, configure a `Proxy` / `Outbound` for bot traffic in `Mikrozia` |
+| User could not bind via invite link | `Subscription` is disabled for the client, or the link was already redeemed | Confirm the client has a valid `Sub ID` and that nobody else already opened the `t.me` link |
+| Group alerts are not delivered | Bot is not a member/admin in the group, or `Chat ID:Topic` format is wrong | Promote the bot to admin in the supergroup and prefix the group ID with `-100` |
+
+---
+
+## Related Pages
+
+- [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)
+- [Backup & Restore](/docs/operations/backup-restore)
+- [Discord Bot](/docs/operations/discord-bot)
+- [Multi-Node, mTLS & CDN](/docs/operations/multi-node)

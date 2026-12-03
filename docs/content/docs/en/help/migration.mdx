@@ -4,6 +4,14 @@ description: Move Mikrozia to another RouterOS device or another Mikrozia image 
 icon: ArrowRightLeft
 ---
 
+## Migration scenarios comparison
+
+| Scenario | Supported method | Existing data status |
+| --- | --- | --- |
+| **Move to a new router** | Copy `/etc/x-ui` and `/root/cert` mounts, or take a `.sql` backup and restore on the new router | All users, `Inbounds`, and certificates are preserved |
+| **Upgrade to a new `Mikrozia` version** | Replace the container image while keeping the same persistent mounts | The database schema is upgraded automatically and safely |
+| **Migrate from legacy `3x-ui`** | Fresh `Mikrozia` install and recreate `Inbounds` and clients | Direct import of legacy `3x-ui` database files is not supported |
+
 ## Between RouterOS devices
 
 Moving to another RouterOS device is a mounted-data move:
@@ -13,7 +21,7 @@ Moving to another RouterOS device is a mounted-data move:
 <Step>
 ### Back up the old device
 
-Stop the container, then copy the `/etc/x-ui` and `/root/cert` mount contents.
+Safely take an `SQL` dump with `x-ui migrate-db --dump`, or stop the container and copy the `/etc/x-ui` and `/root/cert` mount contents.
 See [Backup & restore](/docs/operations/backup-restore).
 </Step>
 
@@ -29,7 +37,7 @@ mounts.
 ### Restore the mounted data
 
 Place the database and certificates on the new persistent mounts before starting
-the container. Update any IP- or domain-specific panel settings after it starts.
+the container (or upload the `.sql` file from the panel's `Restore` section). Update any IP- or domain-specific panel settings after it starts and sync [Automatic RouterOS NAT Management](/docs/operations/routeros-nat).
 </Step>
 
 </Steps>
@@ -52,3 +60,9 @@ inbounds/clients, exporting share links from the old panel as you go.
   Always take a backup before any migration, and keep the old server running
   until you've verified the new one.
 </Callout>
+
+## Related pages
+
+- [Backup & restore](/docs/operations/backup-restore)
+- [RouterOS installation](/docs/guide/installation)
+- [Update & uninstall](/docs/guide/update-uninstall)

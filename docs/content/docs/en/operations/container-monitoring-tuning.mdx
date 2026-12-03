@@ -1,0 +1,83 @@
+---
+title: Monitoring, Logs & Tuning on MikroTik
+description: Practical guide to reading Xray and Mikrozia logs, managing the Conntrack table, and optimizing RAM/CPU usage on MikroTik and CHR routers for maximum stability
+icon: Activity
+---
+
+Running a proxy container on MikroTik routers—especially home/office models with limited memory such as `ARM` / `ARM64`—requires resource monitoring and careful tuning so the router does not slow down under heavy load or restart the container.
+
+![Anatomy of monitoring widgets and live status on the Mikrozia dashboard](/images/guide/overview-anatomy.jpg)
+
+---
+
+## 1. Reading Live Logs in the Panel & `RouterOS` Terminal
+
+### Viewing Logs in the Web Panel
+
+- Open **Logs** from the left sidebar (or the status widget in **Overview**) to inspect `Mikrozia` service and `Xray` core logs.
+- To avoid filling up router storage, keep the `Xray` log level at `warning` during normal operation and switch temporarily to `info` or `debug` only while troubleshooting.
+
+### Viewing Logs from the `RouterOS` Terminal
+
+If the web panel is unreachable or the container keeps stopping, inspect the container logs in the MikroTik terminal (`WinBox -> New Terminal`):
+
+```bash title="RouterOS: Check container status and logs"
+/container/print
+/log/print where topics~"container"
+```
+
+---
+
+## 2. Key Hardware Bottlenecks on MikroTik
+
+| Resource / Metric | Where to Check in MikroTik & Panel | Normal & Warning Thresholds | Optimization Action |
+| --- | --- | --- | --- |
+| **Container `RAM` Usage** | `System -> Resources` and panel dashboard | Above 80% total router RAM is risky | On routers with `1GB` RAM or less, avoid loading heavy `GeoIP` rule sets and monitor container `ram` |
+| **`Conntrack` Table** | `Diagnostics` tab in `RouterOS NAT` or `IP -> Firewall -> Connections` in `WinBox` | Approaching `max-entries` drops new connections | Keep idle `UDP` and `TCP` connection timeouts reasonable and monitor `Conntrack` in `Diagnostics` |
+| **Free Disk Space (`Free Disk`)** | `Updates` tab or `System -> Resources` | At least `150-200MB` free space is needed for backups and image updates | Remove old backup files and unused images under `/container` |
+| **`CPU` Encryption Load** | `Tools -> Profile` in MikroTik | Heavy encryption without hardware acceleration raises `CPU` load | Prefer lighter protocols such as `VLESS + Vision` or `Trojan` without unnecessary extra layers |
+
+---
+
+## 3. Recommended Settings for `ARM` & `CHR` Stability
+
+### A) Prevent `Log` & `Access Log` Bloat
+
+- `Access Log` in `Xray Settings` writes every individual client connection to disk. On routers with internal `NAND`/`Flash` storage, **leaving `Access Log` permanently enabled is not recommended**; keep it disabled (`none`) to preserve flash lifespan and disk performance.
+
+### B) Targeted Use of `Sniffing` & `MUX`
+
+- `Sniffing` is required for domain-based `Routing` rules, but if you have no domain rules you can turn it off when needed.
+- Enabling `MUX` indiscriminately for all users does not always improve speed and can increase `Latency` or memory usage; enable it only for scenarios you have tested.
+
+### C) Regular Pre-flight Checks (`Pre-flight Diagnostics`)
+
+Under `Panel Settings -> RouterOS NAT -> Diagnostics`, clicking `Run Pre-flight Diagnostics` automatically checks disk space, `Conntrack`, `VETH`, gateway, `Masquerade` rule, and built-in MikroTik port conflicts. Run this check weekly or after any router network change.
+
+---
+
+## 4. Quick Troubleshooting Checklist for Slowdowns or Drops
+
+1. **Check core status:** On the `Overview` page, confirm `Xray` is `Running`.
+2. **Check `Conntrack` and disk errors:** In `WinBox`, inspect `IP -> Firewall -> Connections`, and in the terminal run `/system/resource/print`.
+3. **Test outbound connectivity from inside the container:**
+
+```bash title="RouterOS: Enter the container shell and test outbound connectivity"
+/container/shell [find where comment~"Mikrozia"]
+```
+
+```bash title="Inside container: Check listening ports and internet reachability"
+ss -tulnp
+curl -I --max-time 5 https://cloudflare.com
+```
+
+4. **Check port conflicts:** If an `Inbound` fails to start, check `Diagnostics` to make sure `/ip/service` services on the router (such as `www-ssl` on `443` or `api` on `8728`) are not using the same port.
+
+---
+
+## Related Pages
+
+- [Panel Overview & Dashboard](/docs/panel-guide/01-overview-dashboard)
+- [Automated MikroTik NAT Management](/docs/operations/routeros-nat)
+- [Backup & Restore](/docs/operations/backup-restore)
+- [General Troubleshooting](/docs/help/troubleshooting)

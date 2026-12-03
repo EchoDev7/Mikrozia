@@ -1,0 +1,101 @@
+---
+title: Routing, WARP & Tunnel Scenarios
+description: Practical guide to regional/LAN direct bypass, ad and BitTorrent blocking, routing specific domains through Cloudflare WARP, and two-hop relay tunnels in Mikrozia
+icon: GitBranch
+---
+
+In [Outbounds, Routing & Xray Configuration](/docs/panel-guide/05-xray-core-routing), you learned the layout of `Xray Settings`. In this guide, we implement **4 practical real-world scenarios** step by step in the panel's `Outbounds` and `Routing Rules` sections.
+
+![Xray core outbounds and routing rules architecture](/images/guide/xray-routing-outbounds.jpg)
+
+---
+
+## Important Prerequisite: Rule Order (`Priority`) & `Sniffing`
+
+- `Routing Rules` are evaluated from **top to bottom**; the first matching rule wins.
+- For domain-based rules (such as LAN/regional bypass, ad blocking, or `WARP` for specific sites) to work reliably, keep `Sniffing` (`http` and `tls`) enabled on your `Inbound`.
+
+---
+
+## Scenario 1: Regional / LAN Direct Bypass & `Ads` / `BitTorrent` Blocking
+
+To keep local/private network traffic direct and block abusive torrent or ad traffic at the proxy layer:
+
+| Priority | Condition | Target Outbound (`Outbound Tag`) | Practical Result |
+| --- | --- | --- | --- |
+| 1 | `protocol: ["bittorrent"]` | `blocked` | Prevents BitTorrent downloads and protects the server from datacenter abuse notices |
+| 2 | `domain: ["geosite:category-ads-all"]` | `blocked` | Blocks most ads and trackers |
+| 3 | `domain: ["regexp:.*\\.local$", "localhost"]` | `direct` | Sends local LAN and `.local` hostnames directly without tunneling |
+| 4 | `ip: ["geoip:private"]` | `direct` | Sends private/LAN `IP` ranges directly (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) |
+| 5 | Remaining traffic (default) | `freedom` (or tunnel) | Routes all other internet traffic through the primary outbound |
+
+---
+
+## Scenario 2: Routing Sensitive Sites Through `Cloudflare WARP`
+
+Many services (such as AI tools, search engines, or streaming platforms) show errors or CAPTCHAs on datacenter `IPs`. With this setup, only selected domains exit through `WARP`:
+
+<Steps>
+
+<Step>
+### Create an `Outbound` for `WARP`
+
+In `Xray Settings -> Outbounds`, click `Add Outbound`, choose `WireGuard` (or a local `WARP` `SOCKS5` endpoint), enter your `WARP` keys and `Endpoint`, and name the tag `warp-out`.
+</Step>
+
+<Step>
+### Add a Routing Rule for Target Domains
+
+In `Routing Rules`, add a new rule **above the default rule**:
+- `Domain`: Target domains (e.g., `geosite:openai` or `domain:example.com`)
+- `Outbound Tag`: `warp-out`
+</Step>
+
+<Step>
+### Test in Practice
+
+Open the target site from a connected client and verify that the exit `IP` changes to `Cloudflare` only for those domains, while all other traffic keeps full speed.
+</Step>
+
+</Steps>
+
+---
+
+## Scenario 3: Two-Hop Relay / Bridge Tunnel Between Two Servers
+
+When an entry router/server receives client traffic and forwards it to an upstream exit server—either as raw packet forwarding or over an encrypted relay:
+
+### Method A: Direct Port Forwarding with `Dokodemo-door` (Fastest)
+
+- On the **entry** server, create a `dokodemo-door` `Inbound`, set the listening port (e.g., `443`), and enter the **upstream exit** server's `IP` and port in `Target Address` / `Port`.
+- All incoming `TCP`/`UDP` packets are forwarded directly to the upstream exit server.
+
+### Method B: Chaining with an Encrypted `Outbound` (`VLESS` / `Trojan`)
+
+- On the **entry** server, create a standard client `Inbound` (such as `VLESS`).
+- In `Outbounds` on the entry server, define a `VLESS` or `Trojan` `Outbound` pointing to the **upstream exit** server (for example, tagged `eu-upstream`).
+- In `Routing Rules`, add a rule matching the client `Inbound Tag` and routing it to `eu-upstream`. This is significantly more resilient than raw forwarding on unstable paths.
+
+---
+
+## Scenario 4: Per-Group Routing by `Client / Inbound Tag`
+
+You can create a dedicated `Inbound` for `VIP` users or a specific group (for example, tagged `in-vip`) and add a `Routing Rule` matching `Inbound Tags: ["in-vip"]` to route them through a dedicated `Outbound` (such as a lower-latency exit or `WARP`).
+
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| Domain rules (`geosite:category-ads-all` or `openai`) do not match | `Sniffing` is disabled on the `Inbound` | Enable `Sniffing` in the `Inbound` settings and check `http` and `tls` |
+| Local/private traffic still goes through the tunnel despite a `Direct` rule | A broader rule sits above the `direct` rule | Reorder `Routing Rules` so `blocked` and `direct` rules are at the very top |
+| All internet stops working after enabling `WARP` | `geoip.dat` / `geosite.dat` is outdated/corrupt, or `WARP` replaced `freedom` as the default outbound | Route only specific domains to `warp-out` and keep `freedom` as the first/default `Outbound` |
+
+---
+
+## Related Pages
+
+- [Outbounds, Routing & Xray Configuration](/docs/panel-guide/05-xray-core-routing)
+- [Multi-Node, mTLS & CDN](/docs/operations/multi-node)
+- [Monitoring, Logs & Tuning on MikroTik](/docs/operations/container-monitoring-tuning)

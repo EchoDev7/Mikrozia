@@ -1,121 +1,100 @@
 ---
 title: Discord Bot
-description: Connect a Discord bot to Mikrozia to receive real-time Embed notifications in a channel for panel events (service crashes, node status, CPU/RAM load, and login attempts).
+description: Connect a Discord bot to Mikrozia for real-time Embed notifications, periodic reports, database backups, and server management with ! and / commands
 icon: Bot
 ---
 
-Mikrozia provides comprehensive Discord integration: real-time event notifications via the event bus (`EventBus`), periodic scheduled health reports with database backups, and interactive commands via the Discord Gateway.
+`Mikrozia` supports full `Discord` integration: sending real-time `EventBus` alerts as readable `Embeds`, delivering periodic server status reports with database backups, and executing admin commands via `Discord Gateway`.
 
 <Callout type="info">
-  Discord notifications and scheduled reports use outbound HTTPS REST API v10 calls. Interactive bot commands connect via a secure background WebSocket connection to the Discord Gateway.
+  Real-time notifications and periodic reports are sent over `HTTPS` to `Discord REST API v10`, while interactive bot commands are received over a secure `WebSocket` connection to `Discord Gateway`.
 </Callout>
 
-## Set it up
+---
+
+## Step-by-Step Setup
 
 <Steps>
 
 <Step>
-### Create a Discord Application & Bot
+### Create an Application & Bot in `Discord Developer Portal`
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and sign in.
-2. Click **New Application** at the top right, enter a name (e.g., `Mikrozia Notifier`), and confirm.
-3. In the left sidebar, navigate to the **Bot** tab.
-4. Click **Reset Token** (or **Add Bot** if not already created) and copy the **Bot Token**. Keep this token secure.
-5. Under **Privileged Gateway Intents**, toggle on **Message Content Intent** (required for the bot to read prefix commands like `!status`).
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Click `New Application`, enter a name (e.g., `Mikrozia Notifier`), and confirm.
+3. Go to the `Bot` tab on the left, click `Reset Token`, and copy the `Bot Token`.
+4. Under `Privileged Gateway Intents`, make sure `Message Content Intent` is turned **ON** (required to read commands like `!status`).
 </Step>
 
 <Step>
-### Invite the Bot to your Discord Server
+### Invite the Bot to Your `Discord` Server
 
-1. In the Discord Developer Portal, navigate to **OAuth2** $\rightarrow$ **URL Generator**.
-2. Under **Scopes**, check `bot`.
-3. Under **Bot Permissions**, select:
-   - **Send Messages**
-   - **Embed Links**
-   - **Attach Files** (required for database backups)
-   - **Read Message History**
-4. Copy the generated URL at the bottom and open it in your browser to invite the bot to your server.
+1. In the developer portal, open `OAuth2 -> URL Generator`.
+2. Under `Scopes`, check `bot`.
+3. Under `Bot Permissions`, select these 4 permissions:
+   - `Send Messages`
+   - `Embed Links`
+   - `Attach Files` (required for sending database backups)
+   - `Read Message History`
+4. Open the generated URL at the bottom of the page in your browser and add the bot to your server.
 </Step>
 
 <Step>
-### Copy the Channel ID
+### Get Your `Channel ID` & `User ID`
 
-1. In your Discord client, enable Developer Mode: **User Settings** $\rightarrow$ **Advanced** $\rightarrow$ **Developer Mode** (toggle on).
-2. Right-click the channel where you want alerts and bot interaction to occur and select **Copy Channel ID**.
-3. Ensure the bot has access to view and send messages in this specific channel.
+1. In Discord, go to `User Settings -> Advanced` and enable `Developer Mode`.
+2. Right-click your private admin channel and click `Copy Channel ID`.
+3. Right-click your own username and click `Copy User ID` (needed to authorize command execution).
 </Step>
 
 <Step>
-### Configure the Panel
+### Configure in `Mikrozia` (`Panel Settings -> Discord Bot`)
 
-1. In the Mikrozia panel, open **Panel Settings** $\rightarrow$ **Discord Bot** (or navigate to `/settings#discord`).
-2. Under **General**:
-   - Toggle **Enable Discord Notifications** on.
-   - Enter your **Discord Bot Token** and **Channel ID**.
-   - Enter your own Discord user ID in **Admin User IDs** (right-click your name → **Copy User ID**; separate several IDs with commas).
-   - Select your preferred **Discord Bot Language**.
-3. Under **Notifications**:
-   - Set the **Notification Time** schedule (e.g., `@daily`, `@weekly`, or custom crontab).
-   - Optionally toggle **Database Backups** to automatically attach `x-ui.db` with periodic reports.
-   - Select which events trigger notifications and adjust CPU/RAM thresholds.
-4. Click **Send Test Notification** to verify delivery. A test embed will immediately appear in your Discord channel.
-5. Click **Save** to apply changes.
+1. In `Mikrozia`, go to `Panel Settings -> Discord Bot` (`/panel/settings#discord`).
+2. Under `General`, enable the bot and enter `Bot Token`, `Channel ID`, and `Admin User IDs` (comma-separated `,` for multiple IDs).
+3. Under `Notifications`, configure the report schedule (`@daily`, `@weekly`, or `Crontab`), backup attachment, and `CPU` / `RAM` alert thresholds.
+4. Click `Send Test Notification`, confirm the test message arrives in your Discord channel, and save your changes.
 </Step>
 
 </Steps>
 
-## Bot Commands
+---
 
-When enabled, the bot listens to commands in the configured Discord channel (supporting both `!` and `/` prefixes). Only users listed in **Admin User IDs** can run them; messages from anyone else are ignored, and an empty list turns commands off. `!backup` and scheduled backups post the database into the channel, so pick a channel only admins can read:
+## Discord Bot Commands
 
-| Command | Description |
-| ------- | ----------- |
-| `!status` | Display system load, RAM, CPU usage, TCP/UDP connections, and active clients. |
-| `!report` | Generate and send a complete status report embed immediately. |
-| `!backup` | Download current database backup file (`x-ui.db`) and `config.json`. |
-| `!usage <email>` | Query bandwidth usage (upload/download), quota limit, and expiration date for a client. |
-| `!inbounds` | List all active inbounds with port, protocol, traffic, and client counts. |
-| `!restart` | Safely restart the Xray core without restarting the web panel. |
-| `!help` | Display list of available bot commands. |
+The bot responds to both `!` and `/` prefixes in the configured channel. Only users whose IDs are listed in `Admin User IDs` can run commands:
 
-## Event Alerts
+| Command | Function |
+| --- | --- |
+| `!status` | Displays `CPU` load, `RAM` usage, `Xray` core status, and online user count |
+| `!report` | Generates and sends a full server status report immediately |
+| `!backup` | Immediately uploads a backup of the database (`x-ui.db`) and `config.json` to the channel |
+| `!usage <email>` | Checks download/upload usage, quota limit, and expiration date for a specific client |
+| `!inbounds` | Lists all active `Inbounds` with port, protocol, traffic, and client count |
+| `!restart` | Safely restarts the `Xray` core without interrupting the web panel |
+| `!help` | Displays the list of all available commands |
 
-Alerts are sent as Discord Embeds with color coding and relevant diagnostics:
+---
 
-| Event | Indicator | Description |
-| ----- | --------- | ----------- |
-| `xray.crash` | 🔴 Red | Xray-core crashed; includes reason and timestamp |
-| `outbound.down` | 🔴 Red | Outbound connectivity test failed |
-| `outbound.up` | 🟢 Green | Outbound connectivity restored |
-| `node.down` | 🔴 Red | Remote sub-node offline or unreachable |
-| `node.up` | 🟢 Green | Remote sub-node reconnected and healthy |
-| `cpu.high` | 🟠 Orange | Host CPU usage exceeded configured threshold (`discordCpu`) |
-| `memory.high` | 🟠 Orange | Host memory usage exceeded configured threshold (`discordMemory`) |
-| `login.attempt` | 🟢 / 🔴 | Web panel login attempt with username, IP, and status |
+## Security Scenario: Team Monitoring Channel
 
-<Callout type="warn">
-  Login alerts report the attempted username and client IP address. Passwords are never logged or transmitted.
-</Callout>
+- Create a private channel on your team's `Discord` server (such as `#mikrozia-alerts`) accessible only to authorized staff, because `!backup` uploads the database file directly into that channel.
+- Put only the lead administrator's `User ID` in `Admin User IDs` so other channel members can view `Embed` reports and alerts without being able to run `!restart` or `!backup`.
 
-## Settings Reference
+---
 
-| Setting | Default | Description |
-| ------- | ------- | ----------- |
-| `discordBotEnable` | `false` | Master toggle for Discord bot and notifications. |
-| `discordBotToken` | _(secret)_ | Discord Bot token from Developer Portal. |
-| `discordChannelId` | _(none)_ | Target Discord channel snowflake ID (17–20 digits). |
-| `discordAdminIds` | _(none)_ | Comma-separated Discord user IDs allowed to run bot commands. Empty turns commands off. |
-| `discordLang` | `en-US` | Language for Discord bot messages and reports. |
-| `discordRunTime` | `@daily` | Cron expression or interval for periodic status reports. |
-| `discordBotBackup` | `false` | Whether to attach database backup (`x-ui.db`) to reports. |
-| `discordEnabledEvents` | `login.attempt,cpu.high` | Comma-separated list of enabled event types. |
-| `discordCpu` | `80` | CPU utilization percentage threshold for alerts (0–100). |
-| `discordMemory` | `80` | RAM utilization percentage threshold for alerts (0–100). |
+## Troubleshooting Common Issues
 
-## Troubleshooting
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| Test notification works, but the bot ignores `!status` | `Message Content Intent` is off in the Discord portal, or `Admin User IDs` is empty | Enable `Message Content Intent` in `Developer Portal -> Bot` and populate `Admin User IDs` in the panel |
+| Backup file is not attached | The bot lacks `Attach Files` permission in the channel | Check `Attach Files` on both the bot role and channel permission overrides |
+| Bot fails to connect to Discord | Outbound access from the router/server to `discord.com` is blocked or restricted | Verify reachability to `discord.com:443` from `Diagnostics` or the container shell |
 
-- **Test fails with "invalid bot token (401)"**: Verify that you copied the full Bot Token from the **Bot** tab in Developer Portal, not the Client Secret or Application ID.
-- **Test fails with "missing permissions (403)"**: Ensure the bot role has **Send Messages**, **Embed Links**, and **Attach Files** permissions in the target channel or category.
-- **Commands do not respond**: Check that your Discord user ID is listed in **Admin User IDs**. Then ensure **Message Content Intent** is enabled under the **Bot** tab in Discord Developer Portal and restart the panel: Discord closes the connection for good when the intent is missing, so the bot does not retry on its own.
-- **Test fails with "channel not found (404)"**: Verify the numeric Channel ID. Ensure the bot is present in the server that owns the channel.
-- **Proxying outbound requests**: If your host requires a proxy to connect to Discord, configure **Panel Outbound** in Panel Settings. Discord requests automatically route through the configured panel outbound proxy.
+---
+
+## Related Pages
+
+- [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)
+- [Backup & Restore](/docs/operations/backup-restore)
+- [Telegram Bot](/docs/operations/telegram-bot)
+- [Multi-Node, mTLS & CDN](/docs/operations/multi-node)

@@ -9,6 +9,14 @@ Mikrozia stores everything — inbounds, clients, settings — in a database.
 **External PostgreSQL** is an optional, advanced backend. Mikrozia never runs or
 installs a local PostgreSQL server inside the container.
 
+## `SQLite` vs. `PostgreSQL`
+
+| Criteria | `SQLite` (default) | External `PostgreSQL` (advanced) |
+| --- | --- | --- |
+| **Best for** | Most users on `RouterOS` and `CHR` | Very large deployments or setups requiring a centralized external database |
+| **Setup** | Zero configuration (automatic at `/etc/x-ui/x-ui.db`) | Requires an external `PostgreSQL` server (versions **15–18**) |
+| **Persistence & backup** | On persistent `/etc/x-ui` mount via `x-ui migrate-db --dump` | Automated backups using bundled `pg_dump` / `pg_restore` (version 18) |
+
 ## SQLite (default)
 
 A single file at `/etc/x-ui/x-ui.db` on the persistent `/etc/x-ui` mount. Zero
@@ -89,7 +97,15 @@ recreate/replace the container with the same persistent mounts (`/etc/x-ui` and
   verified the new backend works.
 </Callout>
 
+## Troubleshooting common issues
+
+| Issue | Likely cause | Solution |
+| --- | --- | --- |
+| Connection error at `Startup` when using `PostgreSQL` | Incorrect `XUI_DB_DSN`, port `5432` is blocked, or `CA` certificate is missing from `/root/cert` | Place `pg-ca.crt` in `containers/mikrozia/cert/` and match the `Host` with the certificate `SAN` |
+| `Schema` error during `PostgreSQL` backup/restore | Core tables are split across multiple schemas or `search_path` is invalid | Ensure all panel tables (`users`, `settings`, `inbounds`) reside in a single schema |
+| `pg_dump` backup fails | `PostgreSQL` server version is newer than `18` or `/etc/x-ui` is low on free space | Use `PostgreSQL` versions `15` through `18` and check free space on the `/etc/x-ui` mount |
+
 ## Backups
 
 Whichever backend you use, back it up regularly — see
-[Backup & restore](/docs/operations/backup-restore).
+[Backup & restore](/docs/operations/backup-restore), [Environment variables](/docs/reference/env-vars), and [CLI commands reference](/docs/reference/cli-commands).

@@ -11,13 +11,20 @@ or access-control rules, and the image contains no `ufw`, `iptables`, or
 
 ## Ports inside the container
 
-| Port (default) | Purpose |
-| -------------- | ------- |
-| `2053` | Panel (configurable in Panel Settings) |
-| `2096` | Subscription server (if enabled) |
-| inbound ports | Every port you assign to an Xray inbound |
+| Port (default) | Purpose | Router management method |
+| -------------- | ------- | ------------------------ |
+| `2053` | Panel (configurable in Panel Settings) | Manual or automatic via `Manage Panel & Subscription Ports` |
+| `2096` | Subscription server (if enabled) | Manual or automatic via `Manage Panel & Subscription Ports` |
+| inbound ports | Every port you assign to an Xray inbound | Automatic via [Automatic RouterOS NAT Management](/docs/operations/routeros-nat) or manual |
 
 The container address in the beginner layout is `172.16.10.2`.
+
+## Two ways to manage ports: Automatic vs. Manual
+
+| Method | When to use | Details |
+| --- | --- | --- |
+| **Automatic (built-in `RouterOS NAT`)** | Best for most operators who want `dst-nat` rules synced automatically whenever an `Inbound` is created or updated | Connects over `RouterOS API` (port `8728`) and manages only rules tagged with `mikrozia:managed:`; see [Automatic RouterOS NAT Management](/docs/operations/routeros-nat) |
+| **Manual (operator-owned `RouterOS` policy)** | When you want full manual control over firewall filters or IP restrictions (`Address List`) on the router | Configure all `NAT` and `forward` rules directly in `RouterOS` |
 
 ## Network policy is yours
 
@@ -50,10 +57,19 @@ the container:
 Then confirm your RouterOS policy actually delivers traffic to the container
 address and port. See [Troubleshooting](/docs/help/troubleshooting).
 
+## Troubleshooting common port and firewall issues
+
+| Issue | Likely cause | Solution |
+| --- | --- | --- |
+| Port `443` fails to open or panel is unreachable | RouterOS built-in `www-ssl` or `www` service conflicts with the port, or a cloud firewall blocks it | Check port conflicts in `Diagnostics`, and review `/ip/service` plus your `Cloud Security Group` |
+| `NAT` rule counter stays at zero and no packets arrive | Wrong `in-interface` (`WAN`) or traffic is dropped upstream before reaching the router | Verify the internet-facing interface name with `/interface/print` |
+| Client connects externally but receives no response from the panel | Router `forward` filter blocks traffic or container outbound `Masquerade` is missing | Place the `dstnat` `forward` accept rule above the final drop rule and verify outbound NAT |
+
 ## Related
 
 <Cards>
+  <Card title="Automatic RouterOS NAT Management" href="/docs/operations/routeros-nat" description="Sync inbound ports automatically and inspect the 5 RouterOS NAT tabs." />
   <Card title="Security" href="/docs/operations/security" description="Panel hardening and the RouterOS kernel boundary." />
-  <Card title="Environment variables" href="/docs/reference/env-vars" description="XUI_PORT and friends." />
+  <Card title="Environment variables" href="/docs/reference/env-vars" description="XUI_PORT, router API, and runtime constraints." />
   <Card title="CHR installation" href="/docs/guide/installation" description="The supported RouterOS install path." />
 </Cards>

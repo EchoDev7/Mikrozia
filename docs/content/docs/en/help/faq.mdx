@@ -34,10 +34,7 @@ Import a client's share link or QR code, or use a
 
 ## Does Mikrozia manage firewall or NAT?
 
-No. Firewall, NAT, masquerade, port-forwarding, routing policy, address lists,
-and access control are user-managed in RouterOS. Mikrozia only documents the
-ports it listens on inside the container. See
-[Ports & firewall](/docs/reference/ports-firewall).
+By default, no — all RouterOS `Firewall`, `Routing`, and `Access Control` policies remain under your control. However, if you enable the optional [Automatic RouterOS NAT Management](/docs/operations/routeros-nat) feature in the panel and provide `RouterOS API` credentials, the panel can sync only `dst-nat` rules tagged with the `mikrozia:managed:` comment for your `Inbound` ports without touching any other router configuration. See [Ports & firewall](/docs/reference/ports-firewall).
 
 ## Does it issue or renew TLS certificates?
 
@@ -58,10 +55,7 @@ There is no in-container panel, Xray, Geo, or software updater. See
 
 ## How is Mikrozia different from 3x-ui?
 
-Mikrozia is built for RouterOS Container from the 3x-ui code base: immutable
-images, no systemd, no host-firewall management, no runtime software updates,
-and RouterOS-owned network policy. Upstream 3x-ui remains the historical source
-and is credited as required by the license.
+Mikrozia is engineered specifically for safe, reliable execution on `RouterOS Container`: immutable images, no `systemd`, optional `RouterOS NAT` management over `API`, pre-flight diagnostics, client groups, `HWID` device limits, and a built-in `MCP` server, while preserving upstream `3x-ui` attribution and `GPL-3.0` licensing.
 
 ## Where can I get help?
 

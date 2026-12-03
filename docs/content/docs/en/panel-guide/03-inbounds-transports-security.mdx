@@ -1,0 +1,178 @@
+---
+title: Inbounds Part 2
+description: Comprehensive beginner-friendly guide to all transports (XHTTP, RAW/TCP, WebSocket, gRPC, mKCP, HTTPUpgrade, XDRIVE), security (REALITY + Auto-Failover, TLS + ECH), FinalMask, Sockopt, Sniffing, and Fallbacks.
+icon: ShieldCheck
+---
+
+Continuing in **`InboundFormModal`**, after configuring basic fields and your protocol ([Chapter 2](/docs/panel-guide/02-inbounds-basics-protocols)), the next step is selecting the **transport (`Transmission / Network`)**, **security layer (`Security`)**, **`FinalMask`**, **socket options (`Sockopt`)**, and **traffic inspection (`Sniffing`)**.
+
+![Transport, security, and anti-DPI tools in Mikrozia](/images/guide/transports-security-guide.jpg)
+
+---
+
+## Key Terms Used on This Page
+
+- **`Transport / Network`:** How data is framed and carried between client and server (e.g., inside standard web requests like `XHTTP` and `WebSocket`, or directly over `RAW/TCP`).
+- **`CDN` (e.g., `Cloudflare`):** An edge network that hides your origin server IP and routes traffic over cleaner edge paths when direct IPs are throttled or restricted.
+- **`SNI` (`Server Name Indication`):** The hostname announced at the start of a `TLS` handshake so the connection looks like a visit to a real website.
+- **`uTLS Fingerprint`:** Mimics a real browser's `TLS` handshake signature (such as `Chrome` or `Safari`) so `DPI` cannot identify the proxy client.
+- **`ALPN`:** Application protocols advertised during `TLS` negotiation (e.g., `h2` for `HTTP/2` and `http/1.1`).
+- **`Sniffing`:** Inspecting the initial packets of a connection to identify the actual destination domain—essential for domain-based `Routing` rules such as ad-blocking or local bypasses.
+
+---
+
+## 1. Transport Dropdown (`Transmission / Network`)
+
+*(Note: `Hysteria2`, `AmneziaWG`, `WireGuard`, `MTProto`, and `TUIC` do not show the `Transmission` dropdown; for `Hysteria2`, transport options live directly in the `Stream` tab.)*
+
+### A) `XHTTP` — #1 Recommendation for Anti-DPI Resilience
+
+`Xray`'s most modern transport, framing traffic as standard `HTTP/2` or `HTTP/3` requests with support for separating upload and download paths:
+
+| `XHTTP` Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Host` & `Path`** | Domain and `URL` path (e.g., `/api/v2/stream`). | Leave `Host` blank or use a natural path with `REALITY`; **behind a `CDN`**, set `Host` to your domain. |
+| **`Mode`** | Upload/download mode: `auto` (automatic), `packet-up` (separate `POST` packets), `stream-up`, and `stream-one` (single stream; disables separate download). | **`auto`** (or **`packet-up`** behind `Cloudflare`). |
+| **Upload Tuning (`scMaxEachPostBytes`, `scMaxBufferedPosts`, ...)** | Controls `POST` chunk sizes and intervals in `packet-up`/`stream-up`. | Panel defaults (`Max Buffered = 30`). |
+| **`Padding Bytes` & `Padding Obfs Mode`** | Adds random padding (`100-1000`) to `HTTP` headers or body so packet sizes vary. | Default `100-1000` to break packet-size fingerprinting. |
+| **Session & Headers (`Session Placement`, `Uplink HTTP Method`, `No SSE/gRPC Header`)** | Where the session ID is placed (`path`/`query`/`header`/`cookie`), upload method (`POST`), and stripping extra headers. | `header` or `cookie` looks most natural; keep others at defaults. |
+| **`XMUX`** *(expandable)* | Exposes `Max concurrency`, `Max connections` (`3`), `Max reuse times`, `Max request times` (`600-900`), `Max reusable secs` (`1800-3000`), and `Keep alive`. | **ON** with defaults so long-lived connections rotate naturally. |
+| **`Use separate download`** *(expandable — `v2.5.0`)* | Fetches download traffic from an independent server/port/`CDN` (`Address`, `Port`, `Security`, `SNI`, ...) while upload uses the primary path. | Great for hybrid setups (e.g., direct upload + `CDN` download). |
+| **`QUIC Params`** *(expandable)* | Advanced `QUIC` tuning (`Congestion = BBR`, `UDP Hop`, `Idle Timeout`, `Stream/Conn Window`). | Leave **OFF** unless tuning `HTTP/3` specifically. |
+
+---
+
+### B) `RAW (TCP)` — Fastest Direct Transport with `REALITY`
+
+The simplest, lowest-latency direct transport over `TCP`:
+
+| `RAW` Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Proxy Protocol`** | Enable only when `HAProxy` or `Nginx` sits in front with `proxy_protocol on`. | **OFF** *(otherwise connections break)*. |
+| **`HTTP Obfuscation` (`Camouflage`)** | Reveals fake `HTTP` header fields (`Request method/path/headers` and `Response status/reason/headers`). | **OFF** — easily blocked without `TLS`/`REALITY`, and unnecessary when using `REALITY` (`Flow = xtls-rprx-vision` is sufficient). |
+
+---
+
+### C) `WebSocket (WS)` & `HTTPUpgrade`
+
+| `WS` / `HTTPUpgrade` Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Host` & `Path`** | Hostname and `URL` path (e.g., `/ws-app`). | **Behind `Cloudflare`:** set `Host` to your domain and use a clean `Path`. |
+| **`Heartbeat Period`** *(WebSocket only)* | Periodic ping to keep idle connections alive. | Default `0` (or `30` if idle connections drop behind a `CDN`). |
+| **`Proxy Protocol` & `Headers`** | Accepts `PROXY` headers from load balancers and adds custom `HTTP` headers. | `Proxy Protocol = OFF` and leave `Headers` empty normally. |
+
+> **Important `WebSocket + TLS` Dependency:** When `WebSocket` is paired with `TLS`, `Mikrozia` automatically sets `ALPN` to `http/1.1` so the WebSocket upgrade succeeds.
+
+---
+
+### D) `gRPC`, `mKCP` & `XDRIVE`
+
+| Transport & Options | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`gRPC`** (`Service Name`, `Authority`, `Multi Mode`) | Runs over `HTTP/2 gRPC`; `Multi Mode` speeds up concurrent streams. | Works with `TLS` (or compatible `CDN`s), though **`XHTTP`** is significantly more resilient against `DPI`. |
+| **`mKCP`** (`MTU`, `TTI`, `Uplink/Downlink`, `CWND`, `Max Sending Window`) | `UDP`-based transport; automatically attaches the `mKCP Legacy` mask in `UDP Masks`. | Prefer **`Hysteria2`** or **`TUIC v5`** for better security and throughput. |
+| **`XDRIVE`** *(conditional — `VLESS` only)* | Relays data via `Google Drive`, `Local folder`, or `Custom template` (`Remote folder`, `Client ID/Secret`, `Refresh token`, `Segment/Poll`); forces `Security = none`. | Not needed for general use. |
+
+---
+
+## 2. Security (`Security`): `None` / `TLS` / `REALITY`
+
+*(In `Hysteria2` and `MASQUE`, `None` is unavailable and `TLS` is mandatory; `REALITY` appears only on compatible protocols and transports.)*
+
+### A) `REALITY` — Best Choice Without a Domain or `SSL` Certificate
+
+`REALITY` eliminates the need for a domain by making your server impersonate a real external `TLS 1.3` website:
+
+| `REALITY` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Target`** *(+ `Scan` / `Find Targets`)* | Address and port of a fast, genuine `TLS 1.3` + `HTTP/2` (`h2`) website. Use `Scan` and `Find Targets` to test quality. | Pick a reputable, low-latency site near your server (e.g., `www.cloudflare.com:443` or major global sites). |
+| **`SNI` (`Server Names`)** | The target domain (you can add matching subdomains too). | Match the `Target` domain. |
+| **`uTLS` (`Fingerprint`)** | Mimics a real client browser (`chrome`, `firefox`, `safari`, `ios`, `android`, `edge`, `random`, `randomized`). | **`chrome`** or **`random`** |
+| **`Public Key` / `Private Key`** | `REALITY` keypair (generated via `Get New Cert`). | Generate with `Get New Cert` (`Private Key` stays secret on the server). |
+| **`Short IDs` & `SpiderX`** | Short hex ID (e.g., `a1b2c3d4`) and initial crawl path (`/`). | Generate with **`Regenerate`**. |
+| **`mldsa65 Seed` / `Verify`** | Optional post-quantum signature key (`Get New Seed`) for newer clients. | Optional; generate if your clients support it. |
+| **`Limit Fallback`** *(expandable)* | Bandwidth cap (`After Bytes`, `Bytes Per Sec`, `Burst`) to deter scanner abuse. | Leave default or set a gentle cap. |
+| **`Show`, `Xver`, `Max Time Diff`, `Client Ver`, `Master Key Log`** | Debug flags, `Proxy Protocol`, and client version/clock checks. | `Show = false`, `Xver = 0`, leave others blank. |
+| **`Replace automatically` (`Auto-Failover`)** *(+ `Find spares` / `Test all`)* | Checks the primary target every 10 minutes and switches to `Spare targets` automatically if blocked. | **ON** with 2–3 verified spare targets tested via `Test all`. |
+
+<Callout type="warn">
+  **Critical `REALITY` Clock Dependency:** If the container and router clocks drift by more than 60 seconds from UTC, `REALITY` connections will fail! Enable `NTP Client` on MikroTik RouterOS as shown in [Chapter 1](/docs/panel-guide/01-overview-dashboard).
+</Callout>
+
+---
+
+### B) `TLS` — Requires a Domain & `SSL` Certificate (for `CDN`, `Trojan`, `Hysteria2`, `TUIC`)
+
+| `TLS` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`SNI`** | Domain or subdomain pointing to your server or `CDN`. | Your registered domain on the server or `Cloudflare`. |
+| **`Digital Certificate`** (`File Path` / `Content`) | Path to certificate files (`/root/cert/<domain>/fullchain.pem` and `privkey.pem`) or raw PEM content, plus `OCSP Stapling`, `One Time Loading`, and `Usage Option`. | Keep on `File Path` and click **`Set Cert from Panel`** to attach your `ACME` certificate ([`TLS` Certificates](/docs/config/ssl-certificates)). |
+| **`Reject Unknown SNI`** | Rejects connections arriving via raw `IP` or an unknown hostname so your certificate is not leaked. | **ON** — strongly recommended against active probing. |
+| **`ALPN`, `Min/Max Version` & `uTLS`** | Allowed web protocols, `TLS` version (`1.2`–`1.3`), and browser fingerprint. | `XHTTP`/`RAW`: `h2,http/1.1`; `WS`: `http/1.1`; `Hysteria2`/`TUIC`: `h3`. `uTLS = chrome`. |
+| **`Disable System Root` / `Session Resumption` / `Master Key Log`** | Advanced root store, `TLS` session ticket, and key-log debugging options. | Leave at defaults normally. |
+| **`Pinned Peer Cert SHA-256` / `Verify Peer Cert By Name`** | Pins certificate hash (`Fill from cert` / `xray tls ping`) to prevent `MITM` interception. | Configure if strict client pinning is desired. |
+| **`ECH` (`Config List` / `Key` / `Sockopt`)** | Encrypts `SNI` during the handshake; includes **`Cloudflare dynamic ECH`** (`Preset` + `Apply`) and `Get New ECH Cert`. | Useful for testing `ECH` behind `Cloudflare`; otherwise leave blank. |
+
+---
+
+## 3. `FinalMask`, `Sockopt` & `Fallbacks`
+
+| Section & Options | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`TCP Masks` (`FinalMask` — 5 types)** | `TCP` packet obfuscation: `Fragment` (`Packets`, `Lengths`, `Delays`, `Max Split`), `Header Custom`, `Sudoku`, `XMC (Minecraft)`, and `Filter (source IPs)` *(not available on `Tunnel`)*. | Use `Fragment` (e.g., `Packets = 1-3`, `Lengths = 100-200`) if `TLS`/`RAW` handshakes need splitting; usually unnecessary with `XHTTP + REALITY`. |
+| **`UDP Masks` (`FinalMask` — 8 types)** | `UDP` obfuscation: `mKCP Legacy`, `xDNS`, `xICMP`, `Realm`, `Header Custom`, `Noise`, `Sudoku`, `Filter (source IPs)` (plus `Salamander` in `Hysteria2`). | Keep `Salamander` enabled in **`Hysteria2`**. |
+| **`Sockopt` — `Real client IP`** | 3 presets (`Off / direct`, `Cloudflare CDN`, `L4 relay / Spectrum (PROXY)`) plus `Trusted X-Forwarded-For` (`CF-Connecting-IP`, `X-Real-IP`, etc.). | Select **`Cloudflare CDN`** when behind `Cloudflare` to log real client IPs; otherwise `Off / direct`. |
+| **`Sockopt` — `TCP` & `BBR` Parameters** | `Route Mark`, `TCP Keep Alive`, `Max Seg`, `User Timeout`, `Window Clamp`, `TCP Fast Open`, `TProxy`, `TCP Congestion`, and `Custom sockopt`. | On `RouterOS` containers, MikroTik's kernel does not expose `tcp_bbr`; keep `TCP Congestion` on **`OS Default (Unset)`**. |
+| **`Fallbacks`** *(conditional)* | Redirects unauthorized traffic or regular browsers to a real website; *available only on `VLESS` and `Trojan` with `RAW` + `TLS`/`REALITY`.* | With `TLS`, forward to a real web backend (or port `80`). |
+
+---
+
+## 4. `Sniffing` Tab — Smart Domain Detection
+
+The **`Sniffing`** tab tells `Xray`: "When a client connects to an IP address, inspect the start of the stream to identify **which domain** (e.g., `google.com` or `github.com`) the user is actually requesting."
+
+<Callout type="warn">
+  **Critical `Routing` Dependency:**
+  If you configured domain-based rules in [`Routing` Settings](/docs/panel-guide/05-xray-core-routing)—such as ad-blocking (`geosite:category-ads-all`) or bypassing specific domains—**you must enable `Sniffing` on the inbound**; otherwise `Xray` only sees IP addresses and domain rules will never match!
+</Callout>
+
+Enabling **`Enable`** reveals 5 options:
+
+| `Sniffing` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Enable`** | Turns traffic sniffing on or off for this inbound. | **ON** |
+| **`Dest Override`** | Traffic types from which `Xray` extracts hostnames (`http`, `tls`, `quic`, `fakedns`). | Select **`http`, `tls`, `quic`** *(add `fakedns` only if clients use `FakeDNS`)*. |
+| **`Metadata Only`** | Uses only connection metadata (such as `FakeDNS`) instead of inspecting packet payloads. | **OFF** *(unless using `FakeDNS` exclusively)*. |
+| **`Route Only`** | Uses the sniffed domain **only** for `Routing` decisions without rewriting the destination IP. | **ON** — much more stable for online gaming, video calls, and sensitive apps. |
+| **`IPs Excluded`** | List of `IP`s, `CIDR`s, or `geoip:*` entries excluded from `Sniffing`. | Leave **blank** normally. |
+| **`Domains Excluded`** | List of domains (`domain:*` or `ext:*`) that should never be overridden if matched. | Leave **blank** normally. |
+
+---
+
+## 5. Interactive `REALITY` Configuration Generator
+
+Use the offline browser tool below to generate and test `REALITY` parameters quickly:
+
+<RealityConfigGenerator />
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 4: Clients, Groups & HWID"
+    href="/docs/panel-guide/04-clients-groups-hwid"
+    description="Create users on your inbound, configure traffic/time caps, usage history, and device bans."
+  />
+  <Card
+    title="Chapter 5: Xray Core & Routing"
+    href="/docs/panel-guide/05-xray-core-routing"
+    description="Configure Routing rules that depend on the Sniffing settings from this chapter."
+  />
+  <Card
+    title="TLS Certificates & ACME"
+    href="/docs/config/ssl-certificates"
+    description="Issue free Let's Encrypt certificates inside the panel for TLS, Trojan, and Hysteria2."
+  />
+</Cards>

@@ -1,0 +1,91 @@
+---
+title: AI Panel Management (MCP)
+description: Guide to enabling the MCP server in Mikrozia, creating a secure API Token, and connecting AI assistants like Cursor, Claude Desktop, and Antigravity to the panel
+icon: Cpu
+---
+
+`Mikrozia` natively supports the **MCP (`Model Context Protocol`)**. With this feature enabled, AI assistants (such as `Cursor`, `Claude Desktop`, and `Antigravity`) can use an `API Token` you authorize to inspect panel status, create clients, report traffic usage, and troubleshoot errors.
+
+![Panel settings, API tokens, and MCP section in Mikrozia](/images/guide/06-settings-dark.png)
+
+---
+
+## Step 1: Enable `MCP` & Create an `API Token` in the Panel
+
+<Steps>
+
+<Step>
+### Create a Dedicated `API Token`
+
+Open `Panel Settings -> API Tokens` (see [Panel Settings Part 1](/docs/panel-guide/06-settings-panel-acme-mcp)) and create a new token with a clear name (for example, `ai-assistant`). **Copy the token value immediately**—it is shown only once.
+</Step>
+
+<Step>
+### Enable the `MCP` Service
+
+In `Panel Settings -> MCP`, toggle `MCP Server` to `ON`, review the allowed permissions (such as reading stats or managing clients), and save your settings.
+</Step>
+
+<Step>
+### Note the `Endpoint` URL
+
+The panel `MCP` server URL follows this format (matching your panel host, port, and `Web Base Path`):
+
+```text
+https://panel.example.com:2053/panel/mcp
+```
+</Step>
+
+</Steps>
+
+---
+
+## Step 2: Connect AI Tools to `Mikrozia`
+
+In your AI client's `MCP` configuration (such as `Claude Desktop` config or `.cursor/mcp.json`), define an `HTTP / Streamable HTTP` server with a `Bearer` authorization header:
+
+```json title="Example MCP client configuration"
+{
+  "mcpServers": {
+    "mikrozia": {
+      "url": "https://panel.example.com:2053/panel/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MIKROZIA_API_TOKEN"
+      }
+    }
+  }
+}
+```
+
+> **Security Tip:** If you only want the AI assistant to inspect status and generate reports, keep the token or permission scope as minimal as possible, and never commit an `mcp.json` file containing a token to a public Git repository.
+
+---
+
+## Practical Example Prompts (`Prompts`)
+
+Once connected, instead of repetitive clicking in the panel, you can ask your AI assistant in plain language:
+
+| Admin Goal | Example Prompt | What Happens via `MCP` |
+| --- | --- | --- |
+| **Quick client creation** | "Create a `VLESS` client named `ali-30d` with `50GB` quota and 30 days validity on the port `443` inbound, and give me its connection link." | Creates a client with a random `UUID`, sets traffic/expiry limits, and returns the link |
+| **Status & usage report** | "List all clients that have used more than 80% of their quota or expire within the next 3 days." | Reads client stats and sorts by usage percentage or expiry |
+| **Quick troubleshooting** | "Check whether `Xray` core and active inbounds are healthy, and report any status errors." | Checks service status, lists `Inbounds`, and surfaces any errors |
+| **Node management** | "Compare the online status, `CPU`, and `RAM` usage of all `Nodes`." | Reads `Nodes` status from the master and summarizes resource usage |
+
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| `401 Unauthorized` when connecting | `API Token` was copied incorrectly, expired, or was `Revoked` | Create a new token in `Panel Settings -> API Tokens` and update the `Authorization: Bearer ...` header |
+| AI client cannot reach the `MCP` URL | `MCP` service is disabled in the panel, or `Web Base Path` is missing from the `URL` | Include your exact panel base path right before `/mcp` in the `URL` and verify `HTTPS` connectivity |
+| `TLS` certificate error on local connection | Panel uses a `Self-Signed` certificate that the `MCP` client does not trust | Issue a trusted `ACME` certificate on the panel domain or place the panel behind a `Reverse Proxy` with a valid certificate |
+
+---
+
+## Related Pages
+
+- [Panel Settings Part 1](/docs/panel-guide/06-settings-panel-acme-mcp)
+- [Advanced Subscriptions, HWID & API Integration](/docs/operations/subscription-hwid-api)
+- [TLS Certificates & ACME](/docs/config/ssl-certificates)

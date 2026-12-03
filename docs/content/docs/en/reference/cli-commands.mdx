@@ -1,0 +1,55 @@
+---
+title: CLI Commands Reference
+description: Complete reference for x-ui CLI commands and tools inside the Mikrozia RouterOS container for panel settings, database backups, ACME certificates, token encryption, and network troubleshooting.
+icon: Terminal
+---
+
+Most day-to-day administration is performed in the web panel, but when troubleshooting, taking `WAL`-consistent backups, migrating a database, configuring `Cloudflare ACME`, or encrypting node tokens, you can open a shell inside the container and use the `x-ui` CLI tool.
+
+---
+
+## Step 1: Enter the container CLI in `RouterOS`
+
+In the `RouterOS` terminal (`WinBox -> New Terminal` or `SSH`), run the following command to open a shell in the running container:
+
+```bash title="RouterOS: Enter the Mikrozia container shell"
+/container/shell [find where comment~"Mikrozia"]
+```
+
+When you are finished, type `exit` to leave the container shell.
+
+---
+
+## Common `x-ui` commands inside the container
+
+| Command | Purpose & overview | Practical example |
+| --- | --- | --- |
+| `x-ui` | Open the interactive panel management menu (port, base path, `TLS` certificate, and database tools) | `x-ui` |
+| `x-ui migrate-db --dump` | Create a `WAL`-consistent plain `SQL` dump without stopping the panel | `x-ui migrate-db --dump /etc/x-ui/backup.sql` |
+| `x-ui migrate-db --restore` | Test or convert a `.sql` dump into a new `.db` file (requires `--out`) | `x-ui migrate-db --restore /etc/x-ui/backup.sql --out /etc/x-ui/test.db` |
+| `x-ui migrate-db --src --dsn` | Migrate a `SQLite` snapshot to an external `PostgreSQL` server | `x-ui migrate-db --src /etc/x-ui/snap.db --dsn "postgres://..."` |
+| `x-ui encrypt-tokens` | Re-encrypt node tokens in the database using the active key (`NODE_TOKEN_ENCRYPTION`) | `x-ui encrypt-tokens` |
+| `x-ui acme cloudflare setup` | Interactively store a `Cloudflare DNS-01` token on the `/root/cert` mount | `x-ui acme cloudflare setup --domain panel.example.com` |
+
+> **`RootFS` immutability reminder:** `Mikrozia` has no in-container package installer (`apk` / `apt`) or binary self-updater. Panel software and `Xray` are immutable image contents — to upgrade, replace the container image following [Update & Uninstall](/docs/guide/update-uninstall).
+
+---
+
+## Useful troubleshooting commands inside the container and `RouterOS`
+
+| Environment | Command | Purpose |
+| --- | --- | --- |
+| **Inside container** | `ss -tulnp` | Inspect listening ports (`2053`, `2096`, and `Inbound` ports) and their processes |
+| **Inside container** | `curl -I --max-time 5 https://cloudflare.com` | Test outbound internet and `DNS` reachability from the container |
+| **Inside container** | `ls -lh /etc/x-ui /root/cert` | Verify persistent mounts for the database and `TLS` certificates |
+| **`RouterOS`** | `/container/print` | Check `running`/`stopped` state and the container `IP` or `VETH` interface |
+| **`RouterOS`** | `/log/print where topics~"container"` | View container startup or stop errors in the MikroTik log |
+
+---
+
+## Related pages
+
+- [Backup & Restore](/docs/operations/backup-restore)
+- [Environment Variables](/docs/reference/env-vars)
+- [Database](/docs/reference/database)
+- [Troubleshooting](/docs/help/troubleshooting)

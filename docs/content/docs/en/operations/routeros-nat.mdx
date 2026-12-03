@@ -1,97 +1,174 @@
 ---
-title: Managed RouterOS NAT
-description: Connect Mikrozia to the MikroTik RouterOS API to automatically create, update, disable, and remove dst-nat rules whenever local inbounds change.
-icon: Network
+title: Automated MikroTik NAT Management
+description: Complete guide to setting up, connecting, automatically syncing ports, troubleshooting, and exploring all 5 tabs of the RouterOS NAT section in Mikrozia
 ---
 
-With **Managed RouterOS NAT Integration** enabled, Mikrozia automatically reconciles MikroTik `/ip/firewall/nat` (`dst-nat`) rules whenever you create, edit, enable/disable, or delete a local inbound.
+Normally, whenever you create a new `Inbound` or change its port in `Mikrozia`, you have to open `WinBox` or the `RouterOS` terminal and manually add or edit a `dst-nat` rule.
 
-<Callout type="info">
-  This feature is **off by default** and opt-in only. Mikrozia manages **only** rules tagged with `mikrozia:managed:inbound:<id>:<proto>` and never modifies or deletes your manual RouterOS firewall/NAT rules.
-</Callout>
+The `RouterOS NAT` feature automates this workflow: whenever you create an `Inbound`, change its port or protocol, disable it, or delete it, `Mikrozia` uses the `RouterOS API` (port `8728`) to create, update, or remove the corresponding rule in `/ip/firewall/nat`.
 
-## Prerequisites
+> This feature only manages `dst-nat` rules carrying the dedicated `mikrozia:managed:` comment prefix and never touches your manual rules, `Firewall Filter`, `Routing`, or any other router settings.
 
-- MikroTik RouterOS v7 (or CHR) hosting the Mikrozia container.
-- Private network reachability from inside the container to the RouterOS bridge/gateway IP (for example `172.16.10.1`).
-- A dedicated RouterOS API account with least-privilege permissions (`read,write,api,policy,test,ftp`).
+![Overview of the RouterOS NAT section in the Mikrozia panel](/images/guide/05-routeros-nat-dark.png)
 
-## Step-by-Step MikroTik Setup
+---
 
-<Steps>
+## Prerequisites & Connection Architecture
 
-<Step>
-### Create a Dedicated API Group and User
+Before enabling `RouterOS NAT`, make sure the `Mikrozia` container network can communicate with the router's `Bridge`:
 
-Run the following commands in the RouterOS Terminal (WinBox or SSH):
+![Mikrozia container network architecture and RouterOS API communication](/images/guide/mikrozia-install-network.jpg)
 
-```bash
-/user/group/add name=mikrozia-nat policy=read,write,api,policy,test,ftp
-/user/add name=mikrozia-nat group=mikrozia-nat password="YOUR_STRONG_PASSWORD"
-```
+- The `Mikrozia` container is attached to a `VETH` inside a `Bridge` (for example, container IP `172.16.10.2` and router gateway `172.16.10.1`).
+- The `api` service in `RouterOS` (default port `8728`) is enabled and restricted to the container subnet or router IP.
+- A dedicated `RouterOS` user with limited permissions (`read`, `write`, `api`) is created for `Mikrozia`.
 
-<Callout type="warn">
-  Do not use the full `admin` account. A dedicated account with `read,write,api,policy,test,ftp` is sufficient for both Managed NAT and Dashboard RouterOS CPU/RAM telemetry (one unified account).
+---
 
-  **RouterOS CLI password rule**: When setting a password inside double quotes (`password="..."`) in RouterOS Terminal, **avoid `$`, `"`, `\`, `[`, `]`, `?`, and spaces** (`$` is expanded as a script variable and causes `authentication_failed`). Use `A-Z`, `a-z`, `0-9`, and safe symbols such as `@ # % ^ _ - . !`.
-</Callout>
-</Step>
+## Step 1: Prepare the User & API in RouterOS
 
-<Step>
-### Enable RouterOS API for the Container Subnet Only
-
-Enable the `api` service and restrict `address` to your private container bridge subnet (never expose port `8728` to the internet):
+Run the following commands in the `RouterOS` terminal (`WinBox -> New Terminal` or `SSH`). These settings grant `Mikrozia` only the permissions required to read status and manage `NAT` rules—not `Full` router access.
 
 ```bash
+# 1. Create a restricted permission group for NAT management and basic status checks
+/user/group/add name=mikrozia-nat policy=read,write,api,!ftp,!local,!password,!policy,!reboot,!romon,!sensitive,!sniff,!ssh,!telnet,!test,!web,!winbox
+
+# 2. Create a dedicated user with a strong password (without disallowed characters)
+/user/add name=mikrozia-nat group=mikrozia-nat password="REPLACE_WITH_STRONG_PASSWORD"
+
+# 3. Enable the API service and restrict it to the container subnet
 /ip/service/set api disabled=no port=8728 address=172.16.10.0/24
+
+# 4. Allow the container to reach router port 8728 (if input is blocked in the firewall)
+/ip/firewall/filter/add chain=input src-address=172.16.10.2 dst-port=8728 protocol=tcp action=accept place-before=0 comment="Allow Mikrozia API"
 ```
 
-If your RouterOS `input` firewall drops traffic from the container bridge to the router itself, allow port `8728` from the container subnet:
+> **Password Character Warning:** Do not use shell or string special characters such as quotes (`"`, `'`), backslashes (`\`), or spaces in the `API` user password so `RouterOS API` authentication does not fail. Stick to English letters, digits, and safe characters like `-` or `_`.
 
-```bash
-/ip/firewall/filter/add chain=input action=accept protocol=tcp dst-port=8728 src-address=172.16.10.0/24 comment="Allow Mikrozia container API"
-```
-</Step>
+---
 
-<Step>
-### Configure Mikrozia Panel Settings
+## Step 2: Complete Walkthrough of the 5 RouterOS NAT Tabs
 
-Open **Panel Settings → RouterOS NAT** (`/panel/settings#routeros-nat`) and fill in (rules automatically match `dst-address-type=local`, so no `WAN` interface list is required):
+Open `Panel Settings` from the left sidebar and switch to the `RouterOS NAT` tab (direct path: `/panel/settings#routeros-nat`). This section consists of **5 tabs**:
 
-| Field | Description | Example |
+### 1. `Connection & NAT` Tab
+
+| Option / Section | Beginner-Friendly Explanation | Recommendation & Real Example |
 | --- | --- | --- |
-| **Enable Managed RouterOS NAT** | Turns automatic reconciliation on or off | `Enabled` |
-| **RouterOS API Host** | Private IP address of the RouterOS bridge/gateway | `172.16.10.1` |
-| **RouterOS API Port** | RouterOS `/ip/service` port for `api` | `8728` |
-| **RouterOS API Username** | Dedicated API username from Step 1 | `mikrozia-nat` |
-| **RouterOS API Password** | Password for the dedicated API account (without `$`) | `••••••••` |
-| **Container Target IP** | Private IPv4 of this container for `to-addresses` (click **Auto-Detect** to fill automatically) | `172.16.10.2` |
+| `Enable Managed RouterOS NAT` | Master switch to turn automatic `NAT` synchronization on or off | Turn `ON` after entering your credentials |
+| `RouterOS API Host` | Router `IP` address that the container connects to for the `API` (`VETH` gateway) | `172.16.10.1` |
+| `RouterOS API Port` | Port of the `api` service on `RouterOS` | `8728` (default) |
+| `RouterOS API Username` | Username you created on the router in Step 1 | `mikrozia-nat` |
+| `RouterOS API Password` | Password for the `API` user (includes `Show` and `Clear` buttons) | The password set in `/user/add` |
+| `Container Target IP` | Internal `IP` address of the `Mikrozia` container where `dst-nat` traffic is forwarded | `172.16.10.2` (use the `Auto-Detect` button) |
+| `In-Interface (Optional)` | Incoming internet (`WAN`) interface name to scope the `NAT` rules | `ether1` or `pppoe-out1` (has `Auto-Detect`) |
+| `Container Comment (Optional)` | Container name or comment in `RouterOS` for accurate detection in the `Updates` tab | e.g., `mikrozia` (leave blank if unused) |
+| `Manage Panel & Subscription Ports (NAT)` | When enabled, the panel port and `Subscription` port are also automatically `NAT`-mapped | Enable if you need external access |
+| `Test Connection` | Live check of the `RouterOS API` connection and user permissions | Always run before saving and syncing |
+| `Sync All Inbounds` | Manually sync all currently active `Inbounds` to the router | Run once after initial setup |
+| `Sync Panel & Sub Ports` | Immediately sync the panel port and subscription port in `RouterOS` | Click after changing the panel or sub port |
 
-1. Click **Test Connection** to verify RouterOS identity, version, and NAT read access.
-2. Turn on **Enable Managed RouterOS NAT** and click **Save**.
-3. Click **Sync All Inbounds** to create managed NAT rules for existing local inbounds.
-</Step>
+---
 
-</Steps>
+### 2. `Managed NAT Rules` Tab
 
-## Lifecycle Behavior
+This tab displays a live view of all rules created by `Mikrozia` on the router:
 
-- **Add / Edit Inbound**: Creates or updates `dst-nat` rule(s) for the inbound's port and required transport protocol(s) (`tcp`, `udp`, or both for dual-transport inbounds like Shadowsocks `tcp,udp`).
-- **Disable / Enable Inbound**: Toggles `disabled=yes` / `disabled=no` on the inbound's owned NAT rule(s) without deleting them.
-- **Delete Inbound**: Removes only the NAT rule(s) tagged with that inbound's ID.
-- **Loopback (`127.0.0.1`) and Remote-Node Inbounds**: Skipped automatically.
+| Option / Column | Beginner-Friendly Explanation | Recommendation & Real Example |
+| --- | --- | --- |
+| `Refresh` | Reload the list of `mikrozia:managed:` rules from `RouterOS` | Click to inspect live state |
+| `Cleanup Orphaned Rules` | Remove orphaned rules (rules whose matching `Inbound` no longer exists in the panel) | Use after manual deletions or backup restores |
+| `INBOUND` | Name and ID of the `Inbound` or service (`panel` / `sub`) | `VLESS-Reality` or `panel` |
+| `PROTOCOL` | Network protocol of the rule (`tcp` or `udp`) | `tcp` |
+| `PORT` | Incoming port on the router and destination port inside the container | `443` or `2053` |
+| `TARGET` | Container `IP` address receiving the forwarded packets | `172.16.10.2` |
+| `MATCH` | Traffic match conditions (`in-interface` and `dst-address-type=local`) | `local / ether1` |
+| `STATUS` | Sync state against the panel (`Synced`, disabled, or needs sync) | Should be `Synced` |
+| `TRAFFIC` | Byte and packet counters for that rule on MikroTik | Useful to verify traffic is reaching the container |
 
-## Verify Managed Rules in RouterOS
+---
+
+### 3. `Setup Guide` Tab
+
+This tab provides ready-to-copy (`Copy`) 3-step commands for the `RouterOS` terminal, generated specifically for your container `IP` and `API` port. If you have not run the router commands from Step 1 yet, you can copy them directly from here.
+
+---
+
+### 4. `Diagnostics` Tab (Pre-flight Checks)
+
+Clicking `Run Pre-flight Diagnostics` checks all router and container prerequisites and displays `OK`, `Warning`, and `Error` counts:
+
+| Check Category | Checked Items | Benefit to Operator |
+| --- | --- | --- |
+| `System & Hardware Health` | `RouterOS Free Disk Space`, `Connection Tracking Table`, `Hardware Health` | Prevents running out of router disk space or exhausting the `Conntrack` table |
+| `Container Networking` | `Container VETH Interface`, `Container Gateway IP`, `Outbound Masquerade Rule` | Confirms healthy network connectivity between the container and router |
+| `Ports & Built-in Services` | `Inbound Port Conflicts`, `RouterOS Built-in Services (/ip/service)` | Detects port conflicts between `Inbounds` and built-in MikroTik services like `www-ssl` or `winbox` |
+
+---
+
+### 5. `Updates` Tab (Image Update Check & Staging)
+
+Because `RootFS` is immutable in `RouterOS`, software updates are performed by replacing the container image. This tab gives you the image details:
+
+| Section | Beginner-Friendly Explanation | Recommendation & Real Example |
+| --- | --- | --- |
+| `Check Docker Hub` | Queries `Docker Hub` for the latest `echodev7/mikrozia` release | Run whenever a new version is announced |
+| `Current Version` / `Latest on Docker Hub` | Compares your running version with the latest official release | e.g., `v2.5.0-mikrozia` |
+| `Published Architectures` | Supported CPU architectures (`arm64`, `amd64`, `arm/v7`) | Verify compatibility with your router CPU |
+| `Free Disk Space` | Checks available router storage for downloading the new image | Check before pulling a new image |
+| Remove previous stopped container option | Check `Automatically remove the previous stopped container...` to avoid doubling disk usage | Helpful on routers with limited storage |
+| `Download & Stage New Version` | Prepares the commands and steps to pull the new image | Follow the [Update & Uninstall Guide](/docs/guide/update-uninstall) |
+| `Ready-to-Copy RouterOS Update Commands` | Expandable section with ready-to-paste update commands for the `RouterOS` terminal | No manual typing required |
+
+---
+
+## Automatic Panel Behavior & Important Security Notes
+
+### When Do Rules Change?
+
+- **Creating a new `Inbound`:** A `dst-nat` rule with comment `mikrozia:managed:inbound:<id>:<proto>` is immediately added to the router.
+- **Editing port or protocol:** The previous rule is updated or replaced.
+- **Disabling or deleting an `Inbound`:** The corresponding router rule is disabled or removed so no unused port stays open.
+- **Panel & Subscription ports:** When `Manage Panel & Subscription Ports (NAT)` is enabled, two separate rules with comments `mikrozia:managed:service:panel` and `mikrozia:managed:service:sub` are created.
+- **Loopback or remote `Node` `Inbounds`:** `Inbounds` listening on `127.0.0.1` or running on external `Nodes` are not `NAT`-mapped on the local router.
+
+### Why Port `443` Is Safe and Does Not Conflict
+
+Rules created by `Mikrozia` use `dst-address-type=local` (and `in-interface` if configured). This means:
+- Only traffic addressed directly to the router's own `IP` is forwarded to the `Mikrozia` container.
+- Outbound traffic from other users or tunnels heading to port `443` on the internet is never accidentally hijacked.
+- **Important service conflict note:** If services such as `www-ssl` in `/ip/service` or MikroTik's own `SSTP` / `OpenVPN` server are active on port `443`, that port is already occupied; you can see this conflict in the `Diagnostics` tab and disable the unused router service or move its port.
+
+---
+
+## Inspecting Rules in the RouterOS Terminal
+
+To verify that rules have been created on MikroTik, run this command in the router terminal:
 
 ```bash
 /ip/firewall/nat/print where comment~"^mikrozia:managed:inbound:"
 ```
 
-## Troubleshooting
+To view panel and subscription rules as well, change the comment filter to `^mikrozia:managed:`.
 
-| Symptom | Likely Cause | Fix |
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
 | --- | --- | --- |
-| **Connection refused / timeout** | `/ip/service` `api` is disabled, restricted to a different subnet, or blocked by `chain=input`. | Check `/ip/service/print` and add an `input` allow rule for the container subnet on port `8728`. |
-| **Authentication failed** | Wrong credentials or missing `api` policy on the user group. | Ensure group `mikrozia-nat` has `policy=read,write,api,policy,test,ftp`. |
-| **NAT conflict detected** | An enabled manual `dstnat` rule already uses the same protocol and port. | Mikrozia refuses to overwrite manual rules; remove or disable the conflicting manual rule in RouterOS and retry. |
-| **Invalid host / target IP** | A public IP was entered. | Only private IPv4 addresses (e.g. `172.16.10.1`, `192.168.x.x`) are accepted. |
+| `Connection refused` or `Timeout` in `Test Connection` | The `api` service is disabled or the `input` firewall blocks port `8728` | Run `/ip/service/set api disabled=no` and place an `accept` rule for port `8728` in `/ip/firewall/filter` above any `drop` rule |
+| Authentication error (`invalid user name or password`) | Wrong password or disallowed characters like `"` or `\` | Set a simple, strong password (letters, digits, `-` or `_`) on `mikrozia-nat` in both the router and panel |
+| Clients cannot connect even though the rule is `Synced` | Wrong `Container Target IP`, incorrect `In-Interface`, or `www-ssl` is using port `443` | Click `Auto-Detect` in `Connection & NAT` and run `Diagnostics` to check for port conflicts |
+| An old rule from a deleted `Inbound` remains on the router | The deletion happened while the router connection was down | Click `Cleanup Orphaned Rules` in the `Managed NAT Rules` tab |
+
+---
+
+## Related Pages
+
+- [RouterOS Installation](/docs/guide/installation)
+- [First Login & Setup](/docs/guide/first-login)
+- [Update & Uninstall](/docs/guide/update-uninstall)
+- [Panel Settings Part 2](/docs/panel-guide/07-settings-routeros-sub-bots)
+- [Inbounds Part 1](/docs/panel-guide/02-inbounds-basics-protocols)
+- [Ports & Firewall](/docs/reference/ports-firewall)

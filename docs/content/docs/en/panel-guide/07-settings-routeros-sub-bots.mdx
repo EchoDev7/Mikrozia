@@ -1,0 +1,92 @@
+---
+title: Panel Settings Part 2
+description: Complete guide to the second half of Panel Settings (RouterOS NAT with 5 tabs, Telegram Bot, Email, Discord Bot, and Subscription with 7 tabs including Happ, Clash, and Incy).
+icon: Router
+---
+
+Continuing from the first part of Panel Settings ([Chapter 6](/docs/panel-guide/06-settings-panel-acme-mcp)), this chapter covers the remaining 5 submenus of **`Panel Settings`**: **`RouterOS NAT`**, **`Telegram Bot`**, **`Email`**, **`Discord Bot`**, and **`Subscription`**.
+
+---
+
+## 1. `RouterOS NAT` Submenu (5 Tabs)
+
+![RouterOS API integration and Managed NAT in Mikrozia](/images/guide/05-routeros-nat-dark.png)
+
+| `RouterOS NAT` Tab | Key Options & Beginner Explanation | Practical Example & Important Notes |
+| --- | --- | --- |
+| **Tab 1: `Connection & NAT`** | Router API connection (`RouterOS API Host`, `Port = 8728`, `Username`, `Password`), `Enable Managed RouterOS NAT`, `Container Target IP` (+ `Auto-Detect`), `In-Interface` (+ `Auto-Detect`), `Container Comment`, `Manage Panel & Subscription Ports (NAT)` toggle, and `Test Connection`, `Sync All Inbounds`, `Sync Panel & Sub Ports` buttons. | **Example:** enter the `mikrozia-nat` user created in Step 6 of [Installation](/docs/guide/installation) and click `Test Connection`. `Managed NAT` only touches rules tagged `mikrozia:managed:*`, leaving your manual rules untouched ([Automated MikroTik NAT](/docs/operations/routeros-nat)). |
+| **Tab 2: `Managed NAT Rules`** | Live table of managed rules (`INBOUND`, `PROTOCOL`, `PORT`, `TARGET`, `MATCH`, `STATUS`, `TRAFFIC`) with `Refresh` and `Cleanup Orphaned Rules`. | If an inbound was removed and a stale rule remains on the router, click `Cleanup Orphaned Rules`. |
+| **Tab 3: `Setup Guide`** | Ready-to-copy 3-step `RouterOS` commands to create the API group, user, and open port `8728`. | Handy for provisioning a new router quickly. |
+| **Tab 4: `Diagnostics`** | **`Run Pre-flight Diagnostics`** checks `RouterOS Free Disk Space`, `Connection Tracking Table`, `Hardware Health`, `Container VETH`, `Gateway IP`, `Outbound Masquerade` rule, and port conflicts. | **Before manual troubleshooting**, always run this check first to immediately spot missing `Masquerade` or port conflicts! |
+| **Tab 5: `Updates`** *(SSH-free updates)* | `Check Docker Hub` button, current vs. latest version display, auto-remove stopped previous container checkbox after healthy startup, **`Download & Stage New Version`**, and ready `RouterOS` CLI commands. | Update the container image without `SSH` while preserving `/etc/x-ui` and `/root/cert` mounts ([Update & Uninstall](/docs/guide/update-uninstall)). |
+
+---
+
+## 2. `Telegram Bot`, `Email` & `Discord Bot` Submenus
+
+All three submenus share a 2-tab layout: Tab 1 for connection settings (`General` or `SMTP Settings`) and Tab 2 (**`Notifications`**) for schedule (`Notification Time`, default `@daily` or `Custom crontab`), automatic `Database Backup` (Telegram & Discord), and event alerts (`Outbound Up/Down`, `Xray Core Crash`, `Nodes Up/Down`, `System CPU/Memory high %` default `80%`, and `Security Login attempt`).
+
+| Submenu | Tab 1 Fields (`General` / `SMTP`) | Practical Example & Notes |
+| --- | --- | --- |
+| **`Telegram Bot`** | `Enable Telegram Bot`, `Telegram Token`, `Admin Chat ID` (supports multiple comma-separated IDs and `:topicId` for forum topics), `Telegram Bot Language`, `Telegram API Server`, and `Send Test Message`. | **Tip:** if your router cannot reach `api.telegram.org` directly, either set `Panel Traffic Outbound` in `General` ([Chapter 6](/docs/panel-guide/06-settings-panel-acme-mcp)) or point `Telegram API Server` to a trusted Telegram API proxy ([Telegram Bot](/docs/operations/telegram-bot)). |
+| **`Email`** | `Enable Email Notifications`, `SMTP Host`, `SMTP Port` (default `587`), `SMTP Username/Password`, `SMTP From Address`, `SMTP Sender Name`, `Recipients`, `Encryption` (`STARTTLS`), and `Send Test Email`. | Reliable fallback for admin alerts via email. |
+| **`Discord Bot`** | `Enable Discord Notifications`, `Discord Bot Token`, `Channel ID`, `Admin User IDs` (IDs authorized to run commands), `Discord Bot Language`, and `Send Test Notification`. | Uses a bot token and `Channel ID`, supporting interactive bot commands as well ([Discord Bot](/docs/operations/discord-bot)). |
+
+---
+
+## 3. `Subscription` Submenu (7 Complete Tabs)
+
+These settings control what users receive when opening their subscription link in a browser or client app such as `v2rayNG`, `Happ`, `Incy`, `Clash/Mihomo`, or `Shadowrocket`.
+
+### Tabs 1–4: General, Information, Profile & Certificates
+
+| `Subscription` Tab | Key Options & Beginner Explanation | Recommendation & Example |
+| --- | --- | --- |
+| **Tab 1: `General`** | `Subscription Service` (ON/OFF), `JSON subscription`, `Clash / Mihomo subscription`, **`Replace configs when HWID is rejected`** (shows a disabled informational config instead of `404` when `HWID` limit is exceeded), `Subscription Node Ordering`, `Listen IP/Domain/Port` (default `2096`), `URI Path`, and `Reverse Proxy URI`. | Enable **`Replace configs when HWID is rejected`** so users on an extra device see a clear message instead of an error! Remember to forward port `2096` in `RouterOS` ([Installation](/docs/guide/installation)). |
+| **Tab 2: `Information`** | `Encode` (`Base64`), `Remark Template` (+ `Template Variables` & `Preview`), `Show identity on every link`, `Separate Info Config / Dummy Node`, `Month-end expiry`, `Expired / Traffic Depleted Template`, `Update Intervals` (default `12` hours), **`Subscription rate limit`** (`Requests per minute = 60`), and `External subscription User-Agent` (`v2rayNG/1.8.5`). | **Example `Remark Template`:** `{{INBOUND}} \| 📊{{TRAFFIC_LEFT}} \| ⏳{{DAYS_LEFT}}D` shows remaining data and days directly inside the user's client app. |
+| **Tab 3: `Profile`** | `Subscription Title`, `Support URL`, `Profile page`, `Announce`, and `Sub Theme Directory` (customizes the web subscription page). | Add your support link (e.g., Telegram or helpdesk URL) in `Support URL`. |
+| **Tab 4: `Certificates`** | Dedicated `Public Key Path` and `Private Key Path` for `HTTPS` subscription links. | Populated automatically when issuing an `ACME` certificate in [Chapter 6](/docs/panel-guide/06-settings-panel-acme-mcp). |
+
+### Tabs 5–7: App-Specific Settings (`Happ`, `Clash / Mihomo` & `Incy`)
+
+| Client Tab | Key Sections & Options | Recommendation |
+| --- | --- | --- |
+| **Tab 5: `Happ`** | `Happ Header Auto-Detection` and **`Encrypted subscription links`** (enables encrypted `Happ` links in the `QR Code` modal from [Chapter 4](/docs/panel-guide/04-clients-groups-hwid)) + 4 sub-tabs:<br/>1) **`Routing & Rules`:** built-in bypass presets + `Include AdBlock` + `Apply preset` + `Visual Rule Generator` + `No-Limit Mode` + `Hide server settings`<br/>2) **`Appearance & Theme`:** announcement banner, expiry banner, renewal link, and theme color (`Violet` / `Turquoise`)<br/>3) **`Network & TUN Engine`:** `TUN Mode/Engine`, `Exclude Apple APNs`, `Latency Ping Method`, `Auto-Connect`, `Android Per-App Proxy`<br/>4) **`Migration & App Management`:** `Provider ID`, migration link, and `Enforce Hardware ID (HWID)` | Under `Routing & Rules`, enable **`Include AdBlock`** and apply a regional/LAN bypass preset or custom visual rules as needed. |
+| **Tab 6: `Clash / Mihomo`** | `Enable routing`, `Global routing rules`, and `Use DNS from remote rules`. | Configure regional/LAN bypass and ad-blocking rules for `Clash Verge` / `Mihomo` users. |
+| **Tab 7: `Incy`** | `Incy header auto-detection` + 5 sub-tabs: `App`, `Banners`, `Privacy` (`Hide subscription URL`, `No-Limit mode (iOS)`, `Per-app mode (Android)`), **`Network`** (`Fragmentation`, `Noise packets`, and `DoH`), and `Routing`. | Under `Network`, enable **`Fragmentation`** and **`DoH`** for `Incy` users on networks with strict `DPI`. |
+
+---
+
+## 4. `Template Variables` & Interactive Tools
+
+In `Remark Template`, `Subscription Title`, and `Announce`, you can use any of the following variables:
+- **`CLIENT`:** `{{EMAIL}}`, `{{INBOUND}}`, `{{HOST}}`, `{{ID}}`, `{{SHORT_ID}}`, `{{TELEGRAM_ID}}`, `{{SUB_ID}}`, `{{COMMENT}}`
+- **`TRAFFIC`:** `{{TRAFFIC_USED}}`, `{{TRAFFIC_LEFT}}`, `{{TRAFFIC_TOTAL}}`, `{{TRAFFIC_USED_BYTES}}`, `{{TRAFFIC_LEFT_BYTES}}`, `{{TRAFFIC_TOTAL_BYTES}}`, `{{UP}}`, `{{DOWN}}`
+- **`TIME & STATUS`:** `{{STATUS}}`, `{{STATUS_EMOJI}}`, `{{DAYS_LEFT}}`, `{{TIME_LEFT}}`, `{{USAGE_PERCENTAGE}}`, `{{EXPIRE_DATE}}`, `{{JALALI_EXPIRE_DATE}}`, `{{EXPIRE_UNIX}}`, `{{CREATED_UNIX}}`, `{{RESET_DAYS}}`, `{{RESET_DAY}}`
+- **`CONNECTION`:** `{{PROTOCOL}}`, `{{TRANSPORT}}`, `{{SECURITY}}`
+
+<ShareLinkInspector />
+
+<SubscriptionBuilder />
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 6: Panel Settings, ACME, 2FA & MCP (Previous)"
+    href="/docs/panel-guide/06-settings-panel-acme-mcp"
+    description="General settings, ACME SSL issuance, two-factor authentication, and API tokens."
+  />
+  <Card
+    title="Complete Panel Menu Map"
+    href="/docs/panel-guide"
+    description="Return to the main index of the Mikrozia panel guide."
+  />
+  <Card
+    title="Automated MikroTik NAT"
+    href="/docs/operations/routeros-nat"
+    description="Complete guide to RouterOS API integration and NAT rule management."
+  />
+</Cards>

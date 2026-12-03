@@ -1,14 +1,16 @@
 {
-  "title": "Operations",
+  "title": "Advanced Operations",
   "icon": "ServerCog",
   "pages": [
-    "reverse-proxy",
     "routeros-nat",
-    "multi-node",
-    "outbounds-routing",
     "backup-restore",
+    "reverse-proxy",
+    "routing-warp-tunnel",
+    "multi-node",
+    "ai-mcp",
+    "subscription-hwid-api",
     "telegram-bot",
     "discord-bot",
-    "security"
+    "container-monitoring-tuning"
   ]
 }

@@ -1,0 +1,111 @@
+---
+title: Nodes & Hosts
+description: Complete guide to managing multiple servers from one panel (Nodes & mTLS) and overriding address, port, SNI, and clean CDN IPs in user subscriptions (Hosts) in Mikrozia.
+icon: Boxes
+---
+
+Right below `Clients` and `Groups` in the `Mikrozia` sidebar sit two powerful menus: **`Nodes`** (for managing multiple servers from a single central panel) and **`Hosts`** (for rewriting address, port, `SNI`, and injecting clean `CDN` IPs into user subscription links).
+
+![How Nodes and Hosts work in Mikrozia](/images/guide/nodes-hosts-guide.jpg)
+
+---
+
+## 1. `Nodes` Menu — Multi-Server Management from One Panel
+
+If you run one or more additional servers (for example, edge nodes in Germany or Finland running `Mikrozia`) alongside your main router, you can connect them as **`Nodes`** to your primary (`Master`) panel instead of logging into each server separately to manage users.
+
+- **Top summary cards:** `TOTAL NODES`, `ONLINE`, `OFFLINE`, and `AVG LATENCY`.
+- **Top buttons:** `Add Node` and `Node mTLS` (manage mutual TLS certificates between master and nodes).
+- **Table columns:** `ACTIONS`, `ENABLED`, `NAME`, `ADDRESS` (with an eye toggle to mask the `IP`), `STATUS`, `CPU`, `MEMORY`, `XRAY VERSION`, `PANEL VERSION`, `UPTIME`, `CLIENTS`, `LATENCY`, and `LAST HEARTBEAT`.
+
+### `Add Node` Form Fields
+
+| `Add Node` Option | Beginner Explanation | Recommendation & Important Notes |
+| --- | --- | --- |
+| **`Name` & `Remark`** | Unique node name and display label (e.g., `de-fra-1`). | Use a short English name so it is easy to pick under [`Deploy To`](/docs/panel-guide/02-inbounds-basics-protocols) when creating inbounds. |
+| **`Scheme`, `Address`, `Port` & `Base Path`** | Protocol (`https` or `http`), `IP`/domain, node panel port (default `2053`), and base path (`/`). | Enable `HTTPS` on nodes for security ([`TLS` Certificates](/docs/config/ssl-certificates)). |
+| **`Enabled`** | Enables or disables monitoring and syncing for this node. | **ON** |
+| **`Allow private address`** | Allows connecting to nodes using private IPs (`10.x` or `192.168.x`). | *Enable only if the node is reached over a private tunnel/VPN.* |
+| **`TLS verification`** | How the node's certificate is verified: `Verify (default CA)`, `Pin certificate (SHA-256)` *(reveals `Pinned certificate SHA-256` + `Fetch`)*, `Skip verification`, or `Mutual TLS (client certificate)`. | Use **`Verify`** or **`Mutual TLS (mTLS)`** for full security; use `Pin certificate` for `Self-Signed` certs. |
+| **`API Token`** *(+ `Show`)* | Access token generated on the node panel (not required in `mTLS` mode). | Create a dedicated token ([Panel Settings & Tokens](/docs/panel-guide/06-settings-panel-acme-mcp)). |
+| **`Connection outbound`** | Defaults to `Direct connection`; lets you route master-to-node communication through an `Xray` `Outbound`. | **Great for relays:** If the master server cannot reach a remote node directly, route node sync traffic through a relay `Outbound`. |
+| **`Inbound import`** | Choose whether to import `All inbounds` or `Selected inbounds` from the node. | `All inbounds` for typical setups. |
+| **`Test Connection`** | Verifies reachability, latency, and authentication before saving. | Always test before clicking `Save`. |
+
+*(Technical details for `mTLS` and multi-node architecture are covered in [Multi-Node & Managed Hosts](/docs/operations/multi-node).)*
+
+---
+
+## 2. `Hosts` Menu — Clean `CDN` IPs & Subscription Link Rewriting
+
+**What does `Hosts` do?** Beginners often think they must change an inbound's listening settings to give users a clean `Cloudflare` IP or alternate domain. Instead, **`Hosts`** lets you rewrite the address, port, `SNI`, and security parameters **in user `Subscription` links without touching the inbound**, and even generate **multiple clean-IP entries** from a single inbound.
+
+- **Top summary cards:** `TOTAL`, `ENABLED`, and `DISABLED`.
+- **Table columns:** `ACTIONS`, `ENABLE`, `REMARK`, `ENDPOINT`, `INBOUNDS`, `SECURITY`, and `TAGS`.
+
+### `Add Host` Form Fields (4 Tabs)
+
+#### Tab 1: `Basic`
+
+| `Basic` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Remark` & `Description`** | Display name for this host rule (e.g., `CF-Edge-1`) and optional description. | Name it after your `CDN` or edge location; supports template variables ([Chapter 7](/docs/panel-guide/07-settings-routeros-sub-bots)). |
+| **`Inbounds`** | Multi-select of inbounds this host rule applies to. | Select your `XHTTP` or `WS + TLS` inbound behind the `CDN`. |
+| **`Address`** | One or more domains or clean IPs (optionally with port, e.g., `cdn2.example.com:443`). | **Enter your clean `Cloudflare` IP or subdomain here!** Each address generates a separate entry in the subscription. |
+| **`Port`** | Output port in the user's link (`0` = keep inbound's original port). | Set if your `CDN` uses a different edge port (such as `443` or `8443`). |
+| **`Tags`** | Uppercase letters, numbers, `_`, and `:` (sent in `RAW` subscriptions only). | Optional categorization. |
+| **`Nodes`** | Informational node assignment. | Optional. |
+| **`Enable`** | Enables or disables this host rule. | **ON** |
+
+#### Tab 2: `Security`
+
+| `Security` Tab Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Security`** | Security mode in the exported link: `same` (match inbound), `tls`, `none`, or `reality`. | Usually **`same`** (or `tls` when behind a `CDN` or `Reverse Proxy` terminating `TLS`). |
+| **`SNI`** / **`Use address as SNI`** / **`Keep SNI blank`** | Real hostname sent during `Handshake` (even when `Address` is a clean `Cloudflare` IP, `SNI` must stay your real domain!). | **Behind `Cloudflare`:** set `SNI` to your real domain and turn `Use address as SNI` **OFF**. |
+| **`Fingerprint`, `ALPN`, `Cipher Suites`** | Overrides browser fingerprint, `ALPN`, and cipher suites in exported links. | `Fingerprint = chrome` |
+| **`Pinned cert SHA-256`, `Verify peer cert by name`, `Allow insecure`** | Client-side certificate verification overrides. | Keep `Allow insecure` **OFF**. |
+| **`ECH config list`** *(+ `Cloudflare dynamic ECH`)* | Configures `ECH` list (with ready presets like `AliDNS` for `Cloudflare`). | Useful for testing `ECH` behind `Cloudflare`. |
+
+#### Tab 3: `Advanced` (4 Sub-tabs)
+
+| Sub-tab | Options & Purpose |
+| --- | --- |
+| **`General`** | Override `Host header`, `Path`, `VLESS route` (`0-65535`), and `Exclude from formats` (omit from specific subscription formats). |
+| **`Mux`** | Toggles `Mux` in exported client configs. |
+| **`Sockopt`** | Toggles `Sockopts` in exported client configs. |
+| **`Final Mask`** | Configures `TCP Masks`, `Presets`, `UDP Masks`, and `QUIC Params` in exported client configs. |
+
+#### Tab 4: `Clash (mihomo)`
+
+| `Clash (mihomo)` Option | Beginner Explanation | Important Note |
+| --- | --- | --- |
+| **`IP version`** | IP version preference in `Clash/Mihomo` output. | `ipv4` is typically most consistent. |
+| **`Mihomo X25519`** | Uses pure `X25519` for `REALITY` without `ML-KEM` (for older servers). | Usually unnecessary on `Mikrozia v2.5.0` with `Xray-core v26.11.9`. |
+| **`Shuffle host`** | Randomizes host order in Clash output. | Helpful for load distribution across multiple clean IPs. |
+
+<Callout type="info">
+  **Relationship with `Clients`:** As seen in [Chapter 4 (`ClientFormModal`)](/docs/panel-guide/04-clients-groups-hwid), every client has a **`Host Rule Override`** field. Use it if a specific user needs a custom `Hosts` rule instead of the global default.
+</Callout>
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 4: Clients, Groups & HWID (Previous)"
+    href="/docs/panel-guide/04-clients-groups-hwid"
+    description="Manage users, QR Code modal, usage history, and Host Rule Override."
+  />
+  <Card
+    title="Chapter 5: Xray Core & Routing (Next)"
+    href="/docs/panel-guide/05-xray-core-routing"
+    description="Configure Outbounds, Routing rules, Balancers, and DNS."
+  />
+  <Card
+    title="Multi-Node & Managed Hosts"
+    href="/docs/operations/multi-node"
+    description="Technical guide to setting up mTLS between master and node servers."
+  />
+</Cards>

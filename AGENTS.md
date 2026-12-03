@@ -53,6 +53,20 @@ maintained code while preserving GPL-3.0 obligations and honest attribution.
 - The beginner installation and troubleshooting path is a product feature, not
   an afterthought.
 
+## Documentation localization contract
+
+- The documentation site (`docs/content/docs/`) maintains **English (`en`)**
+  and **Persian (`fa`)** only.
+- English (`en`) documentation must mirror the structure, headings, tables,
+  screenshots/diagrams, and feature coverage of the Persian (`fa`) guides in
+  natural technical English, **excluding Iran-specific recommendations**
+  (no `geosite:ir` / `geoip:ir` split-tunneling, Iranian banking notes, or
+  Iran-to-abroad tunnel narratives — replace those with general international
+  examples such as regional/LAN direct bypass, `WARP`, and generic two-hop
+  relays).
+- Internal links in `en` use `/docs/...` while internal links in `fa` use
+  `/fa/docs/...`.
+
 ## Upstream policy
 
 - Preserve GPL-3.0 obligations, copyright notices, and honest attribution.

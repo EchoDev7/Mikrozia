@@ -1,0 +1,170 @@
+---
+title: Outbounds, Routing & Xray Configs
+description: Complete guide to Outbounds, Routing, and the 4 Xray Configs submenus (Basics, Balancers, DNS, Advanced) in Mikrozia v2.5.0-mikrozia with security and routing best practices.
+icon: GitBranch
+---
+
+After creating your inbounds ([Chapter 2](/docs/panel-guide/02-inbounds-basics-protocols) and [Chapter 3](/docs/panel-guide/03-inbounds-transports-security)) and clients ([Chapter 4](/docs/panel-guide/04-clients-groups-hwid)), the next step is controlling where traffic exits your server. This is handled by three sidebar sections: **`Outbounds`**, **`Routing`**, and **`Xray Configs`**.
+
+![Traffic flow across Outbounds, Routing, and Balancers in Mikrozia](/images/guide/xray-routing-outbounds.jpg)
+
+<Callout type="warn">
+  **Important After Any Edit:** Whenever you modify `Outbounds`, `Routing`, or `Xray Configs`, click **`Save`** at the top of the page (and restart the panel if prompted). In `v2.5.0`, if a new config encounters a `bind` error, `Mikrozia` retains the previous working config so service is not interrupted.
+</Callout>
+
+---
+
+## 1. `Outbounds` Menu — Where Does Traffic Exit?
+
+In simple terms, an **`Outbound`** defines which egress gateway traffic uses after entering your server—directly out of the router's own `IP`, dropped (`blackhole`), or forwarded to a remote relay / `WARP` / `AmneziaWG` tunnel.
+
+### Top Toolbar & Buttons in `Outbounds`
+
+| Button / Section | Beginner Explanation | Practical Tip |
+| --- | --- | --- |
+| **`Save`** | Saves all changes made to outbounds. | Always click after editing. |
+| **`+ Outbounds`** | Opens the form to create a new outbound (`Basics` and `JSON`). | Supports 14 protocols. |
+| **`Subscriptions`** | Imports outbound subscription links (`vless://`, `trojan://`, `vmess://`, `ss://`, `hysteria2://`, `wireguard://`, and **`vpn://` links for `AmneziaWG` in `v2.5.0`**). | Includes `Tag Prefix`, `Update Interval` (default `600` seconds), `Prepend`, and `Priority` for automatic updates. |
+| **`More`** *(5 options)* | Quick setup for **`WARP`** (with periodic `IP` rotation), **`NordVPN`**, **`PIA`**, **`Import Outbounds`**, and **`Export Outbounds`**. | Ideal for routing specific domains (such as `OpenAI` or streaming services) through a clean residential/WARP egress. |
+| **`Latency test mode`** + **`Test all`** | Choose latency measurement mode (`TCP`, `HTTP`, or `Real delay`) and test all or individual outbounds (`Check`). | **`Real delay`** gives the most accurate end-to-end measurement. |
+| **`Reset Traffic`** | Resets recorded outbound traffic counters to zero. | — |
+
+Two default outbounds are always present in the table: **`direct`** (`freedom` protocol) and **`blocked`** (`blackhole` protocol). Table columns include `#`, `TAG`, `ADDRESS`, `EGRESS` (with an eye toggle to mask the `IP`), `COUNTRY`, `TRAFFIC`, `LATENCY`, and `CHECK`.
+
+### `+ Outbounds` Form Fields
+
+The **`Protocol`** dropdown offers 14 options: `freedom`, `blackhole`, `dns`, `vmess`, `vless`, `trojan`, `shadowsocks`, `wireguard`, `amneziawg`, `hysteria`, `masque`, `socks`, `http`, and `loopback`.
+
+| `+ Outbounds` Form Option | Beginner Explanation | Recommendation & Notes |
+| --- | --- | --- |
+| **`Tag`** *(required)* | Unique identifier for this outbound (e.g., `out-de` or `warp-out`); referenced by `Routing` rules. | Use a short English name without spaces. |
+| **`Send Through` & `Target Strategy`** | Sets the source egress `IP` and `DNS` strategy (`AsIs`, `UseIPv4/v6`, `ForceIPv4/v6`). | On `IPv4`-only servers, set `UseIPv4`. |
+| **`Address`, `Port`, `ID` / `Encryption`** | Destination server address, port, `UUID`, and encryption (for proxy protocols like `VLESS`). | Match your destination server's settings. |
+| **`Reverse tag`** | Links to a `Reverse` tunnel for reverse-proxy scenarios. | Leave blank normally. |
+| **`Transmission` & `Security`** | Select transport (`RAW`, `XHTTP`, `WS`, ...) and security (`None`, `TLS`, `Reality`). | Match your destination server's settings. |
+| **`Sockopts`** *(expandable)* | Advanced socket options including **`Dialer Proxy`** (chaining multiple outbounds for multi-hop relays), `Domain Strategy`, `TCP Fast Open`, `Multipath TCP`, `TProxy`, `TCP Congestion`, `Happy Eyeballs`, and `Custom sockopt`. | On `RouterOS` containers, keep `TCP Congestion` on **`OS Default (Unset)`**. |
+| **`TCP Masks` + `Presets`** | Adds `FinalMask` obfuscation to outbound traffic. | Leave blank normally. |
+| **`Mux`** *(expandable)* | Outbound multiplexing (`Concurrency = 8`, `xudp concurrency = 16`, `xudp UDP 443 = reject`). | Enable only if the remote server expects `Mux` (never combine with `Vision`). |
+
+<Callout type="warn">
+  **`Xray-core v26.11.9` Security Rule:** Modern `Xray` rejects **unencrypted `VLESS` or `Trojan` outbounds** (without `TLS`, `REALITY`, or `VLESS Encryption`) targeting non-`RFC1918` private ranges such as `100.64.0.0/10` (`CGNAT`) or `198.18.0.0/15` at startup.
+</Callout>
+
+<OutboundGenerator />
+
+---
+
+## 2. `Routing` Menu — Which `Outbound` Handles Each Request?
+
+The **`Routing`** menu has 3 tabs: **`Basic Routing`**, **`Routing Rules`**, and **`Route Tester`**.
+
+<Callout type="warn">
+  **Critical Dependency (`Routing` ↔ `Sniffing`):**
+  Rules matching **Domain** or **Protocol** only work if **`Sniffing`** is enabled on the source inbound in [Chapter 3](/docs/panel-guide/03-inbounds-transports-security)!
+</Callout>
+
+### Tab 1: `Basic Routing`
+
+Configure common security and bypass rules in a few clicks without writing manual rules:
+
+| `Basic Routing` Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Default Outbound`** | Fallback outbound for traffic that matches no specific rule. | Use **`direct`** on an exit node; on a relay server forwarding all traffic to an exit node, select that exit outbound tag. |
+| **`Block BitTorrent Protocol`** | Blocks BitTorrent traffic (prevents excessive bandwidth abuse and datacenter notices). | **ON** *(requires `Sniffing` enabled on the inbound)*. |
+| **`Block IPs`** | Blocks client access to specific IP ranges (default **`Private IPs`**). | **Keep `Private IPs` enabled** so clients cannot reach your MikroTik router's internal LAN (`172.16.x.x` / `192.168.x.x`)! |
+| **`Block Domains`** | Quickly blocks domain categories (such as ads via `geosite:category-ads-all`). | Enable `Ads` blocking on exit nodes as desired. |
+| **`Direct IPs` & `Direct Domains`** | List of `IP`s and domains routed directly via `direct`. | Add local/regional destinations or trusted services you want bypassed directly without consuming relay bandwidth. |
+| **`IPv4 Routing`** | Forces specific domains or IPs to exit over `IPv4`. | Useful for services that are more reliable on `IPv4`. |
+
+### Tab 2: `Routing Rules`
+
+At the top of this tab are **`+ Routing Rules`** (create a new rule) and **`more`** (`Import Rules` and `Export Rules`). Rules are evaluated **top to bottom**; the first matching rule wins.
+
+| `+ Routing Rules` Option | Beginner Explanation | Practical Example |
+| --- | --- | --- |
+| **`Enabled` & `Comment`** | Enables/disables the rule with a short note (up to `200` chars). | `Route AI via WARP` |
+| **`Domain Name`** *(+ `Browse geo categories`)* | Domains or built-in geo categories (click `Browse geo categories` to pick from `geosite.dat`). | `geosite:openai` or `domain:example.com` |
+| **`IP`** *(+ `Browse geo categories`)* | `IP` ranges or `GeoIP` categories. | `geoip:private` or `geoip:cloudflare` |
+| **`Source IPs` & `Source port`** | Filter by client source IP or port (includes `Browse geo categories`). | Restrict traffic from a specific `IP`. |
+| **`Port`, `Network` & `Protocol`** | Destination port (`80,443`), network (`tcp`/`udp`), and sniffed protocol (`http`, `tls`, `bittorrent`). | Block `bittorrent` or route port `443`. |
+| **`Inbound tags` & `User`** | Scope the rule to a specific inbound (e.g., `mtproto`) or specific users. | Send one inbound's traffic through `WARP`. |
+| **`VLESS route` & `Attributes`** | Filter by `VLESS` route or `HTTP` header attributes (`Add`). | Advanced routing. |
+| **`Outbound tag` / `Balancer tag`** | **Target action:** route matching traffic to an `Outbound` (such as `direct`, `blocked`, `warp`) or a `Balancer`. | Select `blocked` or `warp`. |
+
+### Tab 3: `Route Tester`
+
+An indispensable diagnostic tool that tests routing without sending live traffic! Enter **`Domain or IP`**, **`Port`** (`443`), **`Network`** (`TCP`), **`Inbound`**, and **`Sniffed protocol`**, then click **`Test Route`** to see which `Outbound` the live `Xray` core selects.
+
+---
+
+## 3. `Xray Configs` Submenus (`Basics`, `Balancers`, `DNS`, `Advanced`)
+
+In the sidebar, **`Xray Configs`** expands into 4 pages, each with specialized tabs:
+
+### 3.1. `Basics` (5 Tabs: `General`, `Statistics`, `Connection Limits`, `Log`, `Reset to Default`)
+
+| Tab & Options | Beginner Explanation | Recommendation for MikroTik |
+| --- | --- | --- |
+| **`General` tab** | Includes `Freedom Protocol Strategy` (default `AsIs`), `Freedom Happy Eyeballs (IPv4/IPv6)`, `Overall Routing Strategy` (`AsIs` or `IPIfNonMatch`), `Routing Script` (`.lua`), and `Outbound Test URL` (default `generate_204`). | Set `Overall Routing Strategy` to **`IPIfNonMatch`** for reliable domain + `IP` routing; disable `Happy Eyeballs` if your server has no `IPv6`. |
+| **`Statistics` tab** | Toggles traffic counting for `Inbound Upload/Download` (ON by default) and `Outbound Upload/Download` (OFF by default), plus `Metrics Endpoint` (`127.0.0.1:11111`) and `Metrics Tag` (`metrics_out`). | Defaults work well; enable Outbound stats if you want to monitor `WARP` or relay usage. |
+| **`Connection Limits` tab** | **`Idle Timeout`** (seconds before closing idle connections, default `300`) and **`Buffer Size`** (in `KB`; `0` minimizes `RAM` usage). | On RouterBOARDs with limited `RAM` (`1 GiB`), keep `Buffer Size` at `0`. |
+| **`Log` tab** | **`Log Level`** (`warning`, `info`, `debug`, `error`, `none`), **`Access Log`** (`none`), **`Error Log`**, **`Mask Address`** (hides user IPs in logs), and **`DNS Log`**. | To protect MikroTik flash storage, keep `Log Level = warning` and `Access Log = none`, raising them only while debugging. |
+| **`Reset to Default` tab** | Resets all core `Xray` settings back to factory defaults. | Use only if core settings become misconfigured. |
+
+---
+
+### 3.2. `Balancers` (2 Tabs: `Balancer Settings` & `Observatory`)
+
+If you have 2 or more `Outbounds` and want to distribute load or fail over automatically when one goes down:
+
+| Tab / Option | Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`Balancer Settings` — `+ Balancers`** | Fields for **`Tag`** (balancer name), **`Strategy`** (`Random`, `Round robin`, `Least ping`, `Least load`), **`Selector`** (prefix matching member outbound tags), and **`Fallback`** (backup outbound/balancer if all fail). | **`Least ping`** is ideal for automatically routing to the lowest-latency exit. |
+| **`Observatory` tab** | Outbound health monitor; remains empty until you create a `Least ping`/`Least load` (or `Fallback`) balancer, at which point it activates **automatically** to probe latency. | Managed automatically; no manual setup required. |
+
+---
+
+### 3.3. `DNS` (Reveals 4 Tabs When `Enable DNS` Is Turned On)
+
+By default, **`Enable DNS`** is OFF and `Xray` uses the system `DNS`. Turning **`Enable DNS`** ON reveals 4 tabs:
+
+| `DNS` Tab | Options & Beginner Explanation | Recommendation |
+| --- | --- | --- |
+| **`General`** | `DNS Inbound Tag` (`dns_inbound`), `Client IP`, **`Query Strategy`** (`UseIP` / `UseIPv4` / `UseIPv6`), `Lua Script`, and toggles (`Disable cache`, `Disable Fallback`, `Disable Fallback If Match`, `Enable Parallel Query`, `Use System Hosts`, `Serve Stale`, `Serve Expired TTL`). | On `IPv4`-only servers, set **`Query Strategy = UseIPv4`** to avoid `AAAA` lookup delays. |
+| **`Hosts`** | `Add Host` button to map a domain to a static `IP` inside `Xray`. | Leave empty normally. |
+| **`DNS`** | **`Use Preset`** button (ready templates) and **`Add Server`** (`Address` like `localhost` or `https://1.1.1.1/dns-query`, `Port` `53`, `ID`, `DNS Inbound Tag`, `Client IP`, `Query Strategy`, `Timeout (ms)` `4000`, `Domains`, `Expect IPs`, `Unexpected IPs`, `Skip Fallback`, `Final Query`, `Disable cache`, `Serve Stale`). | Start with **`Use Preset`** or `https://1.1.1.1/dns-query` / `8.8.8.8`. |
+| **`Fake DNS`** | `Add Fake DNS` to assign a synthetic `IP` pool for use with `Sniffing = fakedns` ([Chapter 3](/docs/panel-guide/03-inbounds-transports-security)). | Not needed for typical server setups. |
+
+---
+
+### 3.4. `Advanced` (`JSON` Template Editor)
+
+Provides 4 radio filters (**`All`**, **`Inbounds`**, **`Outbounds`**, **`Routing Rules`**) and a raw `JSON` editor to inspect or customize the final `Xray` configuration template. Use this only when you need specialized parameters outside the standard UI forms.
+
+---
+
+## 4. Interactive Routing Rule Builder (`Routing Builder`)
+
+<RoutingBuilder />
+
+---
+
+## Next Steps
+
+<Cards>
+  <Card
+    title="Chapter 4.5: Nodes & Hosts (Previous)"
+    href="/docs/panel-guide/nodes-hosts"
+    description="Connect multiple servers from one panel and rewrite clean CDN IPs in subscriptions."
+  />
+  <Card
+    title="Chapter 6: Panel Settings, ACME & MCP (Next)"
+    href="/docs/panel-guide/06-settings-panel-acme-mcp"
+    description="General settings, 2FA, ACME SSL issuance, API tokens, and MCP server."
+  />
+  <Card
+    title="Chapter 3: Transports & Sniffing"
+    href="/docs/panel-guide/03-inbounds-transports-security"
+    description="Verify Sniffing is enabled on your inbounds so domain-based Routing rules match."
+  />
+</Cards>

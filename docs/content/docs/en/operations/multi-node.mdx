@@ -1,97 +1,94 @@
 ---
-title: Multi-node & Managed Hosts
-description: Manage multiple Mikrozia panels from one master, with API-token or mTLS trust, heartbeats, and per-inbound host overrides for subscriptions.
+title: Multi-Node, mTLS & CDN
+description: Practical scenarios for managing multiple servers from one master panel, securing links with mTLS, bridging via Outbound Tag, and using Cloudflare CDN with Managed Hosts
 icon: Boxes
 ---
 
-Mikrozia can manage **multiple servers** from a single master panel, and override
-how each inbound is advertised in subscriptions with **managed hosts**.
+In [Nodes & Hosts](/docs/panel-guide/nodes-hosts), you learned the fields of the `Nodes` and `Hosts` sections. In this advanced guide, we walk through **3 real-world scenarios** for securely connecting multiple servers, bridging between nodes, and hiding your origin `IP` behind a `CDN`.
 
-## Nodes
+![Multi-node management and Managed Hosts architecture in Mikrozia](/images/guide/nodes-hosts-guide.jpg)
 
-A **node** is another Mikrozia panel that your master panel manages over the node's
-API. The master polls each node and shows its status, versions, CPU/memory,
-uptime, and traffic in one place.
+---
 
-### Add a node
+## Quick Reference: `Node` Connection Fields
 
-Provide the node's connection details:
+| Field | Beginner-Friendly Explanation | Recommendation & Real Example |
+| --- | --- | --- |
+| `Name` | Unique label for the node server in the master panel | `de-fra-1` or `tr-ist-2` |
+| `Scheme` / `Address / Port` | Protocol and address of the node panel | `https` and `node1.example.com:2053` |
+| `Base Path` | Web base path of the panel on the node server | `/panel` (must match the node exactly) |
+| `API Token` | Authentication token created on the node (not needed in `mTLS` mode) | Create in `Panel Settings -> API Tokens` on the node |
+| `TLS Verify` | How the master validates the node's certificate | `verify` (standard), `pin` (`SHA-256`), or `mtls` (mutual) |
+| `Inbound Sync` | Sync all `Inbounds` or only selected tags | `all` or `selected` |
+| `Outbound Tag` | Route master-to-node management requests through an intermediate `Outbound` | Tag of an `Outbound` used to bridge restricted networks |
 
-| Field             | Notes                                                                 |
-| ----------------- | --------------------------------------------------------------------- |
-| **Name**          | Unique label (e.g. `de-fra-1`).                                        |
-| **Scheme**        | `https` (default) or `http`.                                          |
-| **Address / Port**| The node panel's host and port.                                       |
-| **Base path**     | The node's web base path.                                             |
-| **API token**     | A Bearer token created on the node (not needed in mTLS mode).         |
-| **TLS verify**    | `verify` (default), `skip`, `pin` (pin a cert SHA-256), or `mtls`.    |
-| **Inbound sync**  | `all` inbounds, or `selected` by tag.                                 |
-| **Outbound tag**  | Optionally reach the node **through** a named outbound (egress bridge).|
+> The master checks node health every few seconds (`Heartbeat`) and sends `node.up` and `node.down` events to the [Telegram Bot](/docs/operations/telegram-bot) and [Discord Bot](/docs/operations/discord-bot) on disconnects or recoveries.
 
-The master verifies reachability when you add or test a node. It then sends a
-**heartbeat** every few seconds, updating the node's status (`online` / `offline`)
-and emitting `node.up` / `node.down` events (see the
-[Telegram bot](/docs/operations/telegram-bot) and [Discord bot](/docs/operations/discord-bot)).
+---
 
-<Callout type="info">
-  Nodes are identified by a stable per-panel GUID, so a node keeps its identity
-  across restarts. A node can itself manage further nodes — the master surfaces
-  those as read-only **transitive** sub-nodes (Node 1 → Node 2 → Node 3).
-</Callout>
+## Scenario 1: Securing Master–Node Communication with Mutual `TLS` (`mTLS`)
 
-### Mutual TLS (mTLS) between master and node
-
-For the strongest trust, use `tlsVerifyMode = mtls` (requires `https`):
+In `mTLS` mode (`tlsVerifyMode = mtls`), no `API Token` needs to be transmitted—the master authenticates to the node using its own dedicated client certificate (requires `https` on the node):
 
 <Steps>
 
 <Step>
-### Get the master's CA
+### Export the Master `CA` Certificate
 
-On the master, fetch its node-auth CA certificate (the CA private key never
-leaves the panel).
+On the **master** panel, copy or download the public `CA` certificate used for node authentication (the `CA` private key never leaves the master).
 </Step>
 
 <Step>
-### Trust it on the node
+### Register the `CA` on the Node Server
 
-Paste that CA into the node's "trusted CA" setting. It takes effect on the node's
-next restart.
+On the **node** panel, go to `Node Auth / Trusted CA`, paste and save the master's `CA` certificate, and restart the node service once.
 </Step>
 
 <Step>
-### Switch the node to mTLS
+### Switch the Node to `mtls` on the Master
 
-Set the node's TLS verify mode to `mtls`. The master now presents a client
-certificate instead of an API token.
+On the **master** panel, edit the node, set `TLS Verify` to `mtls`, and click `Test Connection`. Both directions are now encrypted and mutually authenticated.
 </Step>
 
 </Steps>
 
-## Managed hosts
+---
 
-A **managed host** is an override endpoint attached to an inbound. At
-subscription time, each enabled host renders an additional share link / proxy
-with its own address, port, TLS, SNI, host header, path, and more — superseding
-the older "external proxy" list. Use them to:
+## Scenario 2: Bridging to a Node When Direct Access Is Blocked (`Outbound Tag`)
 
-- front an inbound through a **CDN** (Cloudflare) with a different address/SNI,
-- advertise **multiple domains** or per-region endpoints for one inbound,
-- tweak ALPN, fingerprint, ECH, or mux per endpoint.
+If the master panel runs on a MikroTik router in a network where direct access to a remote node's panel port is blocked or slow:
+1. First, create an `Outbound` on the master (for example, `VLESS` or `Trojan` to an intermediate relay server) and give it a clear tag such as `bridge-out`.
+2. When adding the node on the master, select `bridge-out` in the `Outbound Tag` field.
+3. From then on, the master routes all `API` calls and node stats polling through the `bridge-out` tunnel.
 
-Each host has a remark (which supports the same
-[template variables](/docs/config/share-links#remark-template-variables)), an
-enable toggle, a sort order, and can be **excluded from specific subscription
-formats** or **scoped to specific nodes**.
+---
 
-<Callout type="info">
-  Hosts whose address/port point at a CDN let you keep the real server address
-  private while clients connect through the CDN edge.
-</Callout>
+## Scenario 3: Serving an `Inbound` Behind `Cloudflare CDN` with `Managed Hosts`
 
-## Related
+To keep your server/router's real `IP` hidden from client links and publish multiple hostnames for a single `Inbound`:
+1. Configure a proxied (`Orange Cloud`) domain in `Cloudflare` pointing to your `Inbound` (`VLESS + WebSocket + TLS` or `XHTTP` on port `443`).
+2. In the panel's `Hosts` section, attach a new host to that `Inbound`:
+   - `Address`: Your proxied domain or a `Cloudflare` edge `IP` (e.g., `cdn.example.com` or `104.16.x.x`).
+   - `Port`: `443`
+   - `SNI` and `Host Header`: The primary hostname configured in `Cloudflare` (e.g., `ws.example.com`).
+   - `Remark`: You can use template variables (such as `{REMARK} - CF`).
+3. When fetching a `Subscription` link, clients receive ready-to-use configs pointing to the `CDN` edge without altering the underlying `Inbound`, and you can scope them to specific nodes or templates.
 
-<Cards>
-  <Card title="Outbounds & routing" href="/docs/operations/outbounds-routing" description="WARP, NordVPN, outbound subscriptions, and routing." />
-  <Card title="Subscription" href="/docs/config/subscription" description="How hosts shape subscription output." />
-</Cards>
+---
+
+## Troubleshooting Common Issues
+
+| Issue | Possible Cause | Solution |
+| --- | --- | --- |
+| Node status is `Offline` | Node panel port is unreachable, `Base Path` is wrong, or `TLS` certificate is untrusted | Match `Base Path` exactly to the node and use `pin` (`SHA-256`) or `mTLS` for `Self-Signed` certificates |
+| `mTLS` fails after pasting `CA` | Node was not restarted after saving `Trusted CA`, or node scheme is `http` | Confirm `https` is enabled on the node and restart the node once |
+| `Managed Host` link over `CDN` fails to connect | `SNI` or `Host` does not match the `Cloudflare` domain, or the port is unsupported by `CDN` proxy | Use standard `Cloudflare HTTPS` ports (`443`, `2053`, `2083`, `2087`, `2096`, `8443`) |
+
+---
+
+## Related Pages
+
+- [Nodes & Hosts](/docs/panel-guide/nodes-hosts)
+- [Telegram Bot](/docs/operations/telegram-bot)
+- [Discord Bot](/docs/operations/discord-bot)
+- [Routing, WARP & Tunnel Scenarios](/docs/operations/routing-warp-tunnel)
