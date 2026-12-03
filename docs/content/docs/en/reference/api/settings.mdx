@@ -100,6 +100,20 @@ _openapi:
         generate ready-to-copy RouterOS update commands.
       url: '#check-the-latest-published-echodev7mikrozia-release-tag-on-docker-hub-inspect-activestagedprevious-mikrozia-containers-on-routeros-and-generate-ready-to-copy-routeros-update-commands'
     - depth: 2
+      title: Return bundled ACME client availability, active panel/subscription
+        certificate domains, expiry days, Cloudflare DNS-01 configuration, and
+        Port 80 NAT status.
+      url: '#return-bundled-acme-client-availability-active-panelsubscription-certificate-domains-expiry-days-cloudflare-dns-01-configuration-and-port-80-nat-status'
+    - depth: 2
+      title: Issue a Let's Encrypt TLS certificate via HTTP-01 (with optional
+        temporary RouterOS Port 80 NAT rule) or Cloudflare DNS-01, and apply it
+        to panel, sub, or both.
+      url: '#issue-a-lets-encrypt-tls-certificate-via-http-01-with-optional-temporary-routeros-port-80-nat-rule-or-cloudflare-dns-01-and-apply-it-to-panel-sub-or-both'
+    - depth: 2
+      title: Renew an existing Let's Encrypt TLS certificate under /root/cert and
+        reload affected panel/subscription TLS listeners.
+      url: '#renew-an-existing-lets-encrypt-tls-certificate-under-rootcert-and-reload-affected-panelsubscription-tls-listeners'
+    - depth: 2
       title: Stage a new versioned Mikrozia container on RouterOS using the current
         container mountlists and envlist with a new root-dir.
       url: '#stage-a-new-versioned-mikrozia-container-on-routeros-using-the-current-container-mountlists-and-envlist-with-a-new-root-dir'
@@ -195,6 +209,17 @@ _openapi:
           inspect active/staged/previous Mikrozia containers on RouterOS, and
           generate ready-to-copy RouterOS update commands.
         id: check-the-latest-published-echodev7mikrozia-release-tag-on-docker-hub-inspect-activestagedprevious-mikrozia-containers-on-routeros-and-generate-ready-to-copy-routeros-update-commands
+      - content: Return bundled ACME client availability, active panel/subscription
+          certificate domains, expiry days, Cloudflare DNS-01 configuration, and
+          Port 80 NAT status.
+        id: return-bundled-acme-client-availability-active-panelsubscription-certificate-domains-expiry-days-cloudflare-dns-01-configuration-and-port-80-nat-status
+      - content: Issue a Let's Encrypt TLS certificate via HTTP-01 (with optional
+          temporary RouterOS Port 80 NAT rule) or Cloudflare DNS-01, and apply
+          it to panel, sub, or both.
+        id: issue-a-lets-encrypt-tls-certificate-via-http-01-with-optional-temporary-routeros-port-80-nat-rule-or-cloudflare-dns-01-and-apply-it-to-panel-sub-or-both
+      - content: Renew an existing Let's Encrypt TLS certificate under /root/cert and
+          reload affected panel/subscription TLS listeners.
+        id: renew-an-existing-lets-encrypt-tls-certificate-under-rootcert-and-reload-affected-panelsubscription-tls-listeners
       - content: Stage a new versioned Mikrozia container on RouterOS using the current
           container mountlists and envlist with a new root-dir.
         id: stage-a-new-versioned-mikrozia-container-on-routeros-using-the-current-container-mountlists-and-envlist-with-a-new-root-dir
@@ -222,7 +247,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/setting/all","method":"post"},{"path":"/panel/api/setting/defaultSettings","method":"post"},{"path":"/panel/api/setting/factoryDefaults","method":"post"},{"path":"/panel/api/setting/update","method":"post"},{"path":"/panel/api/setting/validateRegex","method":"post"},{"path":"/panel/api/setting/updateUser","method":"post"},{"path":"/panel/api/setting/adminCredentialState","method":"post"},{"path":"/panel/api/setting/restartPanel","method":"post"},{"path":"/panel/api/setting/testSmtp","method":"post"},{"path":"/panel/api/setting/testTgBot","method":"post"},{"path":"/panel/api/setting/tgBotCapabilities","method":"post"},{"path":"/panel/api/setting/testDiscord","method":"post"},{"path":"/panel/api/setting/testRouterosNat","method":"post"},{"path":"/panel/api/setting/syncRouterosNat","method":"post"},{"path":"/panel/api/setting/detectRouterosWanInterface","method":"post"},{"path":"/panel/api/setting/routerosNatRules","method":"get"},{"path":"/panel/api/setting/cleanupRouterosNat","method":"post"},{"path":"/panel/api/setting/routerosDiagnostics","method":"get"},{"path":"/panel/api/setting/syncRouterosServices","method":"post"},{"path":"/panel/api/setting/routerosUpdateInfo","method":"get"},{"path":"/panel/api/setting/routerosUpdateStage","method":"post"},{"path":"/panel/api/setting/routerosUpdateCutover","method":"post"},{"path":"/panel/api/setting/routerosUpdateCleanupPrevious","method":"post"},{"path":"/panel/api/setting/detectContainerIp","method":"get"},{"path":"/panel/api/setting/getDefaultJsonConfig","method":"get"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/setting/all","method":"post"},{"path":"/panel/api/setting/defaultSettings","method":"post"},{"path":"/panel/api/setting/factoryDefaults","method":"post"},{"path":"/panel/api/setting/update","method":"post"},{"path":"/panel/api/setting/validateRegex","method":"post"},{"path":"/panel/api/setting/updateUser","method":"post"},{"path":"/panel/api/setting/adminCredentialState","method":"post"},{"path":"/panel/api/setting/restartPanel","method":"post"},{"path":"/panel/api/setting/testSmtp","method":"post"},{"path":"/panel/api/setting/testTgBot","method":"post"},{"path":"/panel/api/setting/tgBotCapabilities","method":"post"},{"path":"/panel/api/setting/testDiscord","method":"post"},{"path":"/panel/api/setting/testRouterosNat","method":"post"},{"path":"/panel/api/setting/syncRouterosNat","method":"post"},{"path":"/panel/api/setting/detectRouterosWanInterface","method":"post"},{"path":"/panel/api/setting/routerosNatRules","method":"get"},{"path":"/panel/api/setting/cleanupRouterosNat","method":"post"},{"path":"/panel/api/setting/routerosDiagnostics","method":"get"},{"path":"/panel/api/setting/syncRouterosServices","method":"post"},{"path":"/panel/api/setting/routerosUpdateInfo","method":"get"},{"path":"/panel/api/setting/acmeStatus","method":"get"},{"path":"/panel/api/setting/acmeIssue","method":"post"},{"path":"/panel/api/setting/acmeRenew","method":"post"},{"path":"/panel/api/setting/routerosUpdateStage","method":"post"},{"path":"/panel/api/setting/routerosUpdateCutover","method":"post"},{"path":"/panel/api/setting/routerosUpdateCleanupPrevious","method":"post"},{"path":"/panel/api/setting/detectContainerIp","method":"get"},{"path":"/panel/api/setting/getDefaultJsonConfig","method":"get"}]} showTitle />
     </>
   );
 }
