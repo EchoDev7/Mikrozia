@@ -1,73 +1,86 @@
 ---
 title: مستندات Mikrozia
-description: مستندات Mikrozia — پنل برگرفته از 3x-ui که به‌صورت Image تغییرناپذیر MikroTik RouterOS Container ارائه می‌شود.
+description: مستندات رسمی پنل Mikrozia (v2.5.0-mikrozia) — پنل کنترل مستقل و تغییرناپذیر Xray-core و AmneziaWG، مهندسی‌شده برای اجرای بومی روی MikroTik RouterOS Container.
 icon: House
 ---
 
-**Mikrozia** پنل [3x-ui](https://github.com/MHSanaei/3x-ui) و
-[Xray-core](https://github.com/XTLS/Xray-core) را به‌صورت یک Image نسخه‌دار OCI
-برای **MikroTik RouterOS Container** ارائه می‌کند و CHR x86_64 محیط مرجع آن است.
-داشبورد پنل، Inboundها، کلاینت‌ها، حسابداری ترافیک، Subscriptionها و REST API را
-بدون systemd، بدون مدیریت Firewall میزبان و بدون به‌روزرسانی نرم‌افزار در زمان
-اجرا در اختیار شما می‌گذارد.
+**`Mikrozia` (میکروزیا)** یک پنل مدیریت مستقل، متن‌باز (`GPL-3.0`) و تغییرناپذیر برای هسته **`Xray-core`** (`v26.11.9`)، موتور **`AmneziaWG`** (در فضای کاربر) و **`MTProto`** (`mtg-multi v1.17.0`) است که در قالب یک ایمیج کانتینر `OCI` منحصراً برای **`MikroTik RouterOS Container`** (`CHR x86_64` و روتربوردهای `ARM64` / `ARMv7`) ارائه می‌شود.
 
-این سایت همچنین شامل **ابزارهای تعاملی درون‌مرورگری** (تولیدکننده‌های پیکربندی)
-است که کاملاً روی دستگاه شما اجرا می‌شوند — هیچ داده‌ای از صفحه خارج نمی‌شود.
+این سایت علاوه بر آموزش گام‌به‌گام نصب و راه‌اندازی پنل روی میکروتیک از صفر، شامل **راهنمای کامل تک‌به‌تک منوهای پنل**، **تنظیمات پیشنهادی عبور از `DPI` ایران** و **ابزارهای تعاملی درون‌مرورگری** (کاملاً آفلاین روی دستگاه خودتان) است.
 
-## از اینجا شروع کنید
+![معماری کانتینر Mikrozia روی MikroTik RouterOS](/images/guide/mikrozia-architecture.jpg)
+
+---
+
+## ۱. از اینجا شروع کنید (مسیر گام‌به‌گام برای کاربران مبتدی)
+
+اگر تازه‌وارد هستید، دقیقاً به ترتیب این کارت‌ها پیش بروید:
 
 <Cards>
   <Card
-    title="نصب روی RouterOS"
-    href="/docs/guide/installation"
-    description="تنها مسیر پشتیبانی‌شده: Image نسخه‌دار و Mountهای پایدار."
+    title="آشنایی با Mikrozia"
+    href="/fa/docs/guide"
+    description="معرفی کامل پروژه، فلسفه طراحی روی RouterOS و قابلیت‌های نسخه v2.5.0-mikrozia."
   />
   <Card
-    title="نخستین ورود"
-    href="/docs/guide/first-login"
-    description="به پنل دسترسی پیدا کنید و پیش از هر کار دیگری آن را ایمن کنید."
+    title="نصب روی RouterOS (از صفر تا اجرا)"
+    href="/fa/docs/guide/installation"
+    description="آموزش کامل نصب از میکروتیک خام با تمامی دستورات ترمینال، API میکروتیک و رول‌های NAT."
   />
   <Card
-    title="به‌روزرسانی و حذف نصب"
-    href="/docs/guide/update-uninstall"
-    description="Image را جایگزین کنید و Mountهای داده را نگه دارید."
+    title="نخستین ورود و ایمن‌سازی پنل"
+    href="/fa/docs/guide/first-login"
+    description="ورود اولیه، اتصال RouterOS API، تغییر پورت و مسیر پایه، فعال‌سازی 2FA و گواهی SSL."
   />
   <Card
-    title="راهنمای کامل پنل و ضد DPI ایران"
+    title="راهنمای کامل پنل"
     href="/fa/docs/panel-guide"
-    description="آموزش تک‌به‌تک منوها، گزینه‌های کشویی، وابستگی‌ها و بهترین انتخاب‌ها برای اینترنت ایران."
+    description="آموزش کامل تمام منوها، زیرمنوهای کشویی، تب‌ها، وابستگی‌ها و تنظیمات ضد DPI ایران."
+  />
+  <Card
+    title="به‌روزرسانی و حذف"
+    href="/fa/docs/guide/update-uninstall"
+    description="آپدیت یک‌کلیکه بدون SSH یا دستی با حفظ کامل داده‌ها، Rollback و حذف تمیز."
   />
   <Card
     title="پورت‌ها و فایروال"
-    href="/docs/reference/ports-firewall"
-    description="Mikrozia به چه پورت‌هایی گوش می‌دهد و سیاست شبکه با کیست."
+    href="/fa/docs/reference/ports-firewall"
+    description="پورت‌های داخلی کانتینر و نمونه‌های دستی محدودکردن دسترسی پنل روی RouterOS."
   />
 </Cards>
 
-## قرارداد RouterOS
+---
 
-- Mikrozia فقط به‌صورت RouterOS Container اجرا می‌شود؛ نصب VPS یا systemd ندارد.
-- به‌روزرسانی پشتیبانی‌شده یعنی Image نسخه‌دار جدید با همان Mountهای پایدار
-  (`/etc/x-ui` و `/root/cert`).
-- Firewall، NAT، Port Forward، Routing و Access Control در RouterOS بر عهدهٔ کاربر
-  است. Mikrozia هرگز آن‌ها را تغییر نمی‌دهد و ابزار Firewall همراه ندارد.
-- کلاینت ACME پیوست‌شده گواهی را با HTTP-01 دستی یا Cloudflare DNS-01 با تمدید
-  خودکار صادر می‌کند. گواهی‌ها، کلیدها و وضعیت حساب و تمدید زیر `/root/cert`
-  پایدار می‌مانند؛ درون‌ریزی جفت گواهی موجود نیز پشتیبانی می‌شود.
-- پنل، Xray، Sidecarها و داده‌های Geo محتوای تغییرناپذیر Image هستند. هیچ
-  به‌روزرسان نرم‌افزاری در زمان اجرا وجود ندارد.
+## ۲. نقشه کامل بخش‌های مستندات
 
-## ویژگی‌های شاخص
+| بخش در نوار کناری | چه چیزهایی در آن یاد می‌گیرید؟ | لینک مستقیم |
+| --- | --- | --- |
+| **شروع به کار** | معرفی پروژه، نصب کامل روی میکروتیک از صفر، نخستین ورود و به‌روزرسانی/حذف | [آشنایی با Mikrozia](/fa/docs/guide) |
+| **راهنمای کامل پنل** | بررسی کامل تمام منوها: `داشبورد`، `اینباندها بخش اول و دوم`، `کلاینت ها - گروه ها`، `نود ها - هاست ها`، `خروجی‌ها - مسیریابی - پیکربندی xray` و `تنظیمات پنل بخش اول و دوم` | [نقشه کامل منوهای پنل](/fa/docs/panel-guide) |
+| **عملیات پیشرفته** | `NAT` خودکار میکروتیک، مدیریت چندنودی (`Multi-Node`)، ربات تلگرام و دیسکورد، `Reverse Proxy` و بکاپ‌گیری | [NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat) |
+| **مرجع** | متغیرهای محیطی (`MIKROZIA_ENV`)، دیتابیس (`SQLite` / `PostgreSQL`)، پورت‌ها و مستندات `REST API` | [مرجع متغیرهای محیطی](/fa/docs/reference/env-vars) |
+| **راهنما** | عیب‌یابی مشکلات رایج، پرسش‌های متداول (`FAQ`)، مهاجرت از `3x-ui` و مشارکت | [عیب‌یابی](/fa/docs/help/troubleshooting) |
 
-- **همهٔ پروتکل‌های اصلی** — VLESS، VMess، Trojan، Shadowsocks، WireGuard،
-  AmneziaWG (فضای کاربر)، TUIC v5، Hysteria2، SOCKS، HTTP و Dokodemo-door.
-- **REALITY و XTLS-Vision** — ترنسپورت‌های مدرن و مقاوم در برابر سانسور.
-- **کنترل هر کلاینت** — سهمیهٔ ترافیک، تاریخ انقضا، ثبت IP، لینک اشتراک‌گذاری و
-  QR Code.
-- **Subscriptionها** — قالب‌های VLESS، Clash/Mihomo و JSON.
-- **عملیات** — مدیریت چندنودی، ربات‌های Telegram و Discord، پشتیبان‌گیری و REST API.
+---
+
+## ۳. قرارداد `Mikrozia` روی `RouterOS` (اصول غیرقابل‌تغییر)
+
+| اصل معماری | توضیح ساده |
+| --- | --- |
+| **فقط `RouterOS Container`** | `Mikrozia` روی `VPS` لینوکسی یا `systemd` نصب نمی‌شود و منحصراً به‌صورت کانتینر تغییرناپذیر (`Immutable OCI`) اجرا می‌گردد. |
+| **به‌روزرسانی بدون دست‌کاری `RootFS`** | برای آپدیت، ایمیج جدید جایگزین می‌شود (از داخل پنل بدون `SSH` یا با ترمینال روتر)؛ در تمام این مراحل دو مانت `/etc/x-ui` (دیتابیس) و `/root/cert` (گواهی‌ها) دست‌نخورده می‌مانند. |
+| **امنیت شبکه در اختیار مدیر روتر** | `Mikrozia` هرگز بدون اجازه شما رولی در `Firewall`، `NAT`، `Routing` یا `Access Control` تغییر نمی‌دهد؛ تنها در صورت فعال‌سازی اختیاری `Managed RouterOS NAT` فقط رول‌های برچسب‌خورده خودش را مدیریت می‌کند. |
+| **گواهی‌ساز داخلی `ACME`** | صدور و تمدید مستقیم گواهی `Let's Encrypt` از داخل پنل با `HTTP-01` یا `Cloudflare DNS-01` (تمدید خودکار) روی مسیر پایدار `/root/cert`. |
+
+---
+
+## ۴. امکانات کلیدی نسخه `v2.5.0-mikrozia`
+
+- **داشبورد بومی `RouterOS`:** کارت‌های `2×3` منابع، نمودار زنده سرعت `veth` خوانده‌شده مستقیم از میکروتیک، نوار سلامت و هشدارهای هوشمند (`Clock Skew`، `NAT Drift`، انقضای `SSL`).
+- **پشتیبانی کامل از پروتکل‌های ضد فیلترینگ:** `VLESS` (همراه با رمزنگاری پسا-کوانتومی `ML-KEM-768`)، `XHTTP` (`XMUX` و اندپوینت دانلود جداگانه)، `REALITY` (+ `Auto-Failover` و اسکنر تارگت)، `Trojan`، `VMess`، `Shadowsocks 2022`، `Hysteria2` (`Salamander`)، `TUIC v5`، `AmneziaWG` ۱۰۰٪ فضای کاربر، و `MTProto` (`mtg-multi` با مسیریابی از `Xray`).
+- **مدیریت پیشرفته کلاینت‌ها و اشتراک:** محدودیت و مسدودسازی دستگاه (`HWID`)، تاریخچه مصرف کل عمر و تغییرات، گروه‌بندی، `Hosts` (آی‌پی تمیز `CDN`)، پشتیبانی از `Happ` (`Iran Bypass`)، `Clash/Mihomo` و `Incy`.
+- **یکپارچه‌سازی و اتوماسیون:** `Managed NAT`، آپدیت یک‌کلیکه بدون `SSH`، چندنودی (`Nodes` با `mTLS`)، ربات‌های تلگرام و دیسکورد، سرور داخلی `MCP` و `REST API`.
 
 <Callout type="info">
-  با Mikrozia آشنا نیستید؟ ابتدا [آشنایی با Mikrozia](/docs/guide) را بخوانید و
-  سپس [راهنمای نصب](/docs/guide/installation) را دنبال کنید.
+  **تازه شروع کرده‌اید؟** ابتدا [آشنایی با Mikrozia](/fa/docs/guide) را بخوانید و سپس گام‌به‌گام [راهنمای نصب روی RouterOS](/fa/docs/guide/installation) را دنبال کنید.
 </Callout>
