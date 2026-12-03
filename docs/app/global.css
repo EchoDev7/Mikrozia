@@ -60,7 +60,12 @@ html > body[data-scroll-locked] {
 [dir='rtl'] article h3,
 [dir='rtl'] article h4,
 [dir='rtl'] article h5,
-[dir='rtl'] article h6 {
+[dir='rtl'] article h6,
+[dir='rtl'] aside a,
+[dir='rtl'] aside button,
+[dir='rtl'] aside span,
+[dir='rtl'] nav a,
+[dir='rtl'] nav button {
   direction: rtl;
   unicode-bidi: isolate;
   text-align: right;
