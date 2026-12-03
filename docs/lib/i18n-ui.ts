@@ -18,6 +18,4 @@ export const { provider } = defineI18nUI(i18n, {
     chooseTheme: 'تغییر پوسته',
     editOnGithub: 'ویرایش در گیت‌هاب',
   },
-  ru: { displayName: 'Русский' },
-  zh: { displayName: '中文' },
 });

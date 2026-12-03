@@ -20,7 +20,7 @@ class DocsContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         cls.docs_root = os.path.join(cls.repo_root, "docs", "content", "docs")
-        cls.locales = ("en", "fa", "ru", "zh")
+        cls.locales = ("en", "fa")
         cls.readmes = (
             "README.md",
             "README.fa_IR.md",
@@ -265,8 +265,6 @@ class DocsContractTests(unittest.TestCase):
         retired_claims = {
             "en": "does not issue or renew certificates",
             "fa": "گواهی را داخل کانتینر صادر یا تمدید نمی‌کند",
-            "ru": "не выпускает и не продлевает сертификаты",
-            "zh": "不在容器内签发或续期证书",
         }
         for locale in self.locales:
             for page in (("config", "panel.mdx"), ("help", "troubleshooting.mdx")):
@@ -323,15 +321,13 @@ class DocsContractTests(unittest.TestCase):
                 match = re.search(pattern, text, re.IGNORECASE)
                 if match:
                     violations.append(f"{rel}: {match.group(0)}")
-        self.assertGreaterEqual(len(list(self._mdx_pages())), 160)
+        self.assertGreaterEqual(len(list(self._mdx_pages())), 90)
         self.assertEqual(violations, [], "\n".join(violations))
 
     def test_05d_localized_acme_guides_match_the_shared_transaction(self):
         warnings = {
             "en": "Mikrozia cannot verify public HTTP-01 reachability from inside the container. The RouterOS operator must temporarily make TCP 80 reachable from the public Internet.",
             "fa": "Mikrozia از داخل کانتینر نمی‌تواند دسترس‌پذیری عمومی HTTP-01 را بررسی کند. اپراتور RouterOS باید موقتاً TCP 80 را از اینترنت عمومی در دسترس قرار دهد.",
-            "ru": "Mikrozia не может проверить публичную доступность HTTP-01 изнутри контейнера. Оператор RouterOS должен временно сделать TCP-порт 80 доступным из публичного интернета.",
-            "zh": "Mikrozia 无法从容器内部验证 HTTP-01 的公网可达性。RouterOS 操作员必须临时使 TCP 80 端口可从公网访问。",
         }
         for locale in self.locales:
             page = self._normalized(
@@ -362,8 +358,6 @@ class DocsContractTests(unittest.TestCase):
                 for token in {
                     "en": ("exactly once", "restores"),
                     "fa": ("دقیقاً یک‌بار", "بازیابی می‌شوند"),
-                    "ru": ("ровно один раз", "восстанавливаются"),
-                    "zh": ("恰好", "恢复原有"),
                 }[locale]:
                     with self.subTest(locale=locale, token=token):
                         self.assertIn(token, page)
@@ -419,8 +413,6 @@ class DocsContractTests(unittest.TestCase):
         rollback_markers = {
             "en": "Rolling back an image update",
             "fa": "بازگردانی به‌روزرسانی ایمیج",
-            "ru": "Откат обновления образа",
-            "zh": "回滚镜像更新",
         }
         for locale in self.locales:
             update = self._read(DOCS_ROOT, locale, "guide", "update-uninstall.mdx")
@@ -443,10 +435,6 @@ class DocsContractTests(unittest.TestCase):
                     self.assertIn(
                         "Do not copy `/etc/x-ui/x-ui.db` directly", backup
                     )
-                elif locale == "ru":
-                    self.assertIn("Не копируйте `/etc/x-ui/x-ui.db`", backup)
-                elif locale == "zh":
-                    self.assertIn("请勿直接复制 `/etc/x-ui/x-ui.db`", backup)
                 elif locale == "fa":
                     self.assertIn(
                         "فایل `/etc/x-ui/x-ui.db` را مستقیماً کپی\nنکنید",
@@ -481,7 +469,7 @@ class DocsContractTests(unittest.TestCase):
     def test_08_generated_api_reference_locales_are_preserved(self):
         self.assertTrue(os.path.isdir(os.path.join(self.docs_root, "en", "reference", "api")))
         total_localized = 0
-        for locale in ("fa", "ru", "zh"):
+        for locale in ("fa",):
             api_dir = os.path.join(self.docs_root, locale, "reference", "api")
             with self.subTest(locale=locale):
                 self.assertTrue(
@@ -505,8 +493,8 @@ class DocsContractTests(unittest.TestCase):
                 total_localized += len(actual) + 1
         self.assertEqual(
             total_localized,
-            42,
-            "localized API reference inventory must remain 39 MDX + 3 meta.json",
+            14,
+            "localized API reference inventory must remain 13 MDX + 1 meta.json",
         )
 
     def test_10_historical_documents_are_prominently_labelled(self):
@@ -738,8 +726,6 @@ class DocsContractTests(unittest.TestCase):
             "docs/content/docs/en/operations/routeros-nat.mdx",
             "docs/content/docs/en/reference/api/settings.mdx",
             "docs/content/docs/fa/operations/routeros-nat.mdx",
-            "docs/content/docs/ru/operations/routeros-nat.mdx",
-            "docs/content/docs/zh/operations/routeros-nat.mdx",
         }
         skipped_dirs = {
             ".git",
@@ -786,8 +772,6 @@ class DocsContractTests(unittest.TestCase):
             "docs/MIKROZIA_ROUTEROS_API_INTEGRATION.md",
             "docs/content/docs/en/operations/routeros-nat.mdx",
             "docs/content/docs/fa/operations/routeros-nat.mdx",
-            "docs/content/docs/ru/operations/routeros-nat.mdx",
-            "docs/content/docs/zh/operations/routeros-nat.mdx",
         ):
             text = self._read(rel)
             self.assertIn("mikrozia:managed:inbound:", text)
