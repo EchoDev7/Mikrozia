@@ -1,0 +1,55 @@
+---
+title: مرجع دستورات CLI
+description: مرجع کامل دستورات خط فرمان x-ui و ابزارهای داخل کانتینر Mikrozia در RouterOS برای مدیریت تنظیمات، بکاپ دیتابیس، گواهی ACME، رمزنگاری توکن و عیب‌یابی شبکه
+icon: Terminal
+---
+
+بخش عمده کارهای روزمره در پنل وب انجام می‌شود، اما هنگام عیب‌یابی، بکاپ‌گیری سازگار با `WAL`، مهاجرت دیتابیس، تنظیم `Cloudflare ACME` یا رمزنگاری توکن نودها می‌توانید مستقیم وارد شل کانتینر شوید و از ابزار خط فرمان `x-ui` استفاده کنید.
+
+---
+
+## گام اول: ورود به محیط خط فرمان کانتینر در `RouterOS`
+
+در ترمینال `RouterOS` (`WinBox -> New Terminal` یا `SSH`) دستور زیر را بزنید تا وارد شل کانتینر در حال اجرا شوید:
+
+```bash title="RouterOS: ورود به شل کانتینر Mikrozia"
+/container/shell [find where comment~"Mikrozia"]
+```
+
+پس از پایان کار، با دستور `exit` از شل کانتینر خارج شوید.
+
+---
+
+## دستورات پرکاربرد `x-ui` داخل کانتینر
+
+| دستور | کاربرد و توضیح ساده | مثال عملی واقعی |
+| --- | --- | --- |
+| `x-ui` | باز کردن منوی تعاملی مدیریت پنل (تنظیم پورت، مسیر پایه، گواهی `TLS` و ابزار دیتابیس) | `x-ui` |
+| `x-ui migrate-db --dump` | ساخت دامپ متنی `SQL` سازگار با `WAL` بدون توقف پنل | `x-ui migrate-db --dump /etc/x-ui/backup.sql` |
+| `x-ui migrate-db --restore` | تست یا تبدیل دامپ `.sql` به فایل `.db` جدید (با `--out` اجباری) | `x-ui migrate-db --restore /etc/x-ui/backup.sql --out /etc/x-ui/test.db` |
+| `x-ui migrate-db --src --dsn` | انتقال یک اسنپ‌شات `SQLite` به سرور `PostgreSQL` خارجی | `x-ui migrate-db --src /etc/x-ui/snap.db --dsn "postgres://..."` |
+| `x-ui encrypt-tokens` | رمزنگاری مجدد توکن‌های نود داخل دیتابیس با کلید فعال (`NODE_TOKEN_ENCRYPTION`) | `x-ui encrypt-tokens` |
+| `x-ui acme cloudflare setup` | ثبت امن توکن `Cloudflare DNS-01` به‌صورت تعاملی روی مانت `/root/cert` | `x-ui acme cloudflare setup --domain panel.example.com` |
+
+> **یادآوری تغییرناپذیری `RootFS`:** در `Mikrozia` دستوری برای نصب بسته (`apk` / `apt`) یا آپدیت باینری داخل کانتینر وجود ندارد؛ نرم‌افزار و `Xray` محتوای تغییرناپذیر ایمیج هستند و برای ارتقا باید ایمیج کانتینر را مطابق [به‌روزرسانی و حذف](/fa/docs/guide/update-uninstall) جایگزین کنید.
+
+---
+
+## دستورات مفید عیب‌یابی داخل کانتینر و `RouterOS`
+
+| محیط اجرا | دستور | کاربرد |
+| --- | --- | --- |
+| **داخل کانتینر** | `ss -tulnp` | بررسی پورت‌های باز (`2053`، `2096` و پورت‌های `Inbound`) و پروسه شنودکننده |
+| **داخل کانتینر** | `curl -I --max-time 5 https://cloudflare.com` | تست دسترسی خروجی کانتینر به اینترنت و `DNS` |
+| **داخل کانتینر** | `ls -lh /etc/x-ui /root/cert` | بررسی مانت‌های پایدار دیتابیس و گواهی‌های `TLS` |
+| **`RouterOS`** | `/container/print` | بررسی وضعیت `running`/`stopped` و `IP` یا `VETH` کانتینر |
+| **`RouterOS`** | `/log/print where topics~"container"` | مشاهده خطاهای استارت یا توقف کانتینر در لاگ میکروتیک |
+
+---
+
+## صفحات مرتبط
+
+- [پشتیبان‌گیری و بازیابی](/fa/docs/operations/backup-restore)
+- [پایش، لاگ‌ها و بهینه‌سازی روی میکروتیک](/fa/docs/operations/container-monitoring-tuning)
+- [متغیرهای محیطی](/fa/docs/reference/env-vars)
+- [پایگاه داده](/fa/docs/reference/database)

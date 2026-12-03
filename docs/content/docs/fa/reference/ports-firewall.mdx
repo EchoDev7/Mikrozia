@@ -11,13 +11,20 @@ Rule مربوط به Firewall، NAT، Masquerade، Port Forward، Routing یا A
 
 ## پورت‌های داخل کانتینر
 
-| پورت (پیش‌فرض) | کاربرد |
-| -------------- | ------ |
-| `2053` | پنل (قابل تغییر در Panel Settings) |
-| `2096` | سرور Subscription (در صورت فعال بودن) |
-| پورت‌های Inbound | هر پورتی که برای Inboundهای Xray تعیین می‌کنید |
+| پورت (پیش‌فرض) | کاربرد | روش مدیریت در روتر |
+| --- | --- | --- |
+| `2053` | پنل مدیریت وب (قابل تغییر در `Panel Settings`) | دستی یا خودکار با گزینه `Manage Panel & Subscription Ports` |
+| `2096` | سرور اشتراک (`Subscription`) در صورت فعال بودن | دستی یا خودکار با گزینه `Manage Panel & Subscription Ports` |
+| پورت‌های `Inbound` | هر پورتی که برای `Inbound`های `Xray` می‌سازید (مثل `443`) | خودکار با [مدیریت NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat) یا دستی |
 
-آدرس کانتینر در چیدمان مبتدی `172.16.10.2` است.
+آدرس کانتینر در چیدمان استاندارد `172.16.10.2` است.
+
+## دو روش مدیریت پورت‌ها: خودکار در برابر دستی
+
+| روش | چه زمانی مناسب است؟ | توضیح |
+| --- | --- | --- |
+| **خودکار (`RouterOS NAT` داخلی پنل)** | برای اکثر مدیرانی که می‌خواهند با ساخت/تغییر هر `Inbound` رول `dst-nat` خودکار ساخته شود | با اتصال به `RouterOS API` (پورت `8728`) فقط رول‌های دارای کامنت `mikrozia:managed:` را مدیریت می‌کند؛ رهنمای کامل در [مدیریت NAT خودکار میکروتیک](/fa/docs/operations/routeros-nat) |
+| **دستی (سیاست مستقیم مدیر در `RouterOS`)** | وقتی می‌خواهید فایروال یا محدودیت IP (`Address List`) برای پنل و پورت‌ها کاملاً دستی در روتر تعریف شود | در این حالت از الگوهای دستی زیر در `RouterOS` استفاده کنید |
 
 ## سیاست شبکه با شماست
 
@@ -136,13 +143,20 @@ Subscription واقعی نساخته‌اید عادی است؛ این فقط ر
 /log/print follow-only where topics~"container"
 ```
 
-سپس بررسی کنید که سیاست RouterOS شما واقعاً ترافیک را به آدرس و پورت کانتینر
-می‌رساند. به [عیب‌یابی](/docs/help/troubleshooting) مراجعه کنید.
+سپس بررسی کنید که سیاست `RouterOS` شما واقعاً ترافیک را به آدرس و پورت کانتینر می‌رساند. به [عیب‌یابی عمومی](/fa/docs/help/troubleshooting) مراجعه کنید.
 
-## مرتبط
+## عیب‌یابی مشکلات رایج پورت و فایروال
+
+| مشکل | علت احتمالی | راه‌حل |
+| --- | --- | --- |
+| پورت `443` باز نمی‌شود یا پنل بالا نمی‌آید | سرویس داخلی `www-ssl` یا `www` میکروتیک یا فایروال ابری پورت را بسته است | در `Diagnostics` تداخل پورت را بررسی کنید و سرویس غیرضروری در `/ip/service` و فایروال ابری (`Cloud Security Group`) را چک نمایید |
+| شمارنده رول `NAT` صفر است و بسته‌ای نمی‌رسد | `in-interface` (`WAN`) اشتباه است یا ترافیک قبل از روتر مسدود شده | نام صحیح اینترفیس اینترنت را با `/interface/print` چک کنید |
+| کلاینت از بیرون وصل می‌شود ولی داخل پنل پاسخ نمی‌دهد | رول `forward` در فایروال روتر مسدود است یا `Masquerade` خروجی کانتینر تنظیم نیست | رول `accept` برای `connection-nat-state=dstnat` را بالاتر از `drop` نهایی بگذارید |
+
+## صفحات مرتبط
 
 <Cards>
-  <Card title="امنیت" href="/docs/operations/security" description="سخت‌سازی پنل و مرز کرنل RouterOS." />
-  <Card title="متغیرهای محیطی" href="/docs/reference/env-vars" description="XUI_PORT و موارد مشابه." />
-  <Card title="نصب روی CHR" href="/docs/guide/installation" description="مسیر پشتیبانی‌شدهٔ نصب روی RouterOS." />
+  <Card title="مدیریت NAT خودکار میکروتیک" href="/fa/docs/operations/routeros-nat" description="همگام‌سازی خودکار پورت‌ها و بررسی ۵ تب RouterOS NAT." />
+  <Card title="متغیرهای محیطی" href="/fa/docs/reference/env-vars" description="تنظیم XUI_PORT، API روتر و محدودیت‌های اجرا." />
+  <Card title="نصب در RouterOS" href="/fa/docs/guide/installation" description="مسیر استاندارد نصب و راه‌اندازی شبکه کانتینر." />
 </Cards>

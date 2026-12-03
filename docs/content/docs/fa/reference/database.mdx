@@ -1,91 +1,78 @@
 ---
 title: پایگاه داده
-description: بک‌اندهای ذخیره‌سازی Mikrozia — SQLite (پیش‌فرض) و PostgreSQL — مسیر پایگاه داده، استخر اتصال و مهاجرت از SQLite به PostgreSQL.
+description: بک‌اندهای ذخیره‌سازی Mikrozia — SQLite (پیش‌فرض) و PostgreSQL خارجی — مقایسه، مسیر پایگاه داده، امنیت TLS و مهاجرت
 icon: Database
 ---
 
-Mikrozia همه چیز را — inboundها، کلاینت‌ها و تنظیمات — در یک پایگاه داده ذخیره می‌کند.
-**SQLite** بک‌اند پیش‌فرض و مسیر پیشنهادی برای کاربران مبتدی است.
-**PostgreSQL خارجی** یک گزینه پیشرفته و اختیاری است؛ Mikrozia هیچ سرور
-PostgreSQL داخلی در کانتینر نصب یا اجرا نمی‌کند.
+`Mikrozia` همه اطلاعات — شامل `Inbound`ها، کلاینت‌ها، مصرف ترافیک و تنظیمات — را در یک پایگاه داده ذخیره می‌کند. حالت **`SQLite`** پیش‌فرض و بهترین گزینه برای اکثر کاربران `RouterOS Container` است؛ در حالی که **`PostgreSQL` خارجی** یک گزینه پیشرفته برای استقرارهای بزرگ یا چندنودی محسوب می‌شود.
 
-## SQLite (پیش‌فرض)
+---
 
-یک فایل واحد در مسیر `/etc/x-ui/x-ui.db` روی مانت پایدار `/etc/x-ui`. بدون نیاز به
-راه‌اندازی و ایده‌آل برای استقرارهای RouterOS Container. این پوشه با
-[`XUI_DB_FOLDER`](/docs/reference/env-vars#database) قابل تنظیم است.
+## مقایسه `SQLite` و `PostgreSQL`
 
-## PostgreSQL خارجی (پیشرفته)
+| معیار | `SQLite` (پیش‌فرض) | `PostgreSQL` خارجی (پیشرفته) |
+| --- | --- | --- |
+| **مناسب برای** | اکثر کاربران روی `RouterOS` و `CHR` | استقرارهای خیلی بزرگ یا نیازمند دیتابیس متمرکز خارجی |
+| **راه‌اندازی** | بدون نیاز به تنظیمات (خودکار روی `/etc/x-ui/x-ui.db`) | نیازمند سرور خارجی `PostgreSQL` (نسخه‌های **۱۵ تا ۱۸**) |
+| **پایداری و بکاپ** | روی مانت پایدار `/etc/x-ui` با `x-ui migrate-db --dump` | بکاپ خودکار با ابزارهای داخلی `pg_dump` / `pg_restore` (نسخه ۱۸) |
 
-مناسب استقرارهای بزرگ یا چندنودی با سرور PostgreSQL خارجی (یا کانتینر دیتابیس
-جداگانه). نسخه‌های پشتیبانی‌شده سرور PostgreSQL شامل **۱۵ تا ۱۸** هستند؛
-PostgreSQL 19 و بالاتر تا زمان انتشار ایمیج دارای کلاینت سازگار، برای بکاپ با
-`pg_dump` پشتیبانی‌شده محسوب نمی‌شود.
+---
 
-بک‌اند را از طریق `/container/envs` در RouterOS با قالب **URI** (`postgres://` یا `postgresql://`) یا **Keyword/Value** (`host=... port=... user=... password=... dbname=...`) تنظیم کنید:
+## `SQLite` (پیش‌فرض)
 
-```text
-/container/envs/add list=mikrozia-env key=XUI_DB_TYPE value="postgres"
-/container/envs/add list=mikrozia-env key=XUI_DB_DSN value="postgres://xui:<CHANGE_ME_PASSWORD>@db.example.internal:5432/xui?sslmode=verify-full&sslrootcert=/root/cert/pg-ca.crt"
+یک فایل واحد در مسیر `/etc/x-ui/x-ui.db` روی مانت پایدار `/etc/x-ui` که با متغیر [`XUI_DB_FOLDER`](/fa/docs/reference/env-vars#پایگاهداده) قابل تغییر است. برای پشتیبان‌گیری صحیح از آن هنگام اجرای کانتینر از [راهنمای پشتیبان‌گیری و بازیابی](/fa/docs/operations/backup-restore) استفاده کنید.
+
+---
+
+## `PostgreSQL` خارجی (پیشرفته)
+
+این پروژه هیچ سرور `PostgreSQL` داخلی داخل کانتینر اجرا نمی‌کند؛ باید آدرس یک سرور `PostgreSQL` خارجی (نسخه **۱۵ تا ۱۸**) را در `/container/envs` روتر با قالب `URI` (`postgres://` / `postgresql://`) یا `Keyword/Value` تنظیم کنید:
+
+```bash title="RouterOS: تنظیم اتصال به PostgreSQL خارجی"
+/container/envs/add list=MIKROZIA_ENV key=XUI_DB_TYPE value="postgres"
+/container/envs/add list=MIKROZIA_ENV key=XUI_DB_DSN value="postgres://xui:<CHANGE_ME_PASSWORD>@db.example.internal:5432/xui?sslmode=verify-full&sslrootcert=/root/cert/pg-ca.crt"
 ```
 
-### TLS، مدیریت اعتبارنامه و Timeout محدود
+### امنیت `TLS`، اعتبارنامه و محدودیت زمان (`Timeout`)
 
-- **گواهی‌های TLS:** فایل‌های CA و گواهی کلاینت را زیر مانت پایدار `/root/cert` قرار دهید. حالت `sslmode=verify-full` روش پیشنهادی امن است و SAN گواهی سرور باید با Host داخل `XUI_DB_DSN` مطابقت داشته باشد.
-- **عدم استفاده از `PGPASSWORD` و عدم نشت رمز:** Mikrozia هرگز رمز عبور را در خروجی CLI یا Log چاپ نمی‌کند و `PGPASSWORD` روش پشتیبانی‌شده نیست. ابزارهای `pg_dump` و `pg_restore` رمز را از طریق یک فایل موقت `PGPASSFILE` با دسترسی `0600` دریافت می‌کنند که پس از اتمام، خطا یا Timeout حذف می‌شود.
-- **عملیات زمان‌محدود:** تلاش‌های اتصال در Startup دارای سقف زمانی مشخص هستند (حداکثر ۷۵ ثانیه مجموع و ۱۰ ثانیه هر تلاش) و ابزارهای Native نیز Timeout محدود دارند (`pg_restore --list` / `--version`: ۱۵ ثانیه، `pg_dump`: ۱۰ دقیقه، `pg_restore`: ۱۵ دقیقه).
-- **محدوده دقیق Schema:** پیش از اجرای `pg_dump` یا `pg_restore`، میکروزیا Schema فعال انتخاب‌شده توسط `search_path` را برای جدول‌های اصلی (`users`، `settings`، `inbounds`) روی یک اتصال Pin‌شده از PostgreSQL استعلام می‌کند و ابزارها را با `--strict-names` و `--schema=...` دقیقاً به همان یک Schema محدود می‌سازد؛ پخش‌شدن جدول‌های اصلی بین چند Schema یا ارجاع به Schemaهای سیستمی رد می‌شود.
-
-برای تغییر بک‌اند، کانتینر را با `envlist` جدید و همان مانت‌های پایدار (`/etc/x-ui`
-و `/root/cert`) بازسازی/جایگزین کنید. فایل `/etc/conf.d/x-ui` را در کانتینر زنده
-ویرایش نکنید.
-
-استخر اتصال را با `XUI_DB_MAX_OPEN_CONNS` و
-`XUI_DB_MAX_IDLE_CONNS` تنظیم کنید.
+- **گواهی‌های `TLS`:** فایل‌های `CA` و گواهی کلاینت را در مانت پایدار `/root/cert` بگذارید و از حالت `sslmode=verify-full` استفاده کنید.
+- **عدم استفاده از `PGPASSWORD`:** متغیر `PGPASSWORD` پشتیبانی نمی‌شود؛ ابزارهای `pg_dump` و `pg_restore` از فایل موقت `PGPASSFILE` با دسترسی `0600` استفاده می‌کنند و رمز عبور هرگز در `Log` یا `CLI` چاپ نمی‌شود.
+- **محدوده `Schema` و `Timeout`:** عملیات شروع (`Startup`) حداکثر ۷۵ ثانیه (۱۰ ثانیه برای هر تلاش)، `pg_dump` تا ۱۰ دقیقه و `pg_restore` تا ۱۵ دقیقه مهلت دارند و عملیات روی همان یک `Schema` فعال (`users`، `settings`، `inbounds`) محدود می‌شود.
+- **تغییر تنظیمات:** پس از تغییر متغیرها در `/container/envs`، کانتینر را با همان مانت‌های پایدار (`/etc/x-ui` و `/root/cert`) بازسازی/ری‌استارت کنید و فایل `/etc/conf.d/x-ui` را دستی ویرایش نکنید.
+- **استخر اتصال:** با متغیرهای `XUI_DB_MAX_OPEN_CONNS` و `XUI_DB_MAX_IDLE_CONNS` قابل تنظیم است.
 
 <Callout type="info">
-  ایمیج رسمی Mikrozia ابزارهای `pg_dump` و `pg_restore` (کلاینت PostgreSQL 18)
-  را در زمان بیلد به‌صورت آماده دارد. هیچ دستور `apk add`، `apt install` یا
-  `x-ui pgclient` در زمان اجرا وجود ندارد؛ برای ارتقای کلاینت باید ایمیج Mikrozia
-  ارتقا یابد.
+  ایمیج رسمی `Mikrozia` ابزارهای `pg_dump` و `pg_restore` (کلاینت `PostgreSQL 18`) را به‌صورت پیش‌ساخته داخل خود دارد؛ نیازی به نصب دستی بسته نیست و برای ارتقای آن‌ها باید ایمیج `Mikrozia` را آپدیت کنید.
 </Callout>
 
-### راستی‌آزمایی زنده روی PostgreSQL 18
+---
 
-مجموعه تست فعلی به‌صورت زنده روی سرور PostgreSQL 18 و با ابزارهای کلاینت PostgreSQL 18 اجرا می‌شود و این موارد را پوشش می‌دهد: راه‌اندازی اتصال با DSN به شکل URI و Keyword/Value، تشخیص Schema متعارف (از جمله شناسه‌های Schema با حروف بزرگ، فاصله، نقطه و گیومه دوتایی)، خروجی PostgreSQL به SQLite، Snapshot معتبر پیش از Import، Rollback دقیق پس از Commit و هر دو حالت `keepHostSettings`. این موضوع بازه نسخه‌های پشتیبانی‌شده در بالا را تغییر نمی‌دهد.
-
-Importهای مخرب ابتدا یک Snapshot معتبر پیش از Import می‌سازند و در صورت خطا به‌صورت دقیق Rollback می‌کنند؛ به [پشتیبان‌گیری و بازیابی](/docs/operations/backup-restore#postgresql-backup-and-import-safety) مراجعه کنید.
-
-### توسعه محلی (`docker-compose.yml`)
-
-فایل `docker-compose.yml` فقط برای **توسعه محلی، تست‌های خودکار و جریان کار
-مشارکت‌کنندگان** است و روش نصب RouterOS محسوب نمی‌شود.
-
-## مهاجرت از SQLite به PostgreSQL
+## مهاجرت از `SQLite` به `PostgreSQL`
 
 <Callout type="warn">
-  اجرای `x-ui migrate-db` به‌صورت مستقیم روی فایل SQLite زنده و در حال تغییر
-  **توصیه نمی‌شود**؛ اسکریپت Shell پنل کانتینر را متوقف نمی‌کند و نوشتن هم‌زمان
-  ممکن است اسنپ‌شات ناسازگار بسازد. ابتدا یک بکاپ/اسنپ‌شات معتبر از SQLite تهیه
-  کنید (مثلاً از بکاپ پنل یا هنگام توقف کانتینر در RouterOS) و سپس مهاجرت را با
-  `--src` روی همان اسنپ‌شات اجرا کنید.
+  دستور `x-ui migrate-db` را مستقیماً روی فایل `x-ui.db` زنده و در حال تغییر اجرا نکنید؛ ابتدا یک بکاپ/اسنپ‌شات معتبر از `SQLite` بگیرید و سپس `--src` را به آن فایل بدهید.
 </Callout>
 
-یک اسنپ‌شات معتبر SQLite را با دستور داخلی به PostgreSQL خارجی منتقل کنید:
-
-```bash
+```bash title="داخل کانتینر: انتقال اسنپ‌شات SQLite به PostgreSQL"
 x-ui migrate-db --src /etc/x-ui/x-ui-snapshot.db --dsn "postgres://xui:<CHANGE_ME_PASSWORD>@db.example.internal:5432/xui?sslmode=verify-full&sslrootcert=/root/cert/pg-ca.crt"
 ```
 
-سپس `XUI_DB_TYPE` و `XUI_DB_DSN` را در `/container/envs` روتر تنظیم کرده و کانتینر
-را با همان مانت‌های پایدار (`/etc/x-ui` و `/root/cert`) بازسازی/جایگزین کنید.
+سپس `XUI_DB_TYPE` و `XUI_DB_DSN` را در `/container/envs` روتر تنظیم و کانتینر را با همان مانت‌های `/etc/x-ui` و `/root/cert` جایگزین کنید. فایل مبدأ `SQLite` دست‌نخورده باقی می‌ماند تا پس از اطمینان از عملکرد دیتابیس جدید بتوانید آن را نگه دارید یا حذف کنید.
 
-<Callout type="info">
-  فایل مبدأ SQLite دست‌نخورده باقی می‌ماند — آن را تنها پس از اینکه از کارکرد صحیح
-  بک‌اند جدید مطمئن شدید، به‌صورت دستی حذف کنید.
-</Callout>
+---
 
-## پشتیبان‌گیری
+## عیب‌یابی مشکلات رایج
 
-از هر بک‌اندی که استفاده می‌کنید، به‌طور منظم از آن پشتیبان بگیرید — به
-[پشتیبان‌گیری و بازیابی](/docs/operations/backup-restore) مراجعه کنید.
+| مشکل | علت احتمالی | راه‌حل |
+| --- | --- | --- |
+| خطای اتصال در `Startup` هنگام استفاده از `PostgreSQL` | آدرس `XUI_DB_DSN` اشتباه است، پورت `5432` بسته است یا گواهی `CA` در `/root/cert` نیست | فایل `pg-ca.crt` را در `containers/mikrozia/cert/` قرار دهید و نام `Host` را با `SAN` گواهی تطبیق دهید |
+| خطای `Schema` هنگام بکاپ/بازیابی `PostgreSQL` | جدول‌های اصلی بین چند `Schema` پخش شده‌اند یا `search_path` نامعتبر است | مطمئن شوید تمام جدول‌های پنل (`users`، `settings`، `inbounds`) داخل یک `Schema` واحد هستند |
+| بکاپ `pg_dump` با خطا متوقف می‌شود | نسخه سرور `PostgreSQL` بالاتر از `18` است یا فضای کافی زیر `/etc/x-ui` وجود ندارد | از `PostgreSQL` نسخه `15` تا `18` استفاده کنید و فضای آزاد مانت `/etc/x-ui` را چک نمایید |
+
+---
+
+## صفحات مرتبط
+
+- [متغیرهای محیطی](/fa/docs/reference/env-vars)
+- [پشتیبان‌گیری و بازیابی](/fa/docs/operations/backup-restore)
+- [مرجع دستورات CLI](/fa/docs/reference/cli-commands)
