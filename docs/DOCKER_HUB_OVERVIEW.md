@@ -223,7 +223,7 @@ Live RouterOS telemetry (`CPU`, `RAM`, `Uptime`, exact `veth` `Overall Speed`), 
    - **API Port:** `8728`
    - **Username:** `mikrozia-nat`
    - **Password:** `YOUR_STRONG_API_PASSWORD`
-   - Click **Test Connection**, then **Save** *(optionally enable **Managed NAT** to let Mikrozia sync inbound port-forwarding rules automatically)*.
+   - Click **Test Connection**, then **Save** _(optionally enable **Managed NAT** to let Mikrozia sync inbound port-forwarding rules automatically)_.
 3. Open **Settings → General → Certificates** to issue a Let's Encrypt SSL certificate in one click (**HTTP-01** or **Cloudflare DNS-01**) for `Panel + Subscription`, `Panel Only`, or `Subscription Only`.
 
 ---
@@ -315,15 +315,15 @@ Connect to your MikroTik router via **SSH** or open **New Terminal** in **WinBox
 
 Type `exit` (or `Ctrl+D`) to leave the shell without stopping Mikrozia. Inside the shell:
 
-| Command | Behavior in RouterOS Container |
-| --- | --- |
-| `x-ui` | Interactive management menu (`0–16`) |
-| `x-ui version` / `status` | Show running Mikrozia version or panel/Xray status |
+| Command                         | Behavior in RouterOS Container                                   |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `x-ui`                          | Interactive management menu (`0–16`)                             |
+| `x-ui version` / `status`       | Show running Mikrozia version or panel/Xray status               |
 | `x-ui restart` / `restart-xray` | Reload panel (`SIGHUP`) & restart Xray (`SIGUSR1`), or Xray only |
-| `x-ui settings` / `log` | View redacted panel settings or application logs |
-| `x-ui acme <command>` | Issue, renew, or inspect ACME certificates under `/root/cert` |
-| `x-ui routeros-api` | Print copy-paste `mikrozia-nat` RouterOS API setup commands |
-| `x-ui migrateDB [file]` | Convert SQLite `.db` ↔ `.dump` |
+| `x-ui settings` / `log`         | View redacted panel settings or application logs                 |
+| `x-ui acme <command>`           | Issue, renew, or inspect ACME certificates under `/root/cert`    |
+| `x-ui routeros-api`             | Print copy-paste `mikrozia-nat` RouterOS API setup commands      |
+| `x-ui migrateDB [file]`         | Convert SQLite `.db` ↔ `.dump`                                   |
 
 ---
 

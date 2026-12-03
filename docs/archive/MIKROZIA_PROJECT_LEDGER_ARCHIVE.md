@@ -1073,4 +1073,3 @@ successfully. No persistent data or certificate mount was deleted.
   policy change, RouterOS reboot, Git operation, image publication, or change to
   another container. Operational identifiers and credentials are intentionally
   absent from this Ledger.
-
