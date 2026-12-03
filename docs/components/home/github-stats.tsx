@@ -14,7 +14,13 @@ export function GitHubStatsRow({
   labels,
 }: {
   initial: GitHubStats;
-  labels: { stars: string; forks: string; latest: string };
+  labels: {
+    starSingular: string;
+    stars: string;
+    forkSingular: string;
+    forks: string;
+    latest: string;
+  };
 }) {
   const [stats, setStats] = useState(initial);
 
@@ -30,15 +36,18 @@ export function GitHubStatsRow({
     };
   }, []);
 
+  const starLabel = stats.stars === 1 ? labels.starSingular : labels.stars;
+  const forkLabel = stats.forks === 1 ? labels.forkSingular : labels.forks;
+
   return (
-    <dl className="mt-8 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm">
-      <Stat icon={<Star className="size-4" aria-hidden />} label={labels.stars}>
+    <dl className="mt-8 flex flex-wrap items-center justify-center gap-3 text-sm">
+      <Stat icon={<Star className="size-4 text-brand-gold" aria-hidden />} label={starLabel}>
         {formatCount(stats.stars)}
       </Stat>
-      <Stat icon={<GitFork className="size-4" aria-hidden />} label={labels.forks}>
+      <Stat icon={<GitFork className="size-4 text-brand" aria-hidden />} label={forkLabel}>
         {formatCount(stats.forks)}
       </Stat>
-      <Stat icon={<Tag className="size-4" aria-hidden />} label={labels.latest}>
+      <Stat icon={<Tag className="size-4 text-brand-crimson" aria-hidden />} label={labels.latest}>
         {stats.latestVersion}
       </Stat>
     </dl>
@@ -55,12 +64,14 @@ function Stat({
   children: React.ReactNode;
 }) {
   return (
-    <div className="inline-flex items-center gap-2">
-      <span className="text-brand">{icon}</span>
+    <div className="inline-flex items-center gap-2 rounded-full border bg-fd-card/80 px-3.5 py-1.5 backdrop-blur-sm">
+      {icon}
       <dt className="sr-only">{label}</dt>
       <dd>
-        <span className="font-semibold">{children}</span>{' '}
-        <span className="text-fd-muted-foreground">{label}</span>
+        <span className="font-semibold text-fd-foreground">{children}</span>{' '}
+        <span aria-hidden className="text-fd-muted-foreground">
+          {label}
+        </span>
       </dd>
     </div>
   );

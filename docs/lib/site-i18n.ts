@@ -4,19 +4,23 @@ import type { Locale } from './i18n';
 // shared navbar labels). The docs *pages* are translated as MDX under
 // content/docs/{locale}; this covers the React-rendered home page and nav that
 // can't live in MDX. English is the source; fa falls back to en.
-//
-// Convention matches the docs: translate prose only — product/protocol names
-// (3x-ui, Xray, VLESS, REALITY, x25519, Docker, REST API, …) stay in Latin.
 export interface SiteMessages {
+  heroBadge: string;
+  heroTitle: string;
   tagline: string;
   getStarted: string;
+  installGuide: string;
   viewOnGitHub: string;
+  previewLabel: string;
   documentation: string;
   donate: string;
   docs: string;
+  starSingular: string;
   stars: string;
+  forkSingular: string;
   forks: string;
   latest: string;
+  pillars: { title: string; description: string }[];
   featuresHeading: string;
   featuresSubtitle: string;
   // Order matches the icon list in components/home/features.tsx.
@@ -27,48 +31,72 @@ export interface SiteMessages {
 }
 
 const en: SiteMessages = {
-  tagline: 'Advanced web panel for managing Xray-core servers',
-  getStarted: 'Get started',
+  heroBadge: 'MikroTik RouterOS 7.25+ Container • Immutable OCI',
+  heroTitle: 'Control Panel for Xray-core & AmneziaWG on RouterOS',
+  tagline:
+    'Native dashboard metrics, Managed RouterOS NAT, pre-flight diagnostics, built-in ACME, HWID limits, and MCP automation — engineered exclusively for MikroTik RouterOS Container.',
+  getStarted: 'Open Documentation',
+  installGuide: 'Install on RouterOS',
   viewOnGitHub: 'View on GitHub',
+  previewLabel: 'Mikrozia Dashboard — Native RouterOS Container Telemetry',
   documentation: 'Documentation',
   donate: 'Donate',
   docs: 'Docs',
+  starSingular: 'star',
   stars: 'stars',
+  forkSingular: 'fork',
   forks: 'forks',
   latest: 'latest',
-  featuresHeading: 'Everything you need to run Xray',
+  pillars: [
+    {
+      title: 'Immutable OCI Image',
+      description:
+        'Panel, Xray-core, and sidecars live inside a signed container image. Update cleanly while /etc/x-ui and /root/cert stay untouched.',
+    },
+    {
+      title: 'Managed RouterOS NAT & Diagnostics',
+      description:
+        'Optional API sync manages only mikrozia:managed: dst-nat rules, backed by pre-flight checks for disk, Conntrack, VETH, and port conflicts.',
+    },
+    {
+      title: 'Built-in ACME, MCP & Multi-Node',
+      description:
+        'Issue Cloudflare DNS-01 or HTTP-01 TLS certificates inside the panel, manage nodes over mTLS, and automate operations via MCP or REST API.',
+    },
+  ],
+  featuresHeading: 'Everything you need on MikroTik RouterOS',
   featuresSubtitle:
-    'A modern, fast control panel for Xray-core — built for operators who want power without the command-line grind.',
+    'A modern, purpose-built control panel for Xray-core, AmneziaWG, and MTProto — designed for reliability on CHR and RouterBOARD hardware.',
   features: [
     {
-      title: 'Every major protocol',
+      title: 'Every modern protocol',
       description:
-        'VLESS, VMess, Trojan, Shadowsocks, WireGuard, Hysteria2, SOCKS, HTTP and Dokodemo-door — managed from one panel.',
+        'VLESS (with post-quantum ML-KEM-768), XHTTP, REALITY, Trojan, VMess, Shadowsocks 2022, Hysteria2, TUIC v5, userspace AmneziaWG, and MTProto.',
     },
     {
-      title: 'REALITY & XTLS-Vision',
+      title: 'REALITY & Anti-DPI transports',
       description:
-        'First-class support for VLESS + REALITY with x25519 keys, short IDs and the xtls-rprx-vision flow for stealth and speed.',
+        'First-class VLESS + REALITY with x25519 keys, Auto-Failover, target scanner, XHTTP XMUX, and XTLS-Vision.',
     },
     {
-      title: 'Clients & traffic control',
+      title: 'Clients, Groups & HWID limits',
       description:
-        'Per-client traffic quotas, expiry dates, IP limits and live online status, with one-click share links and QR codes.',
+        'Traffic quotas, expiry timers, lifetime usage history, client groups, and hardware device (HWID) limits with Happ & Incy.',
     },
     {
-      title: 'Multi-node & subscriptions',
+      title: 'Multi-node, mTLS & CDN Hosts',
       description:
-        'Coordinate multiple servers, managed hosts and external proxies, and serve VLESS / Clash / JSON subscriptions.',
+        'Coordinate multiple Mikrozia nodes over mTLS or API tokens, bridge traffic via Outbound tags, and publish Cloudflare CDN endpoints.',
     },
     {
-      title: 'Telegram & Discord bots',
+      title: 'Telegram, Discord & MCP AI',
       description:
-        'Built-in Telegram and Discord notifications for traffic caps, expiry warnings and system load, plus admin actions.',
+        'Real-time EventBus alerts, scheduled DB backups, client self-service in Telegram, Discord gateway commands, and built-in MCP server.',
     },
     {
-      title: 'Self-hosted & scriptable',
+      title: 'SQLite / PostgreSQL & REST API',
       description:
-        'A single Go binary or Docker image, an SQLite/PostgreSQL backend, and a full REST API for automation.',
+        'Zero-config SQLite with WAL-safe dumps or external PostgreSQL 15–18, one-click image updates, and scoped Bearer API tokens.',
     },
   ],
   licenseBefore: 'released under the ',
@@ -76,48 +104,72 @@ const en: SiteMessages = {
 };
 
 const fa: SiteMessages = {
-  tagline: 'پنل وب پیشرفته برای مدیریت سرورهای Xray-core',
-  getStarted: 'شروع کنید',
+  heroBadge: 'کانتینر MikroTik RouterOS 7.25+ • ایمیج تغییرناپذیر OCI',
+  heroTitle: 'پنل مدیریت Xray-core و AmneziaWG روی MikroTik RouterOS',
+  tagline:
+    'پایش بومی منابع روتر، NAT خودکار میکروتیک، عیب‌یابی پیش از پرواز، گواهی‌ساز داخلی ACME، محدودیت HWID و سرور هوش مصنوعی MCP — مهندسی‌شده اختصاصی برای RouterOS Container.',
+  getStarted: 'ورود به مستندات',
+  installGuide: 'نصب از صفر روی میکروتیک',
   viewOnGitHub: 'مشاهده در GitHub',
+  previewLabel: 'داشبورد Mikrozia — پایش بومی کانتینر در RouterOS',
   documentation: 'مستندات',
   donate: 'حمایت مالی',
   docs: 'مستندات',
+  starSingular: 'ستاره',
   stars: 'ستاره',
+  forkSingular: 'فورک',
   forks: 'فورک',
-  latest: 'آخرین',
-  featuresHeading: 'هر آنچه برای اجرای Xray لازم دارید',
+  latest: 'آخرین نسخه',
+  pillars: [
+    {
+      title: 'ایمیج تغییرناپذیر OCI',
+      description:
+        'پنل، هسته Xray و سرویس‌های جانبی در ایمیج ثابت قرار دارند؛ با تعویض نسخه، مانت‌های /etc/x-ui و /root/cert کاملاً دست‌نخورده می‌مانند.',
+    },
+    {
+      title: 'NAT خودکار و عیب‌یابی میکروتیک',
+      description:
+        'همگام‌سازی اختیاری فقط برای رول‌های mikrozia:managed: به‌همراه بررسی خودکار دیسک، Conntrack، اینترفیس VETH و تداخل پورت‌ها.',
+    },
+    {
+      title: 'ACME داخلی، MCP و چندنودی',
+      description:
+        'صدور و تمدید گواهی Cloudflare DNS-01 داخل پنل، اتصال امن چند سرور با mTLS و اتوماسیون هوشمند با MCP و REST API.',
+    },
+  ],
+  featuresHeading: 'هر آنچه برای مدیریت پروکسی روی میکروتیک لازم دارید',
   featuresSubtitle:
-    'یک پنل کنترلِ مدرن و سریع برای Xray-core — ساخته‌شده برای ادمین‌هایی که قدرت می‌خواهند، بدون درگیری با خط فرمان.',
+    'پنل کنترل سریع و دقیق برای Xray-core، AmneziaWG و MTProto — بهینه‌شده برای پایداری روی CHR و روتربوردهای ARM.',
   features: [
     {
-      title: 'همه‌ی پروتکل‌های اصلی',
+      title: 'پشتیبانی کامل از پروتکل‌ها',
       description:
-        'VLESS، VMess، Trojan، Shadowsocks، WireGuard، Hysteria2، SOCKS، HTTP و Dokodemo-door — همه از یک پنل مدیریت می‌شوند.',
+        'VLESS (با رمزنگاری پسا-کوانتومی ML-KEM-768)، XHTTP، REALITY، Trojan، VMess، Shadowsocks 2022، Hysteria2، TUIC v5، AmneziaWG و MTProto.',
     },
     {
-      title: 'REALITY و XTLS-Vision',
+      title: 'REALITY و ترنسپورت‌های ضد فیلترینگ',
       description:
-        'پشتیبانی درجه‌یک از VLESS + REALITY با کلیدهای x25519، short ID‌ها و فلوی xtls-rprx-vision برای مخفی‌کاری و سرعت.',
+        'پشتیبانی کامل از VLESS + REALITY با کلید x25519، Auto-Failover، اسکنر تارگت، XHTTP XMUX و XTLS-Vision.',
     },
     {
-      title: 'کلاینت‌ها و کنترل ترافیک',
+      title: 'کلاینت‌ها، گروه‌ها و محدودیت HWID',
       description:
-        'سهمیه‌ی ترافیک برای هر کلاینت، تاریخ انقضا، محدودیت IP و وضعیت آنلاینِ زنده، همراه با لینک‌های اشتراک‌گذاری و کدهای QR تنها با یک کلیک.',
+        'سهمیه حجم و زمان، تاریخچه مصرف، گروه‌بندی، و کنترل تعداد دستگاه (HWID) همراه با اپلیکیشن‌های Happ و Incy.',
     },
     {
-      title: 'چندنودی و سابسکریپشن‌ها',
+      title: 'چندنودی، mTLS و هاست‌های CDN',
       description:
-        'هماهنگ‌سازی چند سرور، هاست‌های مدیریت‌شده و پروکسی‌های خارجی، و ارائه‌ی سابسکریپشن‌های VLESS / Clash / JSON.',
+        'مدیریت متمرکز چند سرور با mTLS یا توکن API، پل زدن با Outbound Tag و ارائه لینک‌های پشت Cloudflare CDN.',
     },
     {
-      title: 'ربات‌های Telegram و Discord',
+      title: 'ربات تلگرام، دیسکورد و هوش مصنوعی MCP',
       description:
-        'اعلان‌های داخلیِ Telegram و Discord برای سقف ترافیک، هشدار انقضا و بار سیستم، به‌علاوه‌ی کنش‌های مدیریتی.',
+        'هشدارهای لحظه‌ای EventBus، بکاپ خودکار دیتابیس، پنل سلف‌سرویس مشتری در تلگرام، دستورات دیسکورد و سرور داخلی MCP.',
     },
     {
-      title: 'خودمیزبان و قابل‌اسکریپت',
+      title: 'SQLite / PostgreSQL و REST API',
       description:
-        'یک باینری Go یا ایمیج Docker، بک‌اندِ SQLite/PostgreSQL، و یک REST API کامل برای خودکارسازی.',
+        'دیتابیس پیش‌فرض SQLite یا PostgreSQL خارجی ۱۵ تا ۱۸، آپدیت یک‌کلیکه بدون SSH و توکن‌های امن Bearer API.',
     },
   ],
   licenseBefore: 'تحت مجوز ',
