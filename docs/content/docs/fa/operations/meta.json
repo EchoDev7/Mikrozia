@@ -3,10 +3,14 @@
   "icon": "ServerCog",
   "pages": [
     "routeros-nat",
-    "reverse-proxy",
     "backup-restore",
+    "reverse-proxy",
+    "routing-warp-tunnel",
+    "multi-node",
+    "ai-mcp",
+    "subscription-hwid-api",
     "telegram-bot",
     "discord-bot",
-    "multi-node"
+    "container-monitoring-tuning"
   ]
 }
