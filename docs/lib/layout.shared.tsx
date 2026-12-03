@@ -17,9 +17,9 @@ export function baseOptions(lang: string): BaseLayoutProps {
     },
     nav: {
       title: (
-        <span className="inline-flex items-center gap-2 font-semibold">
+        <span className="inline-flex items-center font-semibold">
           <Logo className="h-6" />
-          {appName}
+          <span className="sr-only">{appName}</span>
         </span>
       ),
       url: `${prefix}/`,

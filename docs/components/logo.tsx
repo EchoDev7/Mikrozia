@@ -11,12 +11,16 @@ export function Logo({ className }: { className?: string }) {
       <img
         src={`${basePath}/logo-light.svg`}
         alt="Mikrozia"
+        width={100}
+        height={24}
         className={cn('w-auto dark:hidden', className)}
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={`${basePath}/logo-dark.svg`}
         alt="Mikrozia"
+        width={100}
+        height={24}
         className={cn('hidden w-auto dark:block', className)}
       />
     </>
