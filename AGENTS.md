@@ -71,6 +71,9 @@ maintained code while preserving GPL-3.0 obligations and honest attribution.
   corresponding guide in `docs/content/docs/fa/` **and** its globalized mirror
   in `docs/content/docs/en/` (plus `pnpm gen:api` if OpenAPI changed), verified
   with `test_docs_contract.py` and the docs build.
+- **Evergreen images:** Never embed version numbers (e.g., `v2.5.0-mikrozia`)
+  inside generated diagrams, banners, or social-preview images so they remain
+  valid across future releases without regeneration.
 
 ## Upstream policy
 
