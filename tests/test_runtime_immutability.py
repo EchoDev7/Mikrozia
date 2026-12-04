@@ -136,7 +136,7 @@ class TestRuntimeImmutability(unittest.TestCase):
         self.assertNotIn(".acme.sh", entrypoint)
 
     def test_06_current_docs_document_the_bundled_acme_client_and_no_stale_advice(self):
-        for lang in ("en", "fa", "ru", "zh"):
+        for lang in ("en", "fa"):
             guide = self._read("docs", "content", "docs", lang, "config", "ssl-certificates.mdx")
             for required in ("HTTP-01", "DNS-01", "x-ui acme", "/root/cert"):
                 self.assertIn(required, guide, f"{lang} certificate guide must contain {required!r}")

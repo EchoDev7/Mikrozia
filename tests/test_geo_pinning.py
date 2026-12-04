@@ -152,7 +152,7 @@ class TestGeoPinning(unittest.TestCase):
             "geodataManagement",
         )
         locales = [f for f in os.listdir(translation_dir) if f.endswith(".json")]
-        self.assertEqual(len(locales), 14, "all 14 locales must be present")
+        self.assertEqual(set(locales), {"en-US.json", "fa-IR.json"}, "supported locales (en-US, fa-IR) must be present")
         for name in locales:
             content = self.read(os.path.join(translation_dir, name))
             for key in removed_keys:
