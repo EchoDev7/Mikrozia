@@ -59,7 +59,7 @@ const heroData = {
 
 const apps = buildSubApps({ subUrl, sId, subTitle });
 const initialPlatform = detectPlatform(navigator.userAgent);
-const RTL_LANGUAGES = new Set(['fa-IR', 'ar-EG']);
+const RTL_LANGUAGES = new Set(['fa-IR']);
 
 export default function SubPage() {
   const { t } = useTranslation();

@@ -5,25 +5,15 @@ import type { ConfigProviderProps } from 'antd/es/config-provider';
 import type { Locale } from 'antd/es/locale';
 
 const antdLocaleLoaders: Record<string, () => Promise<{ default: Locale }>> = {
-  'ar-EG': () => import('antd/es/locale/ar_EG'),
-  'es-ES': () => import('antd/es/locale/es_ES'),
   'fa-IR': () => import('antd/es/locale/fa_IR'),
-  'id-ID': () => import('antd/es/locale/id_ID'),
-  'ja-JP': () => import('antd/es/locale/ja_JP'),
-  'pt-BR': () => import('antd/es/locale/pt_BR'),
-  'ru-RU': () => import('antd/es/locale/ru_RU'),
-  'sk-SK': () => import('antd/es/locale/sk_SK'),
-  'tr-TR': () => import('antd/es/locale/tr_TR'),
-  'uk-UA': () => import('antd/es/locale/uk_UA'),
-  'vi-VN': () => import('antd/es/locale/vi_VN'),
-  'zh-CN': () => import('antd/es/locale/zh_CN'),
-  'zh-TW': () => import('antd/es/locale/zh_TW'),
 };
 
 // Undefined keeps antd's built-in en_US.
 let antdLocale: Locale | undefined;
+let antdDirection: 'ltr' | 'rtl' = 'ltr';
 
 export async function loadAntdLocale(language: string): Promise<void> {
+  antdDirection = language === 'fa-IR' ? 'rtl' : 'ltr';
   antdLocale = (await antdLocaleLoaders[language]?.())?.default;
 }
 
@@ -35,7 +25,7 @@ const FORM_CONFIG: ConfigProviderProps['form'] = {
 
 export function AntdRootConfig({ children }: { children: ReactNode }) {
   return (
-    <ConfigProvider locale={antdLocale} form={FORM_CONFIG}>
+    <ConfigProvider locale={antdLocale} direction={antdDirection} form={FORM_CONFIG}>
       {children}
     </ConfigProvider>
   );

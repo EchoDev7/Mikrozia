@@ -11,7 +11,7 @@ describe('readyI18n page language', () => {
 
   it.each([
     ['panel', 'lang', 'fa-IR'],
-    ['subscription', 'subLang', 'zh-TW'],
+    ['subscription', 'subLang', 'fa-IR'],
   ] as const)('sets <html lang> to the active %s locale', async (scope, cookie, locale) => {
     vi.resetModules();
     document.cookie = `${cookie}=${locale}; path=/`;
@@ -20,6 +20,7 @@ describe('readyI18n page language', () => {
     await readyI18n(scope);
 
     expect(document.documentElement.lang).toBe(locale);
+    expect(document.documentElement.dir).toBe(locale === 'fa-IR' ? 'rtl' : 'ltr');
   });
 
   it('falls back to en-US when the cookie names an unknown locale', async () => {
@@ -30,5 +31,6 @@ describe('readyI18n page language', () => {
     await readyI18n('panel');
 
     expect(document.documentElement.lang).toBe('en-US');
+    expect(document.documentElement.dir).toBe('ltr');
   });
 });

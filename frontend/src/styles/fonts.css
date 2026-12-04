@@ -17,6 +17,28 @@ body {
 html[dir='rtl'] body {
   font-family:
     'Vazirmatn', 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir='rtl'] code,
+html[dir='rtl'] pre,
+html[dir='rtl'] .ov-ip,
+html[dir='rtl'] .ov-panel-version {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Keep technical inputs (passwords, numbers, URLs, emails, and explicit dir=ltr fields) left-to-right in Persian UI */
+html[dir='rtl'] input[type='password'],
+html[dir='rtl'] input[type='url'],
+html[dir='rtl'] input[type='email'],
+html[dir='rtl'] input[type='number'],
+html[dir='rtl'] .ant-input-number-input,
+html[dir='rtl'] input[dir='ltr'],
+html[dir='rtl'] textarea[dir='ltr'] {
+  direction: ltr;
+  text-align: left;
 }
 
 /* Swiss Constructivist condensed display typography for Overview KPIs & headers */

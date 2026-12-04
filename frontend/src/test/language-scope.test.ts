@@ -45,7 +45,7 @@ describe('subscription language scope', () => {
     expect(dateTimeFormat).toHaveBeenLastCalledWith('fa-IR', expect.any(Object));
   });
 
-  it('maps a Slovak browser to the Slovak panel locale instead of resetting to English', async () => {
+  it('maps a Persian browser to fa-IR and falls back legacy removed locale cookies to en-US', async () => {
     vi.resetModules();
     const utils = await import('@/utils');
     const cookies = new Map<string, string>();
@@ -56,10 +56,16 @@ describe('subscription language scope', () => {
       cookies.set(name, value);
     });
     const reload = vi.fn();
-    vi.stubGlobal('window', { navigator: { language: 'sk' }, location: { reload } });
+    vi.stubGlobal('window', { navigator: { language: 'fa' }, location: { reload } });
 
-    expect(utils.LanguageManager.getLanguage()).toBe('sk-SK');
-    expect(cookies.get('lang')).toBe('sk-SK');
+    expect(utils.LanguageManager.getLanguage()).toBe('fa-IR');
+    expect(cookies.get('lang')).toBe('fa-IR');
+    expect(reload).not.toHaveBeenCalled();
+
+    // Legacy removed locale cookie falls back safely to en-US without a reload loop
+    cookies.set('lang', 'ru-RU');
+    expect(utils.LanguageManager.getLanguage()).toBe('en-US');
+    expect(cookies.get('lang')).toBe('en-US');
     expect(reload).not.toHaveBeenCalled();
   });
 
