@@ -24,10 +24,16 @@ func ReloadHTTP(server **http.Server, listener *net.Listener, handler http.Handl
 		return errors.New("listener is not initialized")
 	}
 	address := (*listener).Addr().String()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := (*server).Shutdown(ctx); err != nil {
-		return err
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Shutdown already closed the listening socket; force-close lingering
+			// connections so the reloaded TLS listener can rebind cleanly.
+			_ = (*server).Close()
+		} else {
+			return err
+		}
 	}
 	if err := (*listener).Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 		return err

@@ -75,6 +75,9 @@ type Options struct {
 	AccountHome string
 	CertRoot    string
 	Runner      Runner
+	// ProxyURL optionally resolves an active panel outbound proxy (e.g. socks5://127.0.0.1:port)
+	// so acme.sh routes ACME/Cloudflare API calls through Panel Traffic Outbound.
+	ProxyURL func() string
 }
 
 // Manager issues, renews, and installs certificates through the bundled client.
@@ -83,6 +86,7 @@ type Manager struct {
 	accountHome string
 	certRoot    string
 	runner      Runner
+	proxyURL    func() string
 }
 
 // NewManager builds a Manager with the image defaults.
@@ -92,6 +96,7 @@ func NewManager(opts Options) *Manager {
 		accountHome: opts.AccountHome,
 		certRoot:    opts.CertRoot,
 		runner:      opts.Runner,
+		proxyURL:    opts.ProxyURL,
 	}
 	if m.toolPath == "" {
 		m.toolPath = ToolPath
@@ -172,14 +177,26 @@ func (m *Manager) Issue(ctx context.Context, domain string, mode Mode, opts Issu
 		args = append(args, "--accountemail", email)
 	}
 
-	var env []string
+	env := m.proxyEnv()
 	if mode == ModeDNS01 {
 		env = append(env, "CF_Token="+token)
 	}
 	output, err := m.runner.Run(ctx, args, env)
 	if err != nil {
-		pending.discard()
-		return nil, redactError("ACME issuance failed", err, output, token)
+		if isRenewalSkip(err) {
+			// acme.sh exits 2 ("Domains not changed. Skipping.") when a valid cert
+			// already exists in accountHome (for example after a rollback, target
+			// change, or container recreate). Stage the existing cert via
+			// --install-cert so finish() validates and installs it cleanly.
+			installOut, installErr := m.runInstall(ctx, domain, pending.stageCert, pending.stageKey)
+			if installErr != nil {
+				pending.discard()
+				return nil, redactError("staging existing ACME certificate failed", installErr, installOut, token)
+			}
+		} else {
+			pending.discard()
+			return nil, redactError("ACME issuance failed", err, output, token)
+		}
 	}
 	result, err := pending.finish(ctx)
 	if err != nil {
@@ -241,7 +258,7 @@ func (m *Manager) Renew(ctx context.Context, domain string) (result *InstallResu
 		pending.discard()
 		return nil, redactError("saving ACME renewal staging paths failed", err, output, "")
 	}
-	var env []string
+	env := m.proxyEnv()
 	token, hasToken := m.CloudflareToken(domain)
 	if hasToken {
 		env = append(env, "CF_Token="+token)
@@ -260,6 +277,26 @@ func (m *Manager) Renew(ctx context.Context, domain string) (result *InstallResu
 		transferred = true
 	}
 	return result, err
+}
+
+func (m *Manager) proxyEnv() []string {
+	if m.proxyURL == nil {
+		return nil
+	}
+	u := strings.TrimSpace(m.proxyURL())
+	if u == "" {
+		return nil
+	}
+	// acme.sh invokes curl; socks5h:// resolves DNS through the outbound proxy as well.
+	curlProxy := strings.Replace(u, "socks5://", "socks5h://", 1)
+	return []string{
+		"ALL_PROXY=" + curlProxy,
+		"HTTPS_PROXY=" + curlProxy,
+		"HTTP_PROXY=" + curlProxy,
+		"all_proxy=" + curlProxy,
+		"https_proxy=" + curlProxy,
+		"http_proxy=" + curlProxy,
+	}
 }
 
 func isRenewalSkip(err error) bool {

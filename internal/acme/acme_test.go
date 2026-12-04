@@ -491,3 +491,60 @@ func TestDomainsAndStatusUsePersistentMetadataNotECCAccountLayout(t *testing.T) 
 		t.Fatalf("unexpected HTTP-01 status: %+v", status)
 	}
 }
+
+type fakeExitCodeError int
+
+func (e fakeExitCodeError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e fakeExitCodeError) ExitCode() int { return int(e) }
+
+func TestIssueInstallsExistingCertWhenAcmeSkipsWithExit2(t *testing.T) {
+	runner := newOfficialRunner(t, "app.parsiserver.com")
+	runner.failCommand = "--issue"
+	runner.runErr = fakeExitCodeError(2)
+	runner.output = "Domains not changed. Skipping. Add '--force' to force renewal."
+
+	manager := newTestManager(t, runner)
+	res, err := manager.Issue(context.Background(), "app.parsiserver.com", ModeHTTP01, IssueOptions{})
+	if err != nil {
+		t.Fatalf("Issue with exit status 2 should stage and install existing cert, got error: %v", err)
+	}
+	if err := res.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if runner.installs != 2 {
+		t.Fatalf("expected 2 --install-cert calls (stage + final), got %d", runner.installs)
+	}
+	status, err := manager.Status("app.parsiserver.com")
+	if err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	if !status.Installed {
+		t.Fatalf("expected installed=true after exit-2 recovery, got %+v", status)
+	}
+}
+
+func TestIssuePassesPanelOutboundProxyEnv(t *testing.T) {
+	runner := newOfficialRunner(t, "proxy.example.com")
+	base := t.TempDir()
+	manager := NewManager(Options{
+		ToolPath:    filepath.Join(base, "acme.sh"),
+		AccountHome: filepath.Join(base, "account"),
+		CertRoot:    filepath.Join(base, "cert"),
+		Runner:      runner,
+		ProxyURL:    func() string { return "socks5://127.0.0.1:41234" },
+	})
+	if _, err := manager.Issue(context.Background(), "proxy.example.com", ModeHTTP01, IssueOptions{}); err != nil {
+		t.Fatalf("issue with proxy: %v", err)
+	}
+	foundAllProxy := false
+	for _, envList := range runner.env {
+		for _, entry := range envList {
+			if entry == "ALL_PROXY=socks5h://127.0.0.1:41234" {
+				foundAllProxy = true
+			}
+		}
+	}
+	if !foundAllProxy {
+		t.Fatalf("expected ALL_PROXY=socks5h://127.0.0.1:41234 in acme.sh env, got %v", runner.env)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/echodev7/mikrozia/v3/internal/acme"
+	"github.com/echodev7/mikrozia/v3/internal/web/global"
 )
 
 type certificateTestRunner struct {
@@ -354,5 +355,25 @@ func TestCertificateSeparatePanelAndSubLifecycle(t *testing.T) {
 	}
 	if settings.paths.PanelCert != panelRes.CertPath || settings.paths.PanelKey != panelRes.KeyPath {
 		t.Fatalf("Day 60 sub renewal overwrote separate panel cert! got %+v", settings.paths)
+	}
+}
+
+func TestDeferredCertificateReloaderRunsAsynchronously(t *testing.T) {
+	done := make(chan struct{}, 1)
+	global.SetCertificateReloadHook(func() error {
+		done <- struct{}{}
+		return nil
+	})
+	defer global.SetCertificateReloadHook(nil)
+
+	reloader := &deferredPanelCertificateReloader{delay: 20 * time.Millisecond}
+	if err := reloader.Reload(); err != nil {
+		t.Fatalf("deferred reload returned unexpected error: %v", err)
+	}
+	select {
+	case <-done:
+		// Triggered asynchronously after returning to caller.
+	case <-time.After(time.Second):
+		t.Fatal("deferred certificate reload hook was not invoked")
 	}
 }

@@ -103,14 +103,16 @@ func (s *ACMEPanelService) effectiveManager() acmeManagerIface {
 	if s.manager != nil {
 		return s.manager
 	}
-	return acme.NewManager(acme.Options{})
+	return acme.NewManager(acme.Options{
+		ProxyURL: s.settingService.PanelEgressProxyURL,
+	})
 }
 
 func (s *ACMEPanelService) effectiveApplier() acmeCertApplier {
 	if s.applier != nil {
 		return s.applier
 	}
-	return NewCertificateService()
+	return NewDeferredCertificateService()
 }
 
 func (s *ACMEPanelService) effectivePort80() acmePort80Controller {
@@ -273,9 +275,9 @@ func (s *ACMEPanelService) Renew(ctx context.Context, req ACMERenewRequest) (ACM
 			certPath := acme.NewManager(acme.Options{}).CertPath(domain)
 			panelMatches := paths.PanelCert == certPath
 			subMatches := paths.SubCert == certPath
-			if panelMatches && !subMatches && paths.SubCert != "" {
+			if panelMatches && !subMatches {
 				renewTarget = CertificateTargetPanel
-			} else if subMatches && !panelMatches && paths.PanelCert != "" {
+			} else if subMatches && !panelMatches {
 				renewTarget = CertificateTargetSub
 			}
 		}

@@ -4,8 +4,10 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/echodev7/mikrozia/v3/internal/acme"
+	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/web/global"
 )
 
@@ -34,6 +36,27 @@ func (r *panelCertificateReloader) Reload() error {
 	return global.ReloadCertificates()
 }
 
+// deferredPanelCertificateReloader triggers listener/Xray reload asynchronously
+// after the in-flight HTTP request (such as POST /panel/api/setting/acmeIssue)
+// has written its response. Calling http.Server.Shutdown synchronously inside
+// its own request handler would self-deadlock until Shutdown times out.
+type deferredPanelCertificateReloader struct {
+	delay time.Duration
+}
+
+func (r *deferredPanelCertificateReloader) Reload() error {
+	delay := r.delay
+	if delay <= 0 {
+		delay = 800 * time.Millisecond
+	}
+	time.AfterFunc(delay, func() {
+		if err := global.ReloadCertificates(); err != nil {
+			logger.Warning("deferred certificate listener reload failed:", err)
+		}
+	})
+	return nil
+}
+
 // CertificateService applies one ACME pair transaction to settings and listeners.
 type CertificateService struct {
 	settings certificateSettings
@@ -42,6 +65,12 @@ type CertificateService struct {
 
 func NewCertificateService() *CertificateService {
 	return NewCertificateServiceWithReloader(&panelCertificateReloader{})
+}
+
+// NewDeferredCertificateService returns a CertificateService safe to call from
+// inside an active panel HTTP handler without self-deadlocking http.Server.Shutdown.
+func NewDeferredCertificateService() *CertificateService {
+	return NewCertificateServiceWithReloader(&deferredPanelCertificateReloader{delay: 800 * time.Millisecond})
 }
 
 func NewCertificateServiceWithReloader(reloader CertificateReloader) *CertificateService {
@@ -67,9 +96,9 @@ func (s *CertificateService) ApplyAndReload(result *acme.InstallResult) error {
 	if previous, err := s.settings.GetCertificatePaths(); err == nil && result.CertPath != "" {
 		panelMatches := previous.PanelCert == result.CertPath
 		subMatches := previous.SubCert == result.CertPath
-		if panelMatches && !subMatches && previous.SubCert != "" {
+		if panelMatches && !subMatches {
 			target = CertificateTargetPanel
-		} else if subMatches && !panelMatches && previous.PanelCert != "" {
+		} else if subMatches && !panelMatches {
 			target = CertificateTargetSub
 		}
 	}
