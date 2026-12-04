@@ -75,7 +75,18 @@ export function useAllSettings() {
     },
     onSuccess: ({ msg, saved }) => {
       if (!msg?.success) return;
-      if (saved) markSaved(saved);
+      if (saved) {
+        const normalized = new AllSetting(saved);
+        if (normalized.clearRouterosNatPassword) {
+          normalized.hasRouterosNatPassword = false;
+          normalized.routerosNatPassword = '';
+          normalized.clearRouterosNatPassword = false;
+        } else if (normalized.routerosNatPassword.trim() !== '') {
+          normalized.hasRouterosNatPassword = true;
+          normalized.routerosNatPassword = '';
+        }
+        markSaved(normalized);
+      }
       queryClient.invalidateQueries({ queryKey: keys.settings.all() });
       queryClient.invalidateQueries({ queryKey: keys.settings.defaults() });
     },

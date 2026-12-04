@@ -266,10 +266,25 @@ func TestReconcileServiceNAT_LifecycleAndConflict(t *testing.T) {
 		t.Fatalf("update service rule = %+v", res)
 	}
 
-	// 3. Conflict with manual rule on port 9999 fails closed
+	// 3. Conflict with manual rule on port 9999 (different/missing target IP) fails closed
 	res = client.ReconcileServiceNAT(context.Background(), cfg, "sub", 9999, "172.16.10.2", "", false)
 	if res.State != "conflict" {
 		t.Fatalf("expected conflict, got %+v", res)
+	}
+
+	// 4. Existing operator manual rule forwarding the exact same port to the exact same container IP is satisfied without mutation
+	srv.rules = append(srv.rules, map[string]string{
+		".id": "*51", "chain": "dstnat", "action": "dst-nat", "protocol": "tcp",
+		"dst-port": "2096", "to-addresses": "172.16.10.2", "to-ports": "2096",
+		"comment": "manual-sub-rule", "disabled": "false",
+	})
+	rulesBefore := len(srv.rules)
+	res = client.ReconcileServiceNAT(context.Background(), cfg, "sub", 2096, "172.16.10.2", "", false)
+	if res.State != "ok" {
+		t.Fatalf("expected already-forwarded rule to succeed without conflict, got %+v", res)
+	}
+	if len(srv.rules) != rulesBefore {
+		t.Fatalf("already-forwarded rule should not be duplicated or mutated: got %d rules, want %d", len(srv.rules), rulesBefore)
 	}
 }
 

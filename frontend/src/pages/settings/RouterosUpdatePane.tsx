@@ -9,12 +9,15 @@ import {
   Descriptions,
   Modal,
   Space,
+  Spin,
+  Steps,
   Tag,
   Typography,
 } from 'antd';
 import {
   CloudDownloadOutlined,
   DeleteOutlined,
+  LoadingOutlined,
   ReloadOutlined,
   RocketOutlined,
 } from '@ant-design/icons';
@@ -64,6 +67,8 @@ export default function RouterosUpdatePane() {
   const [loading, setLoading] = useState(false);
   const [stageLoading, setStageLoading] = useState(false);
   const [cutoverLoading, setCutoverLoading] = useState(false);
+  const [cutoverPending, setCutoverPending] = useState(false);
+  const [cutoverSeconds, setCutoverSeconds] = useState(0);
   const [cleanupLoading, setCleanupLoading] = useState(false);
   const [cleanupAfterBoot, setCleanupAfterBoot] = useState(true);
   const [actionAlert, setActionAlert] = useState<{
@@ -116,8 +121,9 @@ export default function RouterosUpdatePane() {
     };
   }, []);
 
-  // Poll every 3s while a staged container is extracting on RouterOS
-  const isExtracting = info?.stagedContainer?.status?.toLowerCase() === 'extracting';
+  // Poll every 3s while a staged container is downloading/extracting on RouterOS
+  const stagedStatus = info?.stagedContainer?.status?.toLowerCase() ?? '';
+  const isExtracting = stagedStatus === 'extracting' || stagedStatus === 'downloading';
   useEffect(() => {
     if (!isExtracting) return undefined;
     const timer = window.setInterval(() => {
@@ -125,6 +131,19 @@ export default function RouterosUpdatePane() {
     }, 3000);
     return () => window.clearInterval(timer);
   }, [isExtracting, loadInfo]);
+
+  // Countdown + auto-reload while cutover is executing on RouterOS
+  useEffect(() => {
+    if (!cutoverPending) return undefined;
+    if (cutoverSeconds <= 0) {
+      window.location.reload();
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setCutoverSeconds((s) => s - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cutoverPending, cutoverSeconds]);
 
   function handleStage() {
     if (!info?.latestVersion) return;
@@ -184,13 +203,9 @@ export default function RouterosUpdatePane() {
             { silent: true },
           )) as { success?: boolean; msg?: string; obj?: { state?: string } };
           if (res?.success) {
-            setActionAlert({
-              type: 'success',
-              msg: t('pages.settings.routerosUpdateCutoverScheduled'),
-            });
-            window.setTimeout(() => {
-              window.location.reload();
-            }, 10000);
+            setCutoverPending(true);
+            setCutoverSeconds(10);
+            setActionAlert(null);
           } else if (res?.obj?.state === 'permission_required') {
             setActionAlert({
               type: 'warning',
@@ -214,50 +229,79 @@ export default function RouterosUpdatePane() {
     });
   }
 
-  async function handleCleanupPrevious() {
-    setCleanupLoading(true);
-    setActionAlert(null);
-    try {
-      const res = (await HttpUtil.post(
-        '/panel/api/setting/routerosUpdateCleanupPrevious',
-        undefined,
-        {
-          silent: true,
-        },
-      )) as { success?: boolean; msg?: string; obj?: { removed?: number } };
-      if (res?.success) {
-        setActionAlert({
-          type: 'success',
-          msg: `${t('pages.settings.routerosUpdateCleanupSuccess')} (${res.obj?.removed ?? 0})`,
-        });
-        await loadInfo(false);
-      } else {
-        setActionAlert({
-          type: 'error',
-          msg: res?.msg || t('pages.settings.requestFailed'),
-        });
-      }
-    } catch (e: unknown) {
-      setActionAlert({
-        type: 'error',
-        msg: e instanceof Error ? e.message : t('pages.settings.requestFailed'),
-      });
-    } finally {
-      setCleanupLoading(false);
-    }
+  function handleCleanupPrevious() {
+    modal.confirm({
+      title: t('pages.settings.routerosUpdateCleanupConfirmTitle', {
+        defaultValue: 'Remove Previous Stopped Container?',
+      }),
+      content: t('pages.settings.routerosUpdateCleanupConfirmDesc', {
+        defaultValue:
+          'This permanently removes the stopped rollback container RootFS on RouterOS to free disk space. Your persistent data (/etc/x-ui) and certificates (/root/cert) are untouched.',
+      }),
+      okText: t('confirm'),
+      okButtonProps: { danger: true },
+      cancelText: t('cancel'),
+      onOk: async () => {
+        setCleanupLoading(true);
+        setActionAlert(null);
+        try {
+          const res = (await HttpUtil.post(
+            '/panel/api/setting/routerosUpdateCleanupPrevious',
+            undefined,
+            {
+              silent: true,
+            },
+          )) as { success?: boolean; msg?: string; obj?: { removed?: number } };
+          if (res?.success) {
+            setActionAlert({
+              type: 'success',
+              msg: `${t('pages.settings.routerosUpdateCleanupSuccess')} (${res.obj?.removed ?? 0})`,
+            });
+            await loadInfo(false);
+          } else {
+            setActionAlert({
+              type: 'error',
+              msg: res?.msg || t('pages.settings.requestFailed'),
+            });
+          }
+        } catch (e: unknown) {
+          setActionAlert({
+            type: 'error',
+            msg: e instanceof Error ? e.message : t('pages.settings.requestFailed'),
+          });
+        } finally {
+          setCleanupLoading(false);
+        }
+      },
+    });
   }
 
+  const isBusy = stageLoading || isExtracting || cutoverLoading || cutoverPending || cleanupLoading;
+  const hasPrevious = Boolean(info?.previous && info.previous.length > 0);
+  const hasStaged = Boolean(info?.stagedContainer);
+
   const canStage =
+    !isBusy &&
     Boolean(info?.latestVersion) &&
     info?.routerosState === 'ok' &&
     Boolean(info?.currentContainer) &&
-    !info?.stagedContainer;
+    !hasStaged;
 
   const canCutover =
-    info?.routerosState === 'ok' &&
-    Boolean(info?.currentContainer) &&
-    Boolean(info?.stagedContainer) &&
-    !isExtracting;
+    !isBusy && info?.routerosState === 'ok' && Boolean(info?.currentContainer) && hasStaged;
+
+  const canCleanup = !isBusy && !hasStaged && hasPrevious;
+
+  const currentStep =
+    cutoverPending || cutoverLoading
+      ? 1
+      : stageLoading || isExtracting
+        ? 0
+        : hasStaged
+          ? 1
+          : hasPrevious
+            ? 2
+            : 0;
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>
@@ -288,6 +332,7 @@ export default function RouterosUpdatePane() {
             size="small"
             icon={<ReloadOutlined aria-hidden />}
             loading={loading}
+            disabled={isBusy}
             onClick={() => void loadInfo(true)}
           >
             {t('pages.settings.routerosUpdateCheckBtn')}
@@ -295,6 +340,78 @@ export default function RouterosUpdatePane() {
         }
       >
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+          <Steps
+            size="small"
+            current={currentStep}
+            items={[
+              {
+                title: t('pages.settings.routerosUpdateStep1', {
+                  defaultValue: 'Download & Extract',
+                }),
+                icon: stageLoading || isExtracting ? <LoadingOutlined aria-hidden /> : undefined,
+              },
+              {
+                title: t('pages.settings.routerosUpdateStep2', {
+                  defaultValue: 'Activate Version',
+                }),
+                icon:
+                  cutoverLoading || cutoverPending ? <LoadingOutlined aria-hidden /> : undefined,
+              },
+              {
+                title: t('pages.settings.routerosUpdateStep3', {
+                  defaultValue: 'Cleanup Previous',
+                }),
+                icon: cleanupLoading ? <LoadingOutlined aria-hidden /> : undefined,
+              },
+            ]}
+          />
+
+          {cutoverPending && (
+            <Alert
+              type="info"
+              showIcon
+              icon={<Spin size="small" />}
+              title={t('pages.settings.routerosUpdateCutoverBannerTitle', {
+                seconds: cutoverSeconds,
+                defaultValue:
+                  'Step 2 in progress: Switching to the new Mikrozia container… ({seconds}s)',
+              })}
+              description={t('pages.settings.routerosUpdateCutoverBannerDesc', {
+                defaultValue:
+                  'All actions are locked while RouterOS stops the old container and boots the new version. This page will reload automatically once the new container is online.',
+              })}
+            />
+          )}
+
+          {!cutoverPending && (stageLoading || isExtracting) && (
+            <Alert
+              type="info"
+              showIcon
+              icon={<Spin size="small" />}
+              title={t('pages.settings.routerosUpdateExtractingBannerTitle', {
+                defaultValue: 'Step 1 in progress: Downloading & extracting on RouterOS…',
+              })}
+              description={t('pages.settings.routerosUpdateExtractingBannerDesc', {
+                defaultValue:
+                  'Please wait and do not click other actions yet. Step 2 (Activate New Version) will unlock automatically as soon as RouterOS finishes extracting.',
+              })}
+            />
+          )}
+
+          {!cutoverPending && !stageLoading && !isExtracting && hasStaged && (
+            <Alert
+              type="success"
+              showIcon
+              title={t('pages.settings.routerosUpdateReadyBannerTitle', {
+                defaultValue: 'Step 1 complete — Ready to activate the new version',
+              })}
+              description={t('pages.settings.routerosUpdateReadyBannerDesc', {
+                defaultValue:
+                  'The new container image is extracted and ready on RouterOS. Click "Activate New Version (Cutover)" below to switch safely. Previous container cleanup remains locked until activation finishes.',
+              })}
+            />
+          )}
+
           <Descriptions
             bordered
             size="small"
@@ -339,6 +456,7 @@ export default function RouterosUpdatePane() {
 
           <Checkbox
             checked={cleanupAfterBoot}
+            disabled={isBusy}
             onChange={(e) => setCleanupAfterBoot(e.target.checked)}
           >
             {t('pages.settings.routerosUpdateCleanupAfterBoot')}
@@ -346,25 +464,25 @@ export default function RouterosUpdatePane() {
 
           <Space wrap>
             <Button
-              type="primary"
+              type={hasStaged ? 'default' : 'primary'}
               icon={<CloudDownloadOutlined aria-hidden />}
-              loading={stageLoading}
+              loading={stageLoading || isExtracting}
               disabled={!canStage}
               onClick={handleStage}
             >
-              {t('pages.settings.routerosUpdateStageBtn')}
+              {isExtracting
+                ? t('pages.settings.routerosUpdateExtracting')
+                : t('pages.settings.routerosUpdateStageBtn')}
             </Button>
-            {info?.stagedContainer && (
+            {hasStaged && (
               <Button
                 type="primary"
                 icon={<RocketOutlined aria-hidden />}
-                loading={cutoverLoading || isExtracting}
+                loading={cutoverLoading || cutoverPending}
                 disabled={!canCutover}
                 onClick={handleCutover}
               >
-                {isExtracting
-                  ? t('pages.settings.routerosUpdateExtracting')
-                  : t('pages.settings.routerosUpdateCutoverBtn')}
+                {t('pages.settings.routerosUpdateCutoverBtn')}
               </Button>
             )}
           </Space>
@@ -407,16 +525,25 @@ export default function RouterosUpdatePane() {
         </Card>
       )}
 
-      {info?.previous && info.previous.length > 0 && (
+      {hasPrevious && (
         <Card size="small" title={t('pages.settings.routerosUpdatePrevCard')}>
           <Space orientation="vertical" size={8} style={{ width: '100%' }}>
             <Typography.Text type="secondary">
-              {t('pages.settings.routerosUpdatePrevDesc', { count: info.previous.length })}
+              {t('pages.settings.routerosUpdatePrevDesc', { count: info?.previous?.length ?? 0 })}
             </Typography.Text>
+            {!canCleanup && (
+              <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                {t('pages.settings.routerosUpdateCleanupLockedHint', {
+                  defaultValue:
+                    'Locked until the active update step completes to prevent container conflicts.',
+                })}
+              </Typography.Text>
+            )}
             <Button
               danger
               icon={<DeleteOutlined aria-hidden />}
               loading={cleanupLoading}
+              disabled={!canCleanup}
               onClick={handleCleanupPrevious}
             >
               {t('pages.settings.routerosUpdateCleanupBtn')}

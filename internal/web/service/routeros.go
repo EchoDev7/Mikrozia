@@ -184,6 +184,11 @@ func resolveRouterOSAPIConfig() RouterOSAPIConfig {
 	if host == "" && user == "" && pass == "" {
 		return RouterOSAPIConfig{State: "not_configured"}
 	}
+	if pass == "" && !allSetting.RouterosNatEnable &&
+		(host == "" || host == defaultValueMap["routerosNatHost"]) &&
+		(user == "" || user == defaultValueMap["routerosNatUsername"]) {
+		return RouterOSAPIConfig{State: "not_configured"}
+	}
 	validHost, ok := routeros.ValidatePrivateHost(host)
 	if !ok || user == "" || pass == "" {
 		return RouterOSAPIConfig{State: "invalid_configuration"}

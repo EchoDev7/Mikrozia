@@ -46,10 +46,12 @@ type NATTestResult struct {
 	BoardName     string `json:"boardName,omitempty"`
 	FreeHddSpace  uint64 `json:"freeHddSpace,omitempty"`
 	TotalHddSpace uint64 `json:"totalHddSpace,omitempty"`
-	HasMasquerade bool   `json:"hasMasquerade"`
-	NatRules      int    `json:"natRules"`
-	ManagedRules  int    `json:"managedRules"`
-	Detail        string `json:"detail,omitempty"`
+	HasMasquerade        bool   `json:"hasMasquerade"`
+	NatRules             int    `json:"natRules"`
+	ManagedRules         int    `json:"managedRules"`
+	DetectedWanInterface string `json:"detectedWanInterface,omitempty"`
+	DetectedTargetIP     string `json:"detectedTargetIP,omitempty"`
+	Detail               string `json:"detail,omitempty"`
 }
 
 type ManagedNATRule struct {
@@ -455,6 +457,12 @@ func (c Client) ReconcileServiceNAT(parent context.Context, cfg NATConnConfig, s
 		rowDisabled := row["disabled"] == "true" || row["disabled"] == "yes"
 		if !disabled && !rowDisabled && row["chain"] == "dstnat" &&
 			strings.EqualFold(row["protocol"], "tcp") && row["dst-port"] == strconv.Itoa(port) {
+			// If an existing unmanaged rule already forwards this exact port to this container IP,
+			// leave the operator's rule untouched and treat the port as already satisfied.
+			if row["action"] == "dst-nat" && strings.TrimSpace(row["to-addresses"]) == cleanIP &&
+				(strings.TrimSpace(row["to-ports"]) == strconv.Itoa(port) || strings.TrimSpace(row["to-ports"]) == "") {
+				return NATReconcileResult{State: "ok", Detail: "already forwarded by existing RouterOS rule"}
+			}
 			return NATReconcileResult{
 				State:  "conflict",
 				Detail: fmt.Sprintf("existing RouterOS dstnat rule already uses tcp/%d", port),

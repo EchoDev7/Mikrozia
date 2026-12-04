@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 
+	"github.com/echodev7/mikrozia/v3/internal/config"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/routeros"
@@ -156,12 +158,25 @@ func (s *RouterOSNATService) loadEffectiveConfig(override *routeros.NATConnConfi
 }
 
 // TestConnection tests connectivity and read access to /ip/firewall/nat on RouterOS.
+// It validates missing fields with clear detail messages before dialing.
 func (s *RouterOSNATService) TestConnection(ctx context.Context, override *routeros.NATConnConfig) (routeros.NATTestResult, error) {
 	_, cfg, _, err := s.loadEffectiveConfig(override)
 	if err != nil {
-		return routeros.NATTestResult{State: "invalid_configuration"}, err
+		return routeros.NATTestResult{State: "invalid_configuration", Detail: err.Error()}, err
 	}
-	return s.client.TestNATConnection(ctx, cfg), nil
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return routeros.NATTestResult{State: "invalid_configuration", Detail: detail}, nil
+	}
+	res := s.client.TestNATConnection(ctx, cfg)
+	if res.State == "connected" {
+		if iface, st := s.client.DetectWANInterface(ctx, cfg); st == "ok" && iface != "" {
+			res.DetectedWanInterface = iface
+		}
+		if ip := DetectContainerIPv4(); ip != "" {
+			res.DetectedTargetIP = ip
+		}
+	}
+	return res, nil
 }
 
 // DetectWANInterface detects the active default-route interface name on RouterOS.
@@ -170,8 +185,33 @@ func (s *RouterOSNATService) DetectWANInterface(ctx context.Context, override *r
 	if err != nil {
 		return "", "invalid_configuration", err
 	}
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return "", detail, nil
+	}
 	iface, state := s.client.DetectWANInterface(ctx, cfg)
 	return iface, state, nil
+}
+
+func validateNATConnConfigDetail(cfg routeros.NATConnConfig) string {
+	var missing []string
+	if strings.TrimSpace(cfg.Host) == "" {
+		missing = append(missing, "RouterOS Host")
+	} else if _, ok := routeros.ValidatePrivateHost(cfg.Host); !ok {
+		return "RouterOS Host must be a private IP address (e.g. 172.16.10.1 or 192.168.88.1)"
+	}
+	if cfg.Port < 1 || cfg.Port > 65535 {
+		missing = append(missing, "API Port")
+	}
+	if strings.TrimSpace(cfg.Username) == "" {
+		missing = append(missing, "API Username")
+	}
+	if cfg.Password == "" {
+		missing = append(missing, "API Password")
+	}
+	if len(missing) > 0 {
+		return "Missing required fields: " + strings.Join(missing, ", ")
+	}
+	return ""
 }
 
 // ListManagedRules returns live Mikrozia-owned NAT rules from RouterOS.
@@ -239,41 +279,177 @@ func (s *RouterOSNATService) RunDiagnostics(ctx context.Context, inbounds []*mod
 	return res, nil
 }
 
+// NATSyncOverride allows manual sync actions from the UI to use unsaved form values
+// (falling back to stored settings for blank password/host/etc.).
+type NATSyncOverride struct {
+	Host        string
+	Port        int
+	Username    string
+	Password    string
+	TargetIP    string
+	InInterface string
+	ForceEnable bool
+}
+
 // SyncServicePorts reconciles Mikrozia-owned NAT rules for the Panel (webPort) and
 // Subscription (subPort) services when opt-in RouterosNatManageServices is enabled.
-func (s *RouterOSNATService) SyncServicePorts(ctx context.Context) error {
+// Returns the number of active service ports synced (1 for panel, 2 for panel + sub).
+func (s *RouterOSNATService) SyncServicePorts(ctx context.Context, override *NATSyncOverride) (int, error) {
+	var connOverride *routeros.NATConnConfig
+	if override != nil {
+		connOverride = &routeros.NATConnConfig{
+			Host:     override.Host,
+			Port:     override.Port,
+			Username: override.Username,
+			Password: override.Password,
+		}
+	}
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(connOverride)
+	if err != nil {
+		return 0, err
+	}
+	forceEnable := override != nil && override.ForceEnable
+	if !forceEnable && (!allSetting.RouterosNatEnable || !allSetting.RouterosNatManageServices) {
+		return 0, fmt.Errorf("RouterOS service port NAT management is disabled")
+	}
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return 0, fmt.Errorf("%s", detail)
+	}
+	if override != nil && strings.TrimSpace(override.TargetIP) != "" {
+		targetIP = strings.TrimSpace(override.TargetIP)
+	}
+	if targetIP == "" {
+		return 0, fmt.Errorf("RouterOS NAT target container IP is not configured and could not be auto-detected")
+	}
+	inIface := strings.TrimSpace(allSetting.RouterosNatInInterface)
+	if override != nil {
+		inIface = strings.TrimSpace(override.InInterface)
+	}
+	panelPort := allSetting.WebPort
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		panelPort = envPort
+	}
+	panelRes := s.client.ReconcileServiceNAT(ctx, cfg, "panel", panelPort, targetIP, inIface, false)
+	if panelRes.State != "ok" {
+		if panelRes.Detail != "" {
+			return 0, fmt.Errorf("panel port NAT sync failed (%s): %s", panelRes.State, panelRes.Detail)
+		}
+		return 0, fmt.Errorf("panel port NAT sync failed (%s)", panelRes.State)
+	}
+	synced := 1
+	if allSetting.SubPort > 0 && allSetting.SubPort != panelPort {
+		subRes := s.client.ReconcileServiceNAT(ctx, cfg, "sub", allSetting.SubPort, targetIP, inIface, !allSetting.SubEnable)
+		if subRes.State != "ok" {
+			if subRes.Detail != "" {
+				return synced, fmt.Errorf("subscription port NAT sync failed (%s): %s", subRes.State, subRes.Detail)
+			}
+			return synced, fmt.Errorf("subscription port NAT sync failed (%s)", subRes.State)
+		}
+		if allSetting.SubEnable {
+			synced++
+		}
+	}
+	return synced, nil
+}
+
+// SyncPanelPortWithRouterOS keeps RouterOS /container/envs (XUI_PORT) and the opt-in
+// mikrozia:managed:service:panel NAT rule synchronized with a newly saved Listen Port.
+func (s *RouterOSNATService) SyncPanelPortWithRouterOS(ctx context.Context, newPort int) error {
+	if newPort <= 0 || newPort > 65535 {
+		return fmt.Errorf("invalid panel port: %d", newPort)
+	}
 	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
 	if err != nil {
 		return err
 	}
+	if cfg.Host == "" || cfg.Username == "" || cfg.Password == "" {
+		return nil
+	}
+
+	envRes := s.client.SyncContainerEnv(ctx, cfg, allSetting.RouterosContainerComment, "XUI_PORT", strconv.Itoa(newPort))
+	if envRes.State == "ok" {
+		logger.Infof("Synced RouterOS /container/envs (%s) XUI_PORT=%d (%s)", envRes.Envlist, newPort, envRes.Action)
+	} else if envRes.State != "not_found" {
+		logger.Warningf("RouterOS /container/envs XUI_PORT sync skipped/failed (%s): %s", envRes.State, envRes.Detail)
+	}
+
+	if allSetting.RouterosNatEnable && allSetting.RouterosNatManageServices {
+		if targetIP == "" {
+			return fmt.Errorf("RouterOS NAT target container IP is not configured and could not be auto-detected")
+		}
+		inIface := strings.TrimSpace(allSetting.RouterosNatInInterface)
+		panelRes := s.client.ReconcileServiceNAT(ctx, cfg, "panel", newPort, targetIP, inIface, false)
+		if panelRes.State != "ok" {
+			return fmt.Errorf("panel port NAT sync failed (%s): %s", panelRes.State, panelRes.Detail)
+		}
+	}
+	return nil
+}
+
+// SyncSubPortWithRouterOS keeps the opt-in mikrozia:managed:service:sub NAT rule
+// synchronized when SubPort or SubEnable changes in Panel Settings.
+func (s *RouterOSNATService) SyncSubPortWithRouterOS(ctx context.Context, newPort int, enabled bool) error {
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
+	if err != nil {
+		return err
+	}
+	if cfg.Host == "" || cfg.Username == "" || cfg.Password == "" {
+		return nil
+	}
 	if !allSetting.RouterosNatEnable || !allSetting.RouterosNatManageServices {
-		return fmt.Errorf("RouterOS service port NAT management is disabled")
+		return nil
+	}
+	if newPort <= 0 || newPort > 65535 {
+		if !enabled {
+			return nil
+		}
+		return fmt.Errorf("invalid subscription port: %d", newPort)
+	}
+	panelPort := allSetting.WebPort
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		panelPort = envPort
+	}
+	if newPort == panelPort {
+		return nil
 	}
 	if targetIP == "" {
 		return fmt.Errorf("RouterOS NAT target container IP is not configured and could not be auto-detected")
 	}
 	inIface := strings.TrimSpace(allSetting.RouterosNatInInterface)
-	panelRes := s.client.ReconcileServiceNAT(ctx, cfg, "panel", allSetting.WebPort, targetIP, inIface, false)
-	if panelRes.State != "ok" {
-		return fmt.Errorf("panel port NAT sync failed (%s): %s", panelRes.State, panelRes.Detail)
-	}
-	subRes := s.client.ReconcileServiceNAT(ctx, cfg, "sub", allSetting.SubPort, targetIP, inIface, !allSetting.SubEnable)
+	subRes := s.client.ReconcileServiceNAT(ctx, cfg, "sub", newPort, targetIP, inIface, !enabled)
 	if subRes.State != "ok" {
-		return fmt.Errorf("subscription port NAT sync failed (%s): %s", subRes.State, subRes.Detail)
+		if subRes.Detail != "" {
+			return fmt.Errorf("subscription port NAT sync failed (%s): %s", subRes.State, subRes.Detail)
+		}
+		return fmt.Errorf("subscription port NAT sync failed (%s)", subRes.State)
 	}
 	return nil
 }
 
 // SyncInbound reconciles the RouterOS NAT rule(s) owned by one inbound when Managed NAT is enabled.
 func (s *RouterOSNATService) SyncInbound(ctx context.Context, inbound *model.Inbound) error {
+	return s.syncInboundWithConfig(ctx, inbound, nil)
+}
+
+func (s *RouterOSNATService) syncInboundWithConfig(ctx context.Context, inbound *model.Inbound, override *NATSyncOverride) error {
 	if inbound == nil || inbound.Id <= 0 {
 		return nil
 	}
-	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
+	var connOverride *routeros.NATConnConfig
+	if override != nil {
+		connOverride = &routeros.NATConnConfig{
+			Host:     override.Host,
+			Port:     override.Port,
+			Username: override.Username,
+			Password: override.Password,
+		}
+	}
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(connOverride)
 	if err != nil {
 		return err
 	}
-	if !allSetting.RouterosNatEnable {
+	forceEnable := override != nil && override.ForceEnable
+	if !forceEnable && !allSetting.RouterosNatEnable {
 		return nil
 	}
 	protos := ProtocolsForInbound(inbound)
@@ -285,8 +461,15 @@ func (s *RouterOSNATService) SyncInbound(ctx context.Context, inbound *model.Inb
 		}
 		return nil
 	}
+	if override != nil && strings.TrimSpace(override.TargetIP) != "" {
+		targetIP = strings.TrimSpace(override.TargetIP)
+	}
 	if targetIP == "" {
 		return fmt.Errorf("RouterOS NAT target container IP is not configured and could not be auto-detected")
+	}
+	inIface := strings.TrimSpace(allSetting.RouterosNatInInterface)
+	if override != nil {
+		inIface = strings.TrimSpace(override.InInterface)
 	}
 
 	specs := make([]routeros.NATRuleSpec, 0, len(protos))
@@ -297,7 +480,7 @@ func (s *RouterOSNATService) SyncInbound(ctx context.Context, inbound *model.Inb
 			DstPort:         inbound.Port,
 			ToAddress:       targetIP,
 			ToPort:          inbound.Port,
-			InInterface:     strings.TrimSpace(allSetting.RouterosNatInInterface),
+			InInterface:     inIface,
 			InInterfaceList: "",
 			Disabled:        !inbound.Enable,
 		})
@@ -343,20 +526,33 @@ type RouterOSNATSyncAllResult struct {
 }
 
 // SyncAllInbounds reconciles Managed RouterOS NAT rules for all provided local inbounds.
-func (s *RouterOSNATService) SyncAllInbounds(ctx context.Context, inbounds []*model.Inbound) (RouterOSNATSyncAllResult, error) {
-	allSetting, _, _, err := s.loadEffectiveConfig(nil)
+func (s *RouterOSNATService) SyncAllInbounds(ctx context.Context, inbounds []*model.Inbound, override *NATSyncOverride) (RouterOSNATSyncAllResult, error) {
+	var connOverride *routeros.NATConnConfig
+	if override != nil {
+		connOverride = &routeros.NATConnConfig{
+			Host:     override.Host,
+			Port:     override.Port,
+			Username: override.Username,
+			Password: override.Password,
+		}
+	}
+	allSetting, cfg, _, err := s.loadEffectiveConfig(connOverride)
 	if err != nil {
 		return RouterOSNATSyncAllResult{}, err
 	}
-	if !allSetting.RouterosNatEnable {
+	forceEnable := override != nil && override.ForceEnable
+	if !forceEnable && !allSetting.RouterosNatEnable {
 		return RouterOSNATSyncAllResult{}, fmt.Errorf("RouterOS Managed NAT is disabled")
+	}
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return RouterOSNATSyncAllResult{}, fmt.Errorf("%s", detail)
 	}
 	var out RouterOSNATSyncAllResult
 	for _, ib := range inbounds {
 		if ib == nil || (ib.NodeID != nil && *ib.NodeID > 0) {
 			continue
 		}
-		if err := s.SyncInbound(ctx, ib); err != nil {
+		if err := s.syncInboundWithConfig(ctx, ib, override); err != nil {
 			out.Failed++
 			out.Errors = append(out.Errors, fmt.Sprintf("inbound %d (%s): %v", ib.Id, ib.Tag, err))
 		} else {

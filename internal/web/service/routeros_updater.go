@@ -114,7 +114,7 @@ func (s *RouterOSUpdaterService) fetchDockerHubLatest(ctx context.Context, force
 	}
 	hc := s.httpClient
 	if hc == nil {
-		hc = &http.Client{Timeout: 8 * time.Second}
+		hc = s.settingService.NewProxiedHTTPClient(8 * time.Second)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

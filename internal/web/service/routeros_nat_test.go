@@ -131,3 +131,20 @@ func TestAllSettingRouterOSNATValidation(t *testing.T) {
 		t.Fatal("expected public target IP to be rejected")
 	}
 }
+
+func TestRouterOSNATDefaults(t *testing.T) {
+	checks := map[string]string{
+		"routerosNatEnable":         "false",
+		"routerosNatHost":           "172.16.10.1",
+		"routerosNatPort":           "8728",
+		"routerosNatUsername":       "mikrozia-nat",
+		"routerosNatTargetIP":       "172.16.10.2",
+		"routerosContainerComment":  "[Mikrozia:container] Container",
+		"routerosNatManageServices": "true",
+	}
+	for k, want := range checks {
+		if got := defaultValueMap[k]; got != want {
+			t.Errorf("defaultValueMap[%q] = %q, want %q", k, got, want)
+		}
+	}
+}

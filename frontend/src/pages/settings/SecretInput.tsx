@@ -6,6 +6,7 @@ interface SecretInputProps {
   configured: boolean;
   clearArmed: boolean;
   placeholder: string;
+  status?: 'error' | 'warning';
   onChange: (value: string) => void;
   onClearArmedChange: (armed: boolean) => void;
   'aria-labelledby'?: string;
@@ -16,6 +17,7 @@ export default function SecretInput({
   configured,
   clearArmed,
   placeholder,
+  status,
   onChange,
   onClearArmedChange,
   'aria-labelledby': ariaLabelledBy,
@@ -24,7 +26,9 @@ export default function SecretInput({
   return (
     <Space.Compact style={{ width: '100%' }}>
       <Input.Password
+        dir="ltr"
         aria-labelledby={ariaLabelledBy}
+        status={status}
         value={value}
         placeholder={configured && !clearArmed ? placeholder : ''}
         onChange={(e) => {

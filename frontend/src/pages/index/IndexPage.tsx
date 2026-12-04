@@ -39,6 +39,7 @@ import SponsorSlot from '@/components/sponsor/SponsorSlot';
 import { setMessageInstance } from '@/utils/messageBus';
 import OverviewActionBar from './OverviewActionBar';
 import OverviewAlerts from './OverviewAlerts';
+import OverviewSetupPopups from './OverviewSetupPopups';
 import VitalTile from './VitalTile';
 import ClientsSummaryTile from './ClientsSummaryTile';
 import TopInboundsTile from './TopInboundsTile';
@@ -316,6 +317,13 @@ export default function IndexPage() {
                     routerosStatus={routerOSAPIStatus.data ?? null}
                     updateAvailable={panelUpdateInfo.updateAvailable}
                     latestVersion={panelUpdateInfo.latestVersion}
+                    onNavigate={(to) => navigate(to)}
+                  />
+
+                  <OverviewSetupPopups
+                    status={status}
+                    routerosStatus={routerOSAPIStatus.data ?? null}
+                    isMobile={isMobile}
                     onNavigate={(to) => navigate(to)}
                   />
 

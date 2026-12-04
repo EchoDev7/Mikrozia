@@ -296,6 +296,7 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                   {t('pages.settings.acmeDomain')}
                 </Typography.Text>
                 <Input
+                  dir="ltr"
                   aria-label={t('pages.settings.acmeDomain')}
                   value={domain}
                   onChange={(e) => setDomain(e.target.value)}
@@ -308,6 +309,7 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                   {t('pages.settings.acmeEmail')}
                 </Typography.Text>
                 <Input
+                  dir="ltr"
                   aria-label={t('pages.settings.acmeEmail')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -340,6 +342,7 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                   {t('pages.settings.acmeCfToken')}
                 </Typography.Text>
                 <Input.Password
+                  dir="ltr"
                   aria-label={t('pages.settings.acmeCfToken')}
                   value={cfToken}
                   onChange={(e) => setCfToken(e.target.value)}
