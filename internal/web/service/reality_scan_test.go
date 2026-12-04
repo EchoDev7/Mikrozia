@@ -1,9 +1,13 @@
 package service
 
 import (
+	"context"
 	"crypto/tls"
 	"net"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestTLSVersionName(t *testing.T) {
@@ -179,4 +183,255 @@ func TestParseRealityScanCandidateCSV(t *testing.T) {
 	if tokens := parseRealityScanCandidateCSV("  , "); len(tokens) != 0 {
 		t.Fatalf("empty CSV should yield no tokens, got %v", tokens)
 	}
+}
+
+func TestPublicIPv4Subnet24(t *testing.T) {
+	if got := publicIPv4Subnet24("185.10.20.30"); got != "185.10.20.0/24" {
+		t.Fatalf("publicIPv4Subnet24(public) = %q, want 185.10.20.0/24", got)
+	}
+	for _, bad := range []string{"", "N/A", "127.0.0.1", "10.0.0.5", "192.168.1.10", "172.17.0.2", "2001:db8::1"} {
+		if got := publicIPv4Subnet24(bad); got != "" {
+			t.Errorf("publicIPv4Subnet24(%q) = %q, want empty", bad, got)
+		}
+	}
+}
+
+func TestCanonicalRealityCandidate(t *testing.T) {
+	if got := canonicalRealityCandidate(&RealityScanResult{
+		Feasible: true,
+		Host:     "Example.DE",
+		Port:     443,
+	}); got != "example.de:443" {
+		t.Fatalf("domain host = %q, want example.de:443", got)
+	}
+	if got := canonicalRealityCandidate(&RealityScanResult{
+		Feasible:    true,
+		Host:        "185.10.20.4",
+		Port:        443,
+		ServerNames: []string{"*.wild.de", "clean.de"},
+	}); got != "clean.de:443" {
+		t.Fatalf("ip host with SAN = %q, want clean.de:443", got)
+	}
+	if got := canonicalRealityCandidate(&RealityScanResult{
+		Feasible: false,
+		Host:     "bad.de",
+		Port:     443,
+	}); got != "" {
+		t.Fatalf("infeasible result = %q, want empty", got)
+	}
+}
+
+func TestIsCleanWebsiteHostname(t *testing.T) {
+	for _, good := range []string{
+		"example.de",
+		"www.company.com",
+		"shop.brand.org",
+		"dl.google.com",
+		"images.apple.com",
+		"s3.amazonaws.com",
+		"cdn2.cloudflare.com",
+	} {
+		if !isCleanWebsiteHostname(good) {
+			t.Errorf("isCleanWebsiteHostname(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{
+		"",
+		"*.example.com",
+		"185.10.20.5",
+		"srv73.srv-console.com",
+		"n1.esimcheck.stream",
+		"r4.shoping.stream",
+		"rusep5.api5-max.ru",
+		"kolda2.api5-max.ru",
+		"usout2.orenguru.ru",
+		"mainpanel.saforia.ir",
+		"chatgpt.speed4nextshop.ir",
+		"vps12.host.net",
+		"cpanel.example.com",
+		"webmail.example.com",
+		"mail.example.com",
+		"api5-max.ru.example.com",
+	} {
+		if isCleanWebsiteHostname(bad) {
+			t.Errorf("isCleanWebsiteHostname(%q) = true, want false", bad)
+		}
+	}
+}
+
+func TestDiscoverBestRealityTargetsSubnetAndFallback(t *testing.T) {
+	alwaysWeb := func(_ context.Context, _, _ string, _ int) bool { return true }
+
+	t.Run("subnet discovery verifies forward DNS, ranks by latency, deduplicates root domain, and stops early", func(t *testing.T) {
+		var probes atomic.Int32
+		res := discoverBestRealityTargetsWithProbe(
+			context.Background(),
+			"185.10.20.30",
+			"185.10.20.0/24",
+			"strict",
+			true,
+			func(host string, port int, _ string, _ time.Duration) *RealityScanResult {
+				n := int(probes.Add(1))
+				if host == "185.10.20.30" {
+					t.Errorf("should skip server's own public IP")
+				}
+				return &RealityScanResult{
+					Target:      host + ":443",
+					Host:        host,
+					IP:          host,
+					Port:        port,
+					Feasible:    true,
+					ServerNames: []string{"site-" + strings.ReplaceAll(host, ".", "-") + ".de"},
+					LatencyMs:   50 - (n % 20),
+				}
+			},
+			func(_ context.Context, _ string) ([]net.IP, error) {
+				return []net.IP{net.ParseIP("185.10.20.99")}, nil
+			},
+			alwaysWeb,
+		)
+		if res.Source != "subnet" {
+			t.Fatalf("source = %q, want subnet", res.Source)
+		}
+		if len(res.Candidates) != realityAutoDiscoverTargetGoal {
+			t.Fatalf("len(candidates) = %d, want %d", len(res.Candidates), realityAutoDiscoverTargetGoal)
+		}
+		if int(probes.Load()) >= 100 {
+			t.Fatalf("expected early-stop well below 100 probes, got %d", probes.Load())
+		}
+		for i := 1; i < len(res.Results); i++ {
+			if res.Results[i-1].LatencyMs > res.Results[i].LatencyMs {
+				t.Fatalf("results not sorted by latency: %d > %d", res.Results[i-1].LatencyMs, res.Results[i].LatencyMs)
+			}
+		}
+	})
+
+	t.Run("rejects forwarded REALITY certs, node subdomains, and non-website HTTP 404/panel endpoints", func(t *testing.T) {
+		res := discoverBestRealityTargetsWithProbe(
+			context.Background(),
+			"107.161.168.10",
+			"107.161.168.0/24",
+			"strict",
+			false,
+			func(host string, port int, sni string, _ time.Duration) *RealityScanResult {
+				if sni == "" {
+					return &RealityScanResult{
+						Target:      host + ":443",
+						Host:        host,
+						IP:          host,
+						Port:        port,
+						Feasible:    true,
+						ServerNames: []string{"aparat.com", "srv73.srv-console.com", "blanknode.org"},
+						LatencyMs:   15,
+					}
+				}
+				return &RealityScanResult{
+					Target:    host + ":443",
+					Host:      host,
+					Port:      port,
+					Feasible:  true,
+					LatencyMs: 25,
+				}
+			},
+			func(_ context.Context, domain string) ([]net.IP, error) {
+				if domain == "aparat.com" {
+					return []net.IP{net.ParseIP("5.200.200.200")}, nil
+				}
+				return []net.IP{net.ParseIP("107.161.168.99")}, nil
+			},
+			func(_ context.Context, domain, _ string, _ int) bool {
+				// Simulate blanknode.org returning 404/non-website on HEAD /
+				return domain != "blanknode.org"
+			},
+		)
+		if res.Source != "fallback" {
+			t.Fatalf("source = %q, want fallback when all /24 certs fail DNS/cleanliness/HTTP check", res.Source)
+		}
+		for _, c := range res.Candidates {
+			if strings.Contains(c, "aparat.com") || strings.Contains(c, "srv73") || strings.Contains(c, "blanknode.org") {
+				t.Fatalf("unexpected unverified/infra/non-web candidate leaked: %q", c)
+			}
+		}
+	})
+
+	t.Run("supports raw, clean, and strict+includeFamous modes with direct verification and /24 priority", func(t *testing.T) {
+		probeFn := func(host string, port int, _ string, _ time.Duration) *RealityScanResult {
+			switch host {
+			case "107.161.168.1":
+				return &RealityScanResult{Target: host + ":443", Host: host, IP: host, Port: port, Feasible: true, ServerNames: []string{"srv73.srv-console.com"}, LatencyMs: 10}
+			case "107.161.168.2":
+				// Neighbor forwarder reports 500ms proxy latency for images.apple.com.
+				return &RealityScanResult{Target: host + ":443", Host: host, IP: host, Port: port, Feasible: true, ServerNames: []string{"images.apple.com"}, LatencyMs: 500}
+			case "107.161.168.247":
+				return &RealityScanResult{Target: host + ":443", Host: host, IP: host, Port: port, Feasible: true, ServerNames: []string{"cleanweb.org"}, LatencyMs: 25}
+			case "images.apple.com":
+				// Direct probe returns the actual server->apple.com latency (18ms) rather than 500ms.
+				return &RealityScanResult{Target: "images.apple.com:443", Host: "images.apple.com", IP: "17.1.2.3", Port: port, Feasible: true, LatencyMs: 18}
+			}
+			return &RealityScanResult{Target: host + ":443", Host: host, IP: host, Port: port, Feasible: false}
+		}
+		lookupFn := func(_ context.Context, domain string) ([]net.IP, error) {
+			if domain == "cleanweb.org" {
+				return []net.IP{net.ParseIP("107.161.168.247")}, nil
+			}
+			return []net.IP{net.ParseIP("17.1.2.3")}, nil
+		}
+
+		rawRes := discoverBestRealityTargetsWithProbe(context.Background(), "107.161.168.10", "107.161.168.0/24", "raw", true, probeFn, lookupFn, alwaysWeb)
+		if rawRes.Source != "subnet" || len(rawRes.Candidates) != 3 {
+			t.Fatalf("raw mode should keep all 3 unfiltered TLS 1.3 hits, got source=%q candidates=%v", rawRes.Source, rawRes.Candidates)
+		}
+
+		cleanRes := discoverBestRealityTargetsWithProbe(context.Background(), "107.161.168.10", "107.161.168.0/24", "clean", true, probeFn, lookupFn, alwaysWeb)
+		if cleanRes.Source != "subnet" || len(cleanRes.Candidates) != 2 || cleanRes.Candidates[0] != "cleanweb.org:443" {
+			t.Fatalf("clean mode should rank /24 neighbor cleanweb.org:443 first and keep direct-verified images.apple.com, got %v", cleanRes.Candidates)
+		}
+
+		strictFamous := discoverBestRealityTargetsWithProbe(context.Background(), "107.161.168.10", "107.161.168.0/24", "strict", true, probeFn, lookupFn, alwaysWeb)
+		if strictFamous.Source != "subnet" || len(strictFamous.Results) != 2 {
+			t.Fatalf("strict+includeFamous should keep cleanweb.org (/24) and images.apple.com (direct 18ms), got %+v", strictFamous.Results)
+		}
+		if !strictFamous.Results[0].SameSubnet || strictFamous.Results[0].Target != "cleanweb.org:443" {
+			t.Fatalf("strict should rank sameSubnet target first even if famous direct latency is lower, got %+v", strictFamous.Results[0])
+		}
+		if strictFamous.Results[1].Target != "images.apple.com:443" || !strictFamous.Results[1].Famous || strictFamous.Results[1].SameSubnet || strictFamous.Results[1].LatencyMs != 18 {
+			t.Fatalf("famous target should report direct-probed latency 18ms, got %+v", strictFamous.Results[1])
+		}
+	})
+
+	t.Run("falls back to default list benchmark when subnet has no feasible targets", func(t *testing.T) {
+		res := discoverBestRealityTargetsWithProbe(
+			context.Background(),
+			"185.10.20.30",
+			"185.10.20.0/24",
+			"strict",
+			true,
+			func(host string, port int, sni string, _ time.Duration) *RealityScanResult {
+				if sni == "" {
+					return &RealityScanResult{Target: host + ":443", Host: host, Port: port, Feasible: false}
+				}
+				latency := 40
+				if host == "dl.google.com" {
+					latency = 5
+				}
+				return &RealityScanResult{
+					Target:    host + ":443",
+					Host:      host,
+					Port:      port,
+					Feasible:  true,
+					LatencyMs: latency,
+				}
+			},
+			func(_ context.Context, _ string) ([]net.IP, error) {
+				return nil, nil
+			},
+			alwaysWeb,
+		)
+		if res.Source != "fallback" {
+			t.Fatalf("source = %q, want fallback", res.Source)
+		}
+		if len(res.Candidates) == 0 || res.Candidates[0] != "dl.google.com:443" {
+			t.Fatalf("expected fastest fallback candidate dl.google.com:443 first, got %v", res.Candidates)
+		}
+	})
 }

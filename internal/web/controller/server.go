@@ -84,6 +84,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/getRemoteCertHash", a.getRemoteCertHash)
 	g.POST("/scanRealityTarget", a.scanRealityTarget)
 	g.POST("/scanRealityTargets", a.scanRealityTargets)
+	g.POST("/discoverBestRealityTargets", a.discoverBestRealityTargets)
 	g.POST("/clientIps", a.setClientIps)
 }
 
@@ -488,6 +489,21 @@ func (a *ServerController) scanRealityTarget(c *gin.Context) {
 // realityScanCandidates setting when empty, ranked by feasibility then latency.
 func (a *ServerController) scanRealityTargets(c *gin.Context) {
 	res, err := a.serverService.ScanRealityTargets(c.PostForm("targets"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.scanRealityTargetError"), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+// discoverBestRealityTargets scans the server's own public /24 subnet for
+// low-latency REALITY neighbors using the requested filter mode ("strict",
+// "clean", or "raw") and famous-site preservation toggle, falling back to
+// benchmarking the default list.
+func (a *ServerController) discoverBestRealityTargets(c *gin.Context) {
+	mode := c.PostForm("mode")
+	includeFamous := c.PostForm("includeFamous") != "false"
+	res, err := a.serverService.DiscoverBestRealityTargets(c.Request.Context(), mode, includeFamous)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.scanRealityTargetError"), err)
 		return

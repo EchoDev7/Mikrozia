@@ -637,9 +637,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "webKeyFile": {
         "type": "string"
       },
-      "webListen": {
-        "type": "string"
-      },
       "webPort": {
         "maximum": 65535,
         "minimum": 1,
@@ -838,7 +835,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "webCertFile",
       "webDomain",
       "webKeyFile",
-      "webListen",
       "webPort"
     ],
     "type": "object"
@@ -1487,9 +1483,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "webKeyFile": {
         "type": "string"
       },
-      "webListen": {
-        "type": "string"
-      },
       "webPort": {
         "maximum": 65535,
         "minimum": 1,
@@ -1697,7 +1690,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "webCertFile",
       "webDomain",
       "webKeyFile",
-      "webListen",
       "webPort"
     ],
     "type": "object"

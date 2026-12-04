@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/echodev7/mikrozia/v3/internal/config"
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
@@ -53,7 +56,6 @@ const (
 
 var defaultValueMap = map[string]string{
 	"xrayTemplateConfig": xrayTemplateConfig,
-	"webListen":          "",
 	"webDomain":          "",
 	"webPort":            "2053",
 	"webCertFile":        "",
@@ -266,17 +268,17 @@ var defaultValueMap = map[string]string{
 	"discordLang":          "en-US",
 	"discordEnabledEvents": "login.attempt,cpu.high",
 
-	// Managed RouterOS NAT integration (opt-in, off by default)
+	// Managed RouterOS NAT integration (opt-in, off by default; pre-filled with standard container defaults)
 	"routerosNatEnable":          "false",
-	"routerosNatHost":            "",
+	"routerosNatHost":            "172.16.10.1",
 	"routerosNatPort":            "8728",
-	"routerosNatUsername":        "",
+	"routerosNatUsername":        "mikrozia-nat",
 	"routerosNatPassword":        "",
-	"routerosNatTargetIP":        "",
+	"routerosNatTargetIP":        "172.16.10.2",
 	"routerosNatInInterface":     "",
 	"routerosNatInInterfaceList": "",
-	"routerosNatManageServices":  "false",
-	"routerosContainerComment":   "",
+	"routerosNatManageServices":  "true",
+	"routerosContainerComment":   "[Mikrozia:container] Container",
 }
 
 // SettingService provides business logic for application settings management.
@@ -367,6 +369,9 @@ func (s *SettingService) GetAllSettingView() (*entity.AllSettingView, error) {
 	allSetting, err := s.GetAllSetting()
 	if err != nil {
 		return nil, err
+	}
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		allSetting.WebPort = envPort
 	}
 	view := &entity.AllSettingView{AllSetting: *allSetting}
 	view.HasTgBotToken = secretConfigured(allSetting.TgBotToken)
@@ -541,14 +546,6 @@ func (s *SettingService) SetXrayOutboundTestUrl(url string) error {
 	return s.setString("xrayOutboundTestUrl", clean)
 }
 
-func (s *SettingService) GetListen() (string, error) {
-	return s.getString("webListen")
-}
-
-func (s *SettingService) SetListen(ip string) error {
-	return s.setString("webListen", ip)
-}
-
 func (s *SettingService) GetWebDomain() (string, error) {
 	return s.getString("webDomain")
 }
@@ -640,6 +637,65 @@ func (s *SettingService) NewProxiedHTTPClient(timeout time.Duration) *http.Clien
 	return client
 }
 
+// PanelOutboundTestResult reports live connectivity and egress IP for Panel Traffic Outbound.
+type PanelOutboundTestResult struct {
+	OutboundTag string `json:"outboundTag"`
+	ProxyActive bool   `json:"proxyActive"`
+	Direct      bool   `json:"direct"`
+	EgressIP    string `json:"egressIp,omitempty"`
+	LatencyMs   int64  `json:"latencyMs"`
+	Warning     string `json:"warning,omitempty"`
+}
+
+// TestPanelOutbound verifies whether the configured Panel Traffic Outbound is active
+// in Xray (panel-egress) and probes the effective public egress IP and latency.
+func (s *SettingService) TestPanelOutbound(ctx context.Context) (*PanelOutboundTestResult, error) {
+	tag, _ := s.GetPanelOutbound()
+	tag = strings.TrimSpace(tag)
+	proxyURL := s.PanelEgressProxyURL()
+
+	res := &PanelOutboundTestResult{
+		OutboundTag: tag,
+		ProxyActive: proxyURL != "",
+		Direct:      proxyURL == "",
+	}
+	if tag != "" && proxyURL == "" {
+		res.Warning = "Configured outbound is not active in Xray yet — save settings and make sure Xray is running."
+	}
+
+	client := s.NewProxiedHTTPClient(8 * time.Second)
+	endpoints := []string{"https://api.ipify.org", "https://ifconfig.me/ip"}
+	var lastErr error
+	for _, ep := range endpoints {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("User-Agent", "Mikrozia-Outbound-Check")
+		start := time.Now()
+		resp, err := client.Do(req)
+		elapsed := time.Since(start).Milliseconds()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 128))
+		resp.Body.Close()
+		if readErr != nil || resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("HTTP %d from %s", resp.StatusCode, ep)
+			continue
+		}
+		ip := strings.TrimSpace(string(body))
+		if ip != "" {
+			res.EgressIP = ip
+			res.LatencyMs = elapsed
+			return res, nil
+		}
+	}
+	return res, fmt.Errorf("outbound connectivity test failed: %v", lastErr)
+}
+
 func (s *SettingService) GetTgBotAPIServer() (string, error) {
 	return s.getString("tgBotAPIServer")
 }
@@ -728,6 +784,14 @@ func (s *SettingService) VerifyTwoFactorCode(code string) error {
 
 func (s *SettingService) GetPort() (int, error) {
 	return s.getInt("webPort")
+}
+
+// GetEffectivePort returns the active runtime panel port, honoring XUI_PORT when set.
+func (s *SettingService) GetEffectivePort() (int, error) {
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		return envPort, nil
+	}
+	return s.GetPort()
 }
 
 func (s *SettingService) SetPort(port int) error {

@@ -12,7 +12,6 @@ export type SubHostSortMode = z.infer<typeof SubHostSortModeSchema>;
 
 export const AllSettingSchema = z
   .object({
-    webListen: z.string().optional(),
     webDomain: z.string().optional(),
     webPort: port.optional(),
     webCertFile: z.string().optional(),

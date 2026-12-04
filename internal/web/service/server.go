@@ -1870,7 +1870,7 @@ func (s *ServerService) PrepareMigration(ctx context.Context) (*DatabaseArtifact
 // uses towards its nodes. An import that overwrites them leaves the
 // destination unreachable on its own address, or impersonating the source.
 var hostBoundSettingKeys = []string{
-	"webListen", "webDomain", "webPort", "webCertFile", "webKeyFile", "webBasePath",
+	"webDomain", "webPort", "webCertFile", "webKeyFile", "webBasePath",
 	"subListen", "subDomain", "subPort", "subCertFile", "subKeyFile", "subURI", "subJsonURI",
 	"secret", "panelGuid",
 	"nodeMtlsCaCertPem", "nodeMtlsCaKeyPem", "nodeMtlsClientCertPem",

@@ -916,6 +916,28 @@ export const sections: readonly Section[] = [
         responseSchemaArray: true,
       },
       {
+        method: 'POST',
+        path: '/panel/api/server/discoverBestRealityTargets',
+        summary:
+          'Automatically discover low-latency REALITY targets in this server’s own public /24 subnet using RouterOS-safe concurrency and early-stop; supports filter modes (strict, clean, raw) and optional famous-site preservation, with fallback benchmarking when no neighbors match.',
+        params: [
+          {
+            name: 'mode',
+            in: 'body (form)',
+            type: 'string',
+            optional: true,
+            desc: 'Filter mode: strict (default — clean hostname + /24 Forward DNS + HTTPS website check), clean (clean hostname only), or raw (unfiltered TLS 1.3).',
+          },
+          {
+            name: 'includeFamous',
+            in: 'body (form)',
+            type: 'string',
+            optional: true,
+            desc: 'When "true" (default) in strict mode, also preserves well-known global websites/subdomains (marked with famous: true).',
+          },
+        ],
+      },
+      {
         method: 'GET',
         path: '/panel/api/server/clientIps',
         summary:

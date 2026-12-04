@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -112,6 +113,16 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.GET("/acmeStatus", a.acmeStatus)
 	g.POST("/acmeIssue", a.acmeIssue)
 	g.POST("/acmeRenew", a.acmeRenew)
+	g.POST("/testPanelOutbound", a.testPanelOutbound)
+}
+
+func (a *SettingController) testPanelOutbound(c *gin.Context) {
+	res, err := a.settingService.TestPanelOutbound(c.Request.Context())
+	if err != nil {
+		jsonMsgObj(c, err.Error(), res, err)
+		return
+	}
+	jsonObj(c, res, nil)
 }
 
 func (a *SettingController) validateRegex(c *gin.Context) {
@@ -160,6 +171,9 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	}
 	allSetting := &form.AllSetting
 	oldTwoFactor, twoFactorErr := a.settingService.GetTwoFactorEnable()
+	oldEffectivePort, _ := a.settingService.GetEffectivePort()
+	oldSubEnable, _ := a.settingService.GetSubEnable()
+	oldSubPort, _ := a.settingService.GetSubPort()
 	oldPanelOutbound, _ := a.settingService.GetPanelOutbound()
 	oldTgEnable, _ := a.settingService.GetTgbotEnabled()
 	oldTgToken, _ := a.settingService.GetTgBotToken()
@@ -191,6 +205,22 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	if err == nil && twoFactorErr == nil && !oldTwoFactor && allSetting.TwoFactorEnable {
 		if bumpErr := a.userService.BumpLoginEpoch(); bumpErr != nil {
 			err = bumpErr
+		}
+	}
+	if err == nil && allSetting.WebPort > 0 && allSetting.WebPort != oldEffectivePort {
+		// Keep in-process XUI_PORT override in sync so Restart Panel binds the new port immediately.
+		if _, configured, _ := config.GetPortOverride(); configured {
+			_ = os.Setenv("XUI_PORT", strconv.Itoa(allSetting.WebPort))
+		}
+		if syncErr := a.routerOSNATService.SyncPanelPortWithRouterOS(c.Request.Context(), allSetting.WebPort); syncErr != nil {
+			logger.Warning("RouterOS panel port sync failed:", syncErr)
+			err = syncErr
+		}
+	}
+	if err == nil && (allSetting.SubEnable != oldSubEnable || allSetting.SubPort != oldSubPort) {
+		if syncErr := a.routerOSNATService.SyncSubPortWithRouterOS(c.Request.Context(), allSetting.SubPort, allSetting.SubEnable); syncErr != nil {
+			logger.Warning("RouterOS subscription port sync failed:", syncErr)
+			err = syncErr
 		}
 	}
 	if err == nil && form.PanelOutbound != oldPanelOutbound {
@@ -516,6 +546,34 @@ func (a *SettingController) testRouterosNat(c *gin.Context) {
 	jsonMsgObj(c, I18nWeb(c, "pages.settings.routerosNatTestSuccess"), res, nil)
 }
 
+type syncRouterosNatForm struct {
+	Host        string `json:"host" form:"host"`
+	Port        int    `json:"port" form:"port"`
+	Username    string `json:"username" form:"username"`
+	Password    string `json:"password" form:"password"`
+	TargetIP    string `json:"targetIP" form:"targetIP"`
+	InInterface string `json:"inInterface" form:"inInterface"`
+	ForceEnable bool   `json:"forceEnable" form:"forceEnable"`
+}
+
+func bindSyncRouterosNatOverride(c *gin.Context) *service.NATSyncOverride {
+	form := &syncRouterosNatForm{}
+	_ = c.ShouldBind(form)
+	if strings.TrimSpace(form.Host) != "" || form.Port > 0 || strings.TrimSpace(form.Username) != "" ||
+		form.Password != "" || strings.TrimSpace(form.TargetIP) != "" || strings.TrimSpace(form.InInterface) != "" || form.ForceEnable {
+		return &service.NATSyncOverride{
+			Host:        form.Host,
+			Port:        form.Port,
+			Username:    form.Username,
+			Password:    form.Password,
+			TargetIP:    form.TargetIP,
+			InInterface: form.InInterface,
+			ForceEnable: form.ForceEnable,
+		}
+	}
+	return nil
+}
+
 func (a *SettingController) syncRouterosNat(c *gin.Context) {
 	user := session.GetLoginUser(c)
 	inbounds, err := a.inboundService.GetInbounds(user.Id)
@@ -523,7 +581,7 @@ func (a *SettingController) syncRouterosNat(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	res, err := a.routerOSNATService.SyncAllInbounds(c.Request.Context(), inbounds)
+	res, err := a.routerOSNATService.SyncAllInbounds(c.Request.Context(), inbounds, bindSyncRouterosNatOverride(c))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -603,11 +661,12 @@ func (a *SettingController) routerosDiagnostics(c *gin.Context) {
 }
 
 func (a *SettingController) syncRouterosServices(c *gin.Context) {
-	if err := a.routerOSNATService.SyncServicePorts(c.Request.Context()); err != nil {
+	synced, err := a.routerOSNATService.SyncServicePorts(c.Request.Context(), bindSyncRouterosNatOverride(c))
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	jsonMsg(c, I18nWeb(c, "pages.settings.routerosNatServicesSyncSuccess"), nil)
+	jsonMsgObj(c, I18nWeb(c, "pages.settings.routerosNatServicesSyncSuccess"), gin.H{"synced": synced}, nil)
 }
 
 func (a *SettingController) routerosUpdateInfo(c *gin.Context) {

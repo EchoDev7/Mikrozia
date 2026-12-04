@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/echodev7/mikrozia/v3/internal/logger"
@@ -19,11 +21,14 @@ import (
 )
 
 const (
-	realityScanTimeout     = 10 * time.Second
-	realityDiscoverTimeout = 4 * time.Second
-	realityScanConcurrency = 32
-	realityDiscoverMaxIPs  = 256
-	realityScanMaxTotal    = 512
+	realityScanTimeout             = 10 * time.Second
+	realityDiscoverTimeout         = 4 * time.Second
+	realityAutoDiscoverTimeout     = 2500 * time.Millisecond
+	realityScanConcurrency         = 32
+	realityAutoDiscoverConcurrency = 16
+	realityDiscoverMaxIPs          = 256
+	realityScanMaxTotal            = 512
+	realityAutoDiscoverTargetGoal  = 10
 )
 
 var defaultRealityScanCandidates = []string{
@@ -71,6 +76,8 @@ type RealityScanResult struct {
 	ServerNames    []string `json:"serverNames"`
 	LatencyMs      int      `json:"latencyMs" example:"180"`
 	Reason         string   `json:"reason" example:""`
+	SameSubnet     bool     `json:"sameSubnet,omitempty"`
+	Famous         bool     `json:"famous,omitempty"`
 }
 
 type realityProbeTask struct {
@@ -420,6 +427,558 @@ func (s *ServerService) ScanRealityTargets(targetsCSV string) ([]*RealityScanRes
 	return results, nil
 }
 
+// RealityAutoDiscoverResult summarizes an automatic same-subnet (/24) or
+// fallback REALITY target discovery run from this server.
+type RealityAutoDiscoverResult struct {
+	PublicIP   string               `json:"publicIP" example:"185.10.20.30"`
+	SubnetCIDR string               `json:"subnetCIDR" example:"185.10.20.0/24"`
+	Source     string               `json:"source" example:"subnet"`
+	Mode       string               `json:"mode" example:"strict"`
+	Candidates []string             `json:"candidates"`
+	Results    []*RealityScanResult `json:"results"`
+}
+
+func normalizeRealityDiscoverMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "raw", "unfiltered":
+		return "raw"
+	case "clean":
+		return "clean"
+	default:
+		return "strict"
+	}
+}
+
+// publicIPv4Subnet24 returns the /24 CIDR containing ip when ip is a globally
+// routable public IPv4 address, or "" otherwise.
+func publicIPv4Subnet24(raw string) string {
+	ip := net.ParseIP(strings.TrimSpace(raw))
+	if ip == nil {
+		return ""
+	}
+	v4 := ip.To4()
+	if v4 == nil || netsafe.IsBlockedIP(v4) {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d.0/24", v4[0], v4[1], v4[2])
+}
+
+// canonicalRealityCandidate converts a feasible scan result into a clean
+// domain:port candidate suitable for realityScanCandidates.
+func canonicalRealityCandidate(r *RealityScanResult) string {
+	if r == nil || !r.Feasible {
+		return ""
+	}
+	port := r.Port
+	if port <= 0 || port > 65535 {
+		port = 443
+	}
+	host := strings.TrimSpace(r.Host)
+	if host != "" && net.ParseIP(host) == nil {
+		return fmt.Sprintf("%s:%d", strings.ToLower(host), port)
+	}
+	for _, san := range r.ServerNames {
+		s := strings.TrimSpace(san)
+		if s != "" && !strings.Contains(s, "*") && net.ParseIP(s) == nil {
+			return fmt.Sprintf("%s:%d", strings.ToLower(s), port)
+		}
+	}
+	return ""
+}
+
+var blockedInfraSubdomains = map[string]struct{}{
+	"mail": {}, "webmail": {}, "smtp": {}, "imap": {}, "pop": {}, "pop3": {},
+	"cpanel": {}, "whm": {}, "plesk": {}, "panel": {}, "admin": {},
+	"autodiscover": {}, "autoconfig": {}, "ns": {}, "ns1": {}, "ns2": {}, "ns3": {}, "ns4": {},
+	"dns": {}, "mx": {}, "mx1": {}, "mx2": {}, "vpn": {}, "proxy": {}, "relay": {},
+	"node": {}, "edge": {}, "gw": {}, "gateway": {}, "router": {}, "localhost": {},
+}
+
+var blockedInfraSubdomainPrefixes = []string{
+	"srv", "vps", "node", "host", "server", "box", "vm", "pod", "gw", "vpn", "proxy", "api",
+}
+
+var blockedInfraSubdomainContains = []string{
+	"panel", "xui", "marzban", "xray", "vless", "vmess", "trojan", "reality",
+	"v2ray", "vpn", "proxy", "tunnel", "chatgpt", "cpanel", "webmail",
+}
+
+func isASCIIAlpha(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+// isNodeSubdomainLabel detects machine-generated node/VPS/panel host labels such
+// as "n1", "r4", "s12", "srv73", "vps4", "rusep5", "usout2", or "mainpanel".
+func isNodeSubdomainLabel(label string) bool {
+	if _, blocked := blockedInfraSubdomains[label]; blocked {
+		return true
+	}
+	for _, kw := range blockedInfraSubdomainContains {
+		if strings.Contains(label, kw) {
+			return true
+		}
+	}
+	for _, prefix := range blockedInfraSubdomainPrefixes {
+		if strings.HasPrefix(label, prefix) && len(label) > len(prefix) {
+			next := label[len(prefix)]
+			if isASCIIDigit(next) || next == '-' {
+				return true
+			}
+		}
+	}
+	// Trailing digit on a subdomain label (e.g., rusep5, kolda2, zate1, usout2, n1, r4)
+	// is overwhelmingly a server/node farm rather than a genuine public website.
+	if len(label) >= 2 && isASCIIDigit(label[len(label)-1]) {
+		return true
+	}
+	return false
+}
+
+var trustedFamousRootDomains = map[string]struct{}{
+	"apple.com": {}, "icloud.com": {}, "cdn-apple.com": {},
+	"google.com": {}, "gstatic.com": {}, "googleapis.com": {},
+	"microsoft.com": {}, "live.com": {}, "office.com": {}, "azure.com": {}, "msn.com": {},
+	"amazon.com": {}, "amazonaws.com": {}, "cloudfront.net": {},
+	"cloudflare.com": {}, "github.com": {}, "githubusercontent.com": {},
+	"mozilla.org": {}, "firefox.com": {},
+	"nvidia.com": {}, "amd.com": {}, "intel.com": {}, "samsung.com": {}, "sony.com": {},
+	"adobe.com": {}, "oracle.com": {}, "cisco.com": {}, "ibm.com": {},
+	"akamai.com": {}, "akamaized.net": {}, "fastly.net": {},
+	"yahoo.com": {}, "ymail.com": {}, "steampowered.com": {},
+	"ubuntu.com": {}, "debian.org": {}, "kernel.org": {},
+	"hetzner.com": {}, "ovh.com": {}, "digitalocean.com": {},
+}
+
+func isTrustedFamousDomain(host string) bool {
+	return isTrustedFamousRoot(registrableDomainKey(host))
+}
+
+func isTrustedFamousRoot(root string) bool {
+	_, ok := trustedFamousRootDomains[strings.ToLower(strings.TrimSpace(root))]
+	return ok
+}
+
+// isCleanWebsiteHostname returns true when host looks like a genuine public
+// website hostname rather than an IP literal, wildcard, or node/panel subdomain.
+func isCleanWebsiteHostname(raw string) bool {
+	h := strings.ToLower(strings.TrimSpace(raw))
+	if h == "" || strings.Contains(h, "*") || net.ParseIP(h) != nil || !strings.Contains(h, ".") {
+		return false
+	}
+	labels := strings.Split(h, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	// Always keep subdomains of well-known global websites (e.g., images.apple.com,
+	// dl.google.com, s3.amazonaws.com, aws.amazon.com).
+	if isTrustedFamousDomain(h) {
+		return true
+	}
+	// Check root domain label (second from right) for obvious infra/panel patterns.
+	rootLabel := labels[len(labels)-2]
+	for _, kw := range []string{"panel", "xui", "marzban", "v2ray", "vpn", "proxy", "srv-console"} {
+		if strings.Contains(rootLabel, kw) {
+			return false
+		}
+	}
+	if len(labels) > 2 {
+		sub := labels[0]
+		if sub != "www" && isNodeSubdomainLabel(sub) {
+			return false
+		}
+	}
+	return true
+}
+
+// registrableDomainKey returns the last two DNS labels (e.g., "example.de") so
+// subnet discovery keeps at most one target per root domain.
+func registrableDomainKey(host string) string {
+	labels := strings.Split(strings.ToLower(strings.TrimSpace(host)), ".")
+	if len(labels) < 2 {
+		return strings.ToLower(strings.TrimSpace(host))
+	}
+	return labels[len(labels)-2] + "." + labels[len(labels)-1]
+}
+
+// verifyRealWebsiteHTTP sends a lightweight HTTPS HEAD / request to domain at
+// targetIP:port to confirm it actually serves a real public website (200 HTML
+// or a clean non-panel redirect) rather than a 404/403/502 proxy or panel node.
+func verifyRealWebsiteHTTP(ctx context.Context, domain, targetIP string, port int) bool {
+	reqCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	dialer := &net.Dialer{Timeout: 2 * time.Second}
+	addr := net.JoinHostPort(targetIP, strconv.Itoa(port))
+	transport := &http.Transport{
+		DialContext: func(dctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(dctx, network, addr)
+		},
+		TLSClientConfig: &tls.Config{
+			ServerName: domain,
+			MinVersion: tls.VersionTLS13,
+		},
+		ForceAttemptHTTP2:     true,
+		ResponseHeaderTimeout: 2 * time.Second,
+		DisableKeepAlives:     true,
+	}
+	defer transport.CloseIdleConnections()
+
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   2 * time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodHead, fmt.Sprintf("https://%s/", domain), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; MikroziaHealthCheck/1.0)")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusOK {
+		ct := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+		if ct == "" || strings.Contains(ct, "text/html") || strings.Contains(ct, "application/xhtml") {
+			return true
+		}
+		return false
+	}
+	if resp.StatusCode == http.StatusMovedPermanently ||
+		resp.StatusCode == http.StatusFound ||
+		resp.StatusCode == http.StatusTemporaryRedirect ||
+		resp.StatusCode == http.StatusPermanentRedirect {
+		loc := strings.ToLower(strings.TrimSpace(resp.Header.Get("Location")))
+		for _, badPath := range []string{"/login", "/panel", "/admin", "/dashboard", "/auth", "/sub/"} {
+			if strings.Contains(loc, badPath) {
+				return false
+			}
+		}
+		return loc != ""
+	}
+	return false
+}
+
+// selectNeighborDomain selects a candidate domain from a neighbor IP's TLS
+// certificate according to the requested discovery mode:
+//   - "raw":    no hostname filter, no DNS check (returns first valid domain)
+//   - "clean":  clean website hostnames only (no DNS / HTTP check)
+//   - "strict": clean website hostnames + forward DNS match against subnetNet
+//               (optionally keeping well-known global websites when includeFamous=true)
+func selectNeighborDomain(
+	ctx context.Context,
+	r *RealityScanResult,
+	targetIP string,
+	subnetNet *net.IPNet,
+	mode string,
+	includeFamous bool,
+	lookupIPs func(ctx context.Context, host string) ([]net.IP, error),
+) (domain string, sameSubnet bool, famous bool) {
+	if r == nil || !r.Feasible {
+		return "", false, false
+	}
+
+	if mode == "raw" {
+		if h := strings.ToLower(strings.TrimSpace(r.Host)); h != "" && !strings.Contains(h, "*") && net.ParseIP(h) == nil {
+			return h, false, isTrustedFamousDomain(h)
+		}
+		for _, san := range r.ServerNames {
+			h := strings.ToLower(strings.TrimSpace(san))
+			if h != "" && !strings.Contains(h, "*") && net.ParseIP(h) == nil {
+				return h, false, isTrustedFamousDomain(h)
+			}
+		}
+		return "", false, false
+	}
+
+	seen := make(map[string]struct{})
+	var rootAndWWW []string
+	var otherClean []string
+	addDomain := func(raw string) {
+		h := strings.ToLower(strings.TrimSpace(raw))
+		if !isCleanWebsiteHostname(h) {
+			return
+		}
+		if _, ok := seen[h]; ok {
+			return
+		}
+		seen[h] = struct{}{}
+		labels := strings.Split(h, ".")
+		if len(labels) == 2 || (len(labels) == 3 && labels[0] == "www") {
+			rootAndWWW = append(rootAndWWW, h)
+		} else {
+			otherClean = append(otherClean, h)
+		}
+	}
+
+	if r.Host != "" {
+		addDomain(r.Host)
+	}
+	for _, san := range r.ServerNames {
+		addDomain(san)
+	}
+	ordered := append(rootAndWWW, otherClean...)
+	if len(ordered) == 0 {
+		return "", false, false
+	}
+
+	if mode == "clean" {
+		picked := ordered[0]
+		isFamous := isTrustedFamousDomain(picked)
+		dnsCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		ips, err := lookupIPs(dnsCtx, picked)
+		cancel()
+		onSubnet := false
+		if err == nil {
+			for _, ip := range ips {
+				v4 := ip.To4()
+				if v4 != nil && (v4.String() == targetIP || (subnetNet != nil && subnetNet.Contains(v4))) {
+					onSubnet = true
+					break
+				}
+			}
+		}
+		return picked, onSubnet, isFamous
+	}
+
+	// Strict mode: check at most the first 3 clean SANs per neighbor to stay fast on RouterOS.
+	if len(ordered) > 3 {
+		ordered = ordered[:3]
+	}
+
+	var famousFallback string
+	for _, d := range ordered {
+		isFamous := isTrustedFamousDomain(d)
+		dnsCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		ips, err := lookupIPs(dnsCtx, d)
+		cancel()
+		if err == nil {
+			for _, ip := range ips {
+				v4 := ip.To4()
+				if v4 == nil {
+					continue
+				}
+				if v4.String() == targetIP || (subnetNet != nil && subnetNet.Contains(v4)) {
+					return d, true, isFamous
+				}
+			}
+		}
+		if includeFamous && isFamous && famousFallback == "" {
+			famousFallback = d
+		}
+	}
+	if famousFallback != "" {
+		return famousFallback, false, true
+	}
+	return "", false, false
+}
+
+// DiscoverBestRealityTargets scans the server's own public /24 subnet with
+// RouterOS-friendly concurrency and early-stop to find low-latency neighbor
+// REALITY targets using the requested filter mode ("strict", "clean", "raw")
+// and famous-site preservation flag. When no matching neighbors are found, it
+// falls back to benchmarking the built-in default candidates from this server.
+func (s *ServerService) DiscoverBestRealityTargets(ctx context.Context, mode string, includeFamous bool) (*RealityAutoDiscoverResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.resolvePublicIPs()
+	publicIP, _ := s.publicIPs()
+	publicIP = strings.TrimSpace(publicIP)
+	subnetCIDR := publicIPv4Subnet24(publicIP)
+
+	probe := func(host string, port int, sni string, timeout time.Duration) *RealityScanResult {
+		return s.probeRealityAddr(host, port, sni, timeout, 0, false)
+	}
+	lookupIPs := func(lctx context.Context, host string) ([]net.IP, error) {
+		addrs, err := net.DefaultResolver.LookupIPAddr(lctx, host)
+		if err != nil {
+			return nil, err
+		}
+		ips := make([]net.IP, 0, len(addrs))
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+		return ips, nil
+	}
+	return discoverBestRealityTargetsWithProbe(ctx, publicIP, subnetCIDR, mode, includeFamous, probe, lookupIPs, verifyRealWebsiteHTTP), nil
+}
+
+func discoverBestRealityTargetsWithProbe(
+	ctx context.Context,
+	publicIP string,
+	subnetCIDR string,
+	mode string,
+	includeFamous bool,
+	probe func(host string, port int, sni string, timeout time.Duration) *RealityScanResult,
+	lookupIPs func(ctx context.Context, host string) ([]net.IP, error),
+	verifyWeb func(ctx context.Context, domain, targetIP string, port int) bool,
+) *RealityAutoDiscoverResult {
+	normalizedMode := normalizeRealityDiscoverMode(mode)
+	out := &RealityAutoDiscoverResult{
+		PublicIP:   publicIP,
+		SubnetCIDR: subnetCIDR,
+		Source:     "fallback",
+		Mode:       normalizedMode,
+		Candidates: []string{},
+		Results:    []*RealityScanResult{},
+	}
+
+	if subnetCIDR != "" {
+		_, subnetNet, parseErr := net.ParseCIDR(subnetCIDR)
+		if ips, err := enumerateCIDR(subnetCIDR, realityDiscoverMaxIPs); parseErr == nil && err == nil && len(ips) > 0 {
+			scanCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+
+			var foundCount atomic.Int32
+			var mu sync.Mutex
+			seenRoots := make(map[string]struct{})
+			var subnetResults []*RealityScanResult
+
+			sem := make(chan struct{}, realityAutoDiscoverConcurrency)
+			var wg sync.WaitGroup
+
+		scanLoop:
+			for _, ip := range ips {
+				if ip == publicIP {
+					continue
+				}
+				select {
+				case <-scanCtx.Done():
+					break scanLoop
+				case sem <- struct{}{}:
+				}
+				if scanCtx.Err() != nil {
+					<-sem
+					break scanLoop
+				}
+				wg.Add(1)
+				go func(targetIP string) {
+					defer wg.Done()
+					defer func() { <-sem }()
+					if scanCtx.Err() != nil {
+						return
+					}
+					r := probe(targetIP, 443, "", realityAutoDiscoverTimeout)
+					if r == nil || !r.Feasible {
+						return
+					}
+					domain, sameSubnet, famous := selectNeighborDomain(scanCtx, r, targetIP, subnetNet, normalizedMode, includeFamous, lookupIPs)
+					if domain == "" {
+						return
+					}
+					port := r.Port
+					if port <= 0 || port > 65535 {
+						port = 443
+					}
+					if normalizedMode == "strict" && sameSubnet && !famous && verifyWeb != nil && !verifyWeb(scanCtx, domain, targetIP, port) {
+						return
+					}
+					// When a clean/famous domain is discovered via an off-subnet forwarder,
+					// verify it directly from this server so feasibility and latency reflect
+					// dialing the actual target rather than a neighbor's relay.
+					if normalizedMode != "raw" && !sameSubnet {
+						direct := probe(domain, port, domain, realityDiscoverTimeout)
+						if direct == nil || !direct.Feasible {
+							return
+						}
+						r = direct
+					}
+					r.Host = domain
+					r.Target = fmt.Sprintf("%s:%d", domain, port)
+					r.SameSubnet = sameSubnet
+					r.Famous = famous
+
+					mu.Lock()
+					if normalizedMode != "raw" {
+						rootKey := registrableDomainKey(domain)
+						if _, dup := seenRoots[rootKey]; dup {
+							mu.Unlock()
+							return
+						}
+						seenRoots[rootKey] = struct{}{}
+					}
+					subnetResults = append(subnetResults, r)
+					mu.Unlock()
+					// In strict mode, do not let off-subnet famous bonuses stop the /24
+					// scan before genuine same-subnet neighbors at higher IPs are reached.
+					if normalizedMode != "strict" || sameSubnet {
+						if int(foundCount.Add(1)) >= realityAutoDiscoverTargetGoal {
+							cancel()
+						}
+					}
+				}(ip)
+			}
+			wg.Wait()
+
+			if len(subnetResults) > 0 {
+				deduped := dedupRealityResults(subnetResults)
+				sortDiscoverRealityResults(deduped)
+				if len(deduped) > realityAutoDiscoverTargetGoal {
+					deduped = deduped[:realityAutoDiscoverTargetGoal]
+				}
+				out.Source = "subnet"
+				out.Results = deduped
+				for _, r := range deduped {
+					if r.Target != "" {
+						out.Candidates = append(out.Candidates, r.Target)
+					}
+				}
+				return out
+			}
+		}
+	}
+
+	// Fallback: benchmark default candidates from this server and rank by latency.
+	fallbackResults := make([]*RealityScanResult, len(defaultRealityScanCandidates))
+	sem := make(chan struct{}, realityAutoDiscoverConcurrency)
+	var wg sync.WaitGroup
+	for i, token := range defaultRealityScanCandidates {
+		host, port, err := splitRealityTarget(token)
+		if err != nil {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(idx int, h string, p int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
+			fallbackResults[idx] = probe(h, p, h, realityDiscoverTimeout)
+		}(i, host, port)
+	}
+	wg.Wait()
+
+	var feasible []*RealityScanResult
+	for _, r := range dedupRealityResults(fallbackResults) {
+		if r.Feasible {
+			feasible = append(feasible, r)
+		}
+	}
+	sortRealityResults(feasible)
+	out.Source = "fallback"
+	out.Results = feasible
+	for _, r := range feasible {
+		if cand := canonicalRealityCandidate(r); cand != "" {
+			r.Famous = isTrustedFamousDomain(cand)
+			out.Candidates = append(out.Candidates, cand)
+		}
+	}
+	return out
+}
+
 func dedupRealityResults(results []*RealityScanResult) []*RealityScanResult {
 	best := make(map[string]*RealityScanResult)
 	order := make([]string, 0, len(results))
@@ -452,6 +1011,24 @@ func sortRealityResults(results []*RealityScanResult) {
 	slices.SortStableFunc(results, func(a, b *RealityScanResult) int {
 		if a.Feasible != b.Feasible {
 			if a.Feasible {
+				return -1
+			}
+			return 1
+		}
+		return a.LatencyMs - b.LatencyMs
+	})
+}
+
+func sortDiscoverRealityResults(results []*RealityScanResult) {
+	slices.SortStableFunc(results, func(a, b *RealityScanResult) int {
+		if a.Feasible != b.Feasible {
+			if a.Feasible {
+				return -1
+			}
+			return 1
+		}
+		if a.SameSubnet != b.SameSubnet {
+			if a.SameSubnet {
 				return -1
 			}
 			return 1

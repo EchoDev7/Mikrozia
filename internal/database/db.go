@@ -3311,6 +3311,9 @@ func InitDB(dbPath string) error {
 	if err := initModels(); err != nil {
 		return err
 	}
+	if err := dropLegacyWebListenSetting(); err != nil {
+		return err
+	}
 
 	isUsersEmpty, err := isTableEmpty("users")
 	if err != nil {
@@ -3322,6 +3325,10 @@ func InitDB(dbPath string) error {
 		}
 	}
 	return runSeeders(isUsersEmpty)
+}
+
+func dropLegacyWebListenSetting() error {
+	return db.Where("key = ?", "webListen").Delete(&model.Setting{}).Error
 }
 
 func normalizeApiTokenCreatedAtSeconds() error {

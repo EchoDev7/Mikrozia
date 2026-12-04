@@ -207,7 +207,6 @@ export interface AllSetting {
   webCertFile: string;
   webDomain: string;
   webKeyFile: string;
-  webListen: string;
   webPort: number;
 }
 
@@ -412,7 +411,6 @@ export interface AllSettingView {
   webCertFile: string;
   webDomain: string;
   webKeyFile: string;
-  webListen: string;
   webPort: number;
 }
 

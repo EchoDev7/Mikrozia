@@ -613,10 +613,6 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	if err != nil {
 		return err
 	}
-	listen, err := s.settingService.GetListen()
-	if err != nil {
-		return err
-	}
 	port, err := s.settingService.GetPort()
 	if err != nil {
 		return err
@@ -629,7 +625,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 			logger.Info("Using XUI_PORT override for web panel port:", port)
 		}
 	}
-	listenAddr := net.JoinHostPort(listen, strconv.Itoa(port))
+	listenAddr := net.JoinHostPort("", strconv.Itoa(port))
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", listenAddr)
 	if err != nil {
 		return err

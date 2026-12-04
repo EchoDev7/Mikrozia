@@ -228,7 +228,6 @@ export const AllSettingSchema = z.object({
   webCertFile: z.string(),
   webDomain: z.string(),
   webKeyFile: z.string(),
-  webListen: z.string(),
   webPort: z.number().int().min(1).max(65535),
 });
 export type AllSetting = z.infer<typeof AllSettingSchema>;
@@ -434,7 +433,6 @@ export const AllSettingViewSchema = z.object({
   webCertFile: z.string(),
   webDomain: z.string(),
   webKeyFile: z.string(),
-  webListen: z.string(),
   webPort: z.number().int().min(1).max(65535),
 });
 export type AllSettingView = z.infer<typeof AllSettingViewSchema>;

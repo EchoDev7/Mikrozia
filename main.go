@@ -421,8 +421,8 @@ func encryptNodeTokens() {
 	fmt.Printf("node-token migration complete: %d re-encrypted, %d already current/skipped\n", changed, skipped)
 }
 
-// updateSetting updates various panel settings including port, credentials, base path, listen IP, and two-factor authentication.
-func updateSetting(port int, username string, password string, webBasePath string, listenIP string, resetTwoFactor bool) error {
+// updateSetting updates various panel settings including port, credentials, base path, and two-factor authentication.
+func updateSetting(port int, username string, password string, webBasePath string, resetTwoFactor bool) error {
 	if (username != "" || password != "") && config.AdminCredentialMutationForbidden() {
 		fmt.Printf("Refusing to change the administrator credential: %s and %s in the container environment own it. Update those values in RouterOS and restart the container.\n", config.AdminUsernameEnv, config.AdminPasswordEnv)
 		return errors.New("administrator credential mutation is disabled in container mode")
@@ -477,15 +477,6 @@ func updateSetting(port int, username string, password string, webBasePath strin
 		} else {
 			_ = settingService.SetTwoFactorToken("")
 			fmt.Println("Two-factor authentication reset successfully")
-		}
-	}
-
-	if listenIP != "" {
-		err := settingService.SetListen(listenIP)
-		if err != nil {
-			fmt.Println("Failed to set listen IP:", err)
-		} else {
-			fmt.Printf("listen %v set successfully\n", listenIP)
 		}
 	}
 
@@ -553,21 +544,6 @@ func GetCertificate(getCert bool) {
 
 		fmt.Println("cert:", certFile)
 		fmt.Println("key:", keyFile)
-	}
-}
-
-// GetListenIP displays the current panel listen IP address if getListen is true.
-func GetListenIP(getListen bool) {
-	if getListen {
-
-		settingService := service.SettingService{}
-		ListenIP, err := settingService.GetListen()
-		if err != nil {
-			log.Printf("Failed to retrieve listen IP: %v", err)
-			return
-		}
-
-		fmt.Println("listenIP:", ListenIP)
 	}
 }
 
@@ -690,8 +666,6 @@ func main() {
 	var username string
 	var password string
 	var webBasePath string
-	var listenIP string
-	var getListen bool
 	var webCertFile string
 	var webKeyFile string
 	var tgbottoken string
@@ -711,9 +685,7 @@ func main() {
 	settingCmd.StringVar(&username, "username", "", "Set login username")
 	settingCmd.StringVar(&password, "password", "", "Set login password")
 	settingCmd.StringVar(&webBasePath, "webBasePath", "", "Set base path for Panel")
-	settingCmd.StringVar(&listenIP, "listenIP", "", "set panel listenIP IP")
 	settingCmd.BoolVar(&resetTwoFactor, "resetTwoFactor", false, "Reset two-factor authentication settings")
-	settingCmd.BoolVar(&getListen, "getListen", false, "Display current panel listenIP IP")
 	settingCmd.BoolVar(&getCert, "getCert", false, "Display current certificate settings")
 	settingCmd.BoolVar(&getApiToken, "getApiToken", false, "Print an API token for CLI use, regenerating it and invalidating the previous one; on a panel with no tokens yet it mints one instead")
 	settingCmd.StringVar(&tokenName, "tokenName", "", "Name of the token -getApiToken acts on (default: "+cliFallbackTokenName+", or "+installTokenName+" on a panel with no tokens)")
@@ -805,7 +777,7 @@ func main() {
 				return
 			}
 		} else {
-			if err = updateSetting(port, username, password, webBasePath, listenIP, resetTwoFactor); err != nil {
+			if err = updateSetting(port, username, password, webBasePath, resetTwoFactor); err != nil {
 				return
 			}
 		}
@@ -814,9 +786,6 @@ func main() {
 		}
 		if show {
 			showSetting(show)
-		}
-		if getListen {
-			GetListenIP(getListen)
 		}
 		if getCert {
 			GetCertificate(getCert)

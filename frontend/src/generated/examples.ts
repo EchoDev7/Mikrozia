@@ -196,7 +196,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "webCertFile": "",
     "webDomain": "",
     "webKeyFile": "",
-    "webListen": "",
     "webPort": 1
   },
   "AllSettingView": {
@@ -400,7 +399,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "webCertFile": "",
     "webDomain": "",
     "webKeyFile": "",
-    "webListen": "",
     "webPort": 1
   },
   "AmneziaWGLogs": {

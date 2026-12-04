@@ -1,15 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { Input, InputNumber, Select, Switch, Tabs } from 'antd';
 import {
+  Alert,
+  Button,
+  Checkbox,
+  Input,
+  InputNumber,
+  Select,
+  Space,
+  Switch,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import {
+  AimOutlined,
   ApartmentOutlined,
   BellOutlined,
+  CheckOutlined,
   ClockCircleOutlined,
+  CopyOutlined,
   GlobalOutlined,
+  PlusOutlined,
+  RadarChartOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
+  UndoOutlined,
 } from '@ant-design/icons';
+import type { RealityScanResult } from '@/generated/types';
 import type { AllSetting } from '@/models/setting';
 import { isOutboundProtocol } from '@/schemas/primitives';
 import { HttpUtil, LanguageManager } from '@/utils';
@@ -31,6 +51,168 @@ interface GeneralTabProps {
   updateSetting: (patch: Partial<AllSetting>) => void;
 }
 
+const WEAK_BASE_PATHS = new Set([
+  '/',
+  '/panel/',
+  '/admin/',
+  '/x-ui/',
+  '/3x-ui/',
+  '/mikrozia/',
+  '/login/',
+]);
+
+function normalizeBasePathDisplay(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed === '/') return '/';
+  const withLead = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLead.endsWith('/') ? withLead : `${withLead}/`;
+}
+
+function isWeakBasePath(raw: string): boolean {
+  return WEAK_BASE_PATHS.has(normalizeBasePathDisplay(raw).toLowerCase());
+}
+
+function generateRandomBasePath(length = 12): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let token = '';
+  for (let i = 0; i < length; i++) {
+    token += alphabet[bytes[i] % alphabet.length];
+  }
+  return `/${token}/`;
+}
+
+function generateRandomPort(avoidPorts: number[] = []): number {
+  const avoid = new Set([2053, 2096, 8291, 8728, 8729, ...avoidPorts]);
+  for (let i = 0; i < 20; i++) {
+    let rand = Math.floor(Math.random() * 50000);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint16Array(1);
+      crypto.getRandomValues(buf);
+      rand = buf[0] % 50000;
+    }
+    const candidate = 10000 + rand;
+    if (!avoid.has(candidate)) return candidate;
+  }
+  return 48291;
+}
+
+function isUsableDomainHost(host: string): boolean {
+  const h = host.trim().toLowerCase();
+  if (!h || h === 'localhost' || !h.includes('.')) return false;
+  // Reject IPv4 literals and bracketed/colon IPv6 literals.
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(':')) return false;
+  return true;
+}
+
+const DEFAULT_TRUSTED_PROXY_CIDRS = '127.0.0.1/32,::1/128';
+const CONTAINER_BRIDGE_CIDRS = ['172.17.0.0/16'];
+const PRIVATE_LAN_CIDRS = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
+const CLOUDFLARE_IPV4_CIDRS = [
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22',
+];
+
+function mergeTrustedProxyCidrs(current: string, additions: string[]): string {
+  const existing = (current || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const seen = new Set(existing.map((item) => item.toLowerCase()));
+  for (const cidr of additions) {
+    const normalized = cidr.trim();
+    if (!normalized) continue;
+    if (!seen.has(normalized.toLowerCase())) {
+      seen.add(normalized.toLowerCase());
+      existing.push(normalized);
+    }
+  }
+  return existing.join(',');
+}
+
+function hasWildcardTrustedProxyCidr(raw: string): boolean {
+  return (raw || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .some((item) => item === '0.0.0.0/0' || item === '::/0');
+}
+
+const DEFAULT_REALITY_SCAN_CANDIDATES =
+  'www.cloudflare.com:443,www.microsoft.com:443,www.amazon.com:443,aws.amazon.com:443,www.samsung.com:443,www.nvidia.com:443,www.amd.com:443,www.intel.com:443,www.sony.com:443,dl.google.com:443';
+
+type RealityDiscoverMode = 'strict' | 'clean' | 'raw';
+
+type RealityDiscoverResultItem = RealityScanResult & {
+  sameSubnet?: boolean;
+  famous?: boolean;
+};
+
+interface RealityAutoDiscoverResponse {
+  publicIP: string;
+  subnetCIDR: string;
+  source: 'subnet' | 'fallback' | string;
+  mode?: RealityDiscoverMode | string;
+  candidates: string[];
+  results: RealityDiscoverResultItem[];
+}
+
+interface RealityScanSummaryState {
+  mode: 'discover' | 'benchmark';
+  source?: string;
+  subnetCIDR?: string;
+  candidates: string[];
+  results: RealityDiscoverResultItem[];
+}
+
+function mergeRealityCandidates(current: string, additions: string[]): string {
+  const existing = (current || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const seen = new Set(existing.map((item) => item.toLowerCase()));
+  for (const cand of additions) {
+    const normalized = cand.trim();
+    if (!normalized) continue;
+    if (!seen.has(normalized.toLowerCase())) {
+      seen.add(normalized.toLowerCase());
+      existing.push(normalized);
+    }
+  }
+  return existing.join(',');
+}
+
+function toggleRealityCandidate(current: string, target: string): string {
+  const normalizedTarget = target.trim();
+  if (!normalizedTarget) return current;
+  const existing = (current || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const targetLower = normalizedTarget.toLowerCase();
+  if (existing.some((item) => item.toLowerCase() === targetLower)) {
+    return existing.filter((item) => item.toLowerCase() !== targetLower).join(',');
+  }
+  return [...existing, normalizedTarget].join(',');
+}
+
 export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProps) {
   const { t } = useTranslation();
   const { isMobile } = useMediaQuery();
@@ -39,6 +221,137 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
   const [inboundOptions, setInboundOptions] = useState<{ label: string; value: string }[]>([]);
   const [outboundTagList, setOutboundTagList] = useState<string[]>([]);
   const [balancerTagList, setBalancerTagList] = useState<string[]>([]);
+  const [discoveringReality, setDiscoveringReality] = useState(false);
+  const [benchmarkingReality, setBenchmarkingReality] = useState(false);
+  const [realityDiscoverMode, setRealityDiscoverMode] = useState<RealityDiscoverMode>('strict');
+  const [realityIncludeFamous, setRealityIncludeFamous] = useState(true);
+  const [realityScanSummary, setRealityScanSummary] = useState<RealityScanSummaryState | null>(
+    null,
+  );
+  const [realityScanError, setRealityScanError] = useState<string | null>(null);
+
+  const handleAutoDiscoverReality = async () => {
+    setDiscoveringReality(true);
+    setRealityScanError(null);
+    try {
+      const msg = (await HttpUtil.post(
+        '/panel/api/server/discoverBestRealityTargets',
+        {
+          mode: realityDiscoverMode,
+          includeFamous: realityIncludeFamous ? 'true' : 'false',
+        },
+        { silent: true },
+      )) as ApiMsg<RealityAutoDiscoverResponse>;
+      if (msg?.success && msg.obj) {
+        setRealityScanSummary({
+          mode: 'discover',
+          source: msg.obj.source,
+          subnetCIDR: msg.obj.subnetCIDR,
+          candidates: Array.isArray(msg.obj.candidates) ? msg.obj.candidates : [],
+          results: Array.isArray(msg.obj.results) ? msg.obj.results : [],
+        });
+      } else {
+        setRealityScanError(
+          t('pages.settings.realityAutoDiscoverError', {
+            defaultValue: 'Could not complete automatic REALITY target discovery.',
+          }),
+        );
+      }
+    } catch {
+      setRealityScanError(
+        t('pages.settings.realityAutoDiscoverError', {
+          defaultValue: 'Could not complete automatic REALITY target discovery.',
+        }),
+      );
+    } finally {
+      setDiscoveringReality(false);
+    }
+  };
+
+  const [testingPanelOutbound, setTestingPanelOutbound] = useState(false);
+  const [panelOutboundResult, setPanelOutboundResult] = useState<{
+    ok: boolean;
+    outboundTag?: string;
+    proxyActive?: boolean;
+    direct?: boolean;
+    egressIp?: string;
+    latencyMs?: number;
+    warning?: string;
+    error?: string;
+  } | null>(null);
+
+  const handleTestPanelOutbound = async () => {
+    setTestingPanelOutbound(true);
+    setPanelOutboundResult(null);
+    try {
+      const msg = (await HttpUtil.post('/panel/api/setting/testPanelOutbound', undefined, {
+        silent: true,
+      })) as {
+        success?: boolean;
+        msg?: string;
+        obj?: {
+          outboundTag?: string;
+          proxyActive?: boolean;
+          direct?: boolean;
+          egressIp?: string;
+          latencyMs?: number;
+          warning?: string;
+        };
+      };
+      if (msg?.success && msg.obj) {
+        setPanelOutboundResult({ ok: true, ...msg.obj });
+      } else {
+        setPanelOutboundResult({
+          ok: false,
+          ...(msg?.obj ?? {}),
+          error: msg?.msg || t('pages.settings.requestFailed'),
+        });
+      }
+    } catch (e: unknown) {
+      setPanelOutboundResult({
+        ok: false,
+        error: e instanceof Error ? e.message : t('pages.settings.requestFailed'),
+      });
+    } finally {
+      setTestingPanelOutbound(false);
+    }
+  };
+
+  const handleBenchmarkReality = async () => {
+    setBenchmarkingReality(true);
+    setRealityScanError(null);
+    try {
+      const msg = (await HttpUtil.post(
+        '/panel/api/server/scanRealityTargets',
+        { targets: allSetting.realityScanCandidates },
+        { silent: true },
+      )) as ApiMsg<RealityScanResult[]>;
+      if (msg?.success && Array.isArray(msg.obj)) {
+        const healthyCandidates = msg.obj
+          .filter((r) => r.feasible && r.target)
+          .map((r) => r.target);
+        setRealityScanSummary({
+          mode: 'benchmark',
+          candidates: healthyCandidates,
+          results: msg.obj,
+        });
+      } else {
+        setRealityScanError(
+          t('pages.settings.realityBenchmarkError', {
+            defaultValue: 'Could not benchmark the current REALITY candidates.',
+          }),
+        );
+      }
+    } catch {
+      setRealityScanError(
+        t('pages.settings.realityBenchmarkError', {
+          defaultValue: 'Could not benchmark the current REALITY candidates.',
+        }),
+      );
+    } finally {
+      setBenchmarkingReality(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -178,7 +491,42 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedSubTab, setSelectedSubTab] = useState<string>('1');
+  const [urlCopied, setUrlCopied] = useState<boolean>(false);
+  const [initialWebPort] = useState<number>(() => allSetting.webPort || 2053);
   const activeSubTab = searchParams.get('sub') === 'certs' ? '3' : selectedSubTab;
+
+  const currentBrowserHost =
+    typeof window !== 'undefined' ? window.location.hostname.trim().toLowerCase() : '';
+  const currentBrowserProtocol =
+    typeof window !== 'undefined' && window.location.protocol ? window.location.protocol : 'https:';
+  const currentBrowserPort = typeof window !== 'undefined' ? window.location.port : '';
+  const trimmedWebDomain = (allSetting.webDomain || '').trim().toLowerCase();
+  const canUseCurrentHost =
+    isUsableDomainHost(currentBrowserHost) && trimmedWebDomain !== currentBrowserHost;
+  const showDomainLockoutWarning =
+    trimmedWebDomain.length > 0 && trimmedWebDomain !== currentBrowserHost;
+
+  const normalizedBasePath = normalizeBasePathDisplay(allSetting.webBasePath);
+  const showWeakBasePathWarning = isWeakBasePath(allSetting.webBasePath);
+  const effectiveHost = trimmedWebDomain || currentBrowserHost || 'your-router-ip';
+  const portEdited = allSetting.webPort > 0 && allSetting.webPort !== initialWebPort;
+  const effectivePort = portEdited
+    ? String(allSetting.webPort)
+    : currentBrowserPort || (allSetting.webPort ? String(allSetting.webPort) : '');
+  const omitStandardPort =
+    (currentBrowserProtocol === 'https:' && effectivePort === '443') ||
+    (currentBrowserProtocol === 'http:' && effectivePort === '80');
+  const portSuffix = effectivePort && !omitStandardPort ? `:${effectivePort}` : '';
+  const effectivePanelUrl = `${currentBrowserProtocol}//${effectiveHost}${portSuffix}${normalizedBasePath}`;
+
+  function handleCopyEffectiveUrl() {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(effectivePanelUrl).then(() => {
+        setUrlCopied(true);
+        window.setTimeout(() => setUrlCopied(false), 2000);
+      });
+    }
+  }
 
   return (
     <Tabs
@@ -203,24 +551,40 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             <>
               <SettingListItem
                 paddings="small"
-                title={t('pages.settings.panelListeningIP')}
-                description={t('pages.settings.panelListeningIPDesc')}
-              >
-                <Input
-                  value={allSetting.webListen}
-                  onChange={(e) => updateSetting({ webListen: e.target.value })}
-                />
-              </SettingListItem>
-
-              <SettingListItem
-                paddings="small"
                 title={t('pages.settings.panelListeningDomain')}
                 description={t('pages.settings.panelListeningDomainDesc')}
               >
-                <Input
-                  value={allSetting.webDomain}
-                  onChange={(e) => updateSetting({ webDomain: e.target.value })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Input
+                      allowClear
+                      dir="ltr"
+                      aria-label={t('pages.settings.panelListeningDomain')}
+                      placeholder="panel.example.com"
+                      value={allSetting.webDomain}
+                      onChange={(e) => updateSetting({ webDomain: e.target.value })}
+                    />
+                    {canUseCurrentHost && (
+                      <Button
+                        size="small"
+                        onClick={() => updateSetting({ webDomain: currentBrowserHost })}
+                      >
+                        {t('pages.settings.useCurrentHost', { defaultValue: 'Use Current Host' })}
+                      </Button>
+                    )}
+                  </div>
+                  {showDomainLockoutWarning && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={t('pages.settings.panelDomainLockoutWarning', {
+                        domain: trimmedWebDomain,
+                        defaultValue:
+                          'After saving and restarting, direct IP access will be blocked and the panel will only respond on {{domain}}. Make sure DNS points to your router first.',
+                      })}
+                    />
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem
@@ -229,13 +593,53 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 badge={<DefaultSettingTag settingKey="webPort" value={allSetting.webPort} />}
                 description={t('pages.settings.panelPortDesc')}
               >
-                <InputNumber
-                  value={allSetting.webPort}
-                  min={1}
-                  max={65535}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ webPort: v }))}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <InputNumber
+                      aria-label={t('pages.settings.panelPort')}
+                      value={allSetting.webPort}
+                      min={1}
+                      max={65535}
+                      style={{ width: '100%' }}
+                      onChange={onNumber((v) => updateSetting({ webPort: v }))}
+                    />
+                    <Button
+                      size="small"
+                      icon={<ThunderboltOutlined aria-hidden />}
+                      onClick={() =>
+                        updateSetting({
+                          webPort: generateRandomPort([allSetting.webPort, allSetting.subPort]),
+                        })
+                      }
+                    >
+                      {t('pages.settings.generateRandomPort', {
+                        defaultValue: 'Generate Random Port',
+                      })}
+                    </Button>
+                  </div>
+                  {allSetting.routerosNatEnable && allSetting.routerosNatManageServices ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title={t('pages.settings.panelPortRouterosAutoSyncInfo', {
+                        defaultValue:
+                          'RouterOS sync active: saving Listen Port automatically updates XUI_PORT in /container/envs and the mikrozia:managed:service:panel NAT rule.',
+                      })}
+                    />
+                  ) : (
+                    portEdited && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title={t('pages.settings.panelPortManualNatWarning', {
+                          port: allSetting.webPort,
+                          defaultValue:
+                            'Managed Panel NAT is off. Update your RouterOS dst-nat rule for port {{port}} (or enable RouterOS NAT → Manage Panel & Subscription Ports) before restarting.',
+                        })}
+                      />
+                    )
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem
@@ -243,10 +647,67 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 title={t('pages.settings.panelUrlPath')}
                 description={t('pages.settings.panelUrlPathDesc')}
               >
-                <Input
-                  value={allSetting.webBasePath}
-                  onChange={(e) => updateSetting({ webBasePath: sanitizePath(e.target.value) })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Input
+                      dir="ltr"
+                      aria-label={t('pages.settings.panelUrlPath')}
+                      value={allSetting.webBasePath}
+                      placeholder="/my-secret-path/"
+                      onChange={(e) => updateSetting({ webBasePath: sanitizePath(e.target.value) })}
+                    />
+                    <Button
+                      size="small"
+                      icon={<ThunderboltOutlined aria-hidden />}
+                      onClick={() => updateSetting({ webBasePath: generateRandomBasePath() })}
+                    >
+                      {t('pages.settings.generateRandomPath', {
+                        defaultValue: 'Generate Random Path',
+                      })}
+                    </Button>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      border: '1px solid var(--ant-color-border, rgba(128,128,128,0.25))',
+                      fontSize: 12,
+                    }}
+                  >
+                    <span style={{ overflowWrap: 'anywhere' }}>
+                      {t('pages.settings.effectivePanelUrlLabel', {
+                        defaultValue: 'Panel URL after save & restart:',
+                      })}{' '}
+                      <code dir="ltr">{effectivePanelUrl}</code>
+                    </span>
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={
+                        urlCopied ? <CheckOutlined aria-hidden /> : <CopyOutlined aria-hidden />
+                      }
+                      onClick={handleCopyEffectiveUrl}
+                    >
+                      {urlCopied
+                        ? t('pages.settings.panelUrlCopied', { defaultValue: 'Copied' })
+                        : t('pages.settings.copyPanelUrl', { defaultValue: 'Copy URL' })}
+                    </Button>
+                  </div>
+                  {showWeakBasePathWarning && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={t('pages.settings.weakBasePathWarning', {
+                        defaultValue:
+                          'This URI path is well-known to scanners. Click "Generate Random Path" to hide your login page without changing any RouterOS NAT rules.',
+                      })}
+                    />
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem
@@ -269,13 +730,96 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.trustedProxyCidrs')}
+                badge={
+                  <DefaultSettingTag
+                    settingKey="trustedProxyCIDRs"
+                    value={allSetting.trustedProxyCIDRs}
+                  />
+                }
                 description={t('pages.settings.trustedProxyCidrsDesc')}
               >
-                <Input
-                  value={allSetting.trustedProxyCIDRs}
-                  placeholder="127.0.0.1/32,::1/128"
-                  onChange={(e) => updateSetting({ trustedProxyCIDRs: e.target.value })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <Input.TextArea
+                    dir="ltr"
+                    aria-label={t('pages.settings.trustedProxyCidrs')}
+                    autoSize={{ minRows: 1, maxRows: 4 }}
+                    value={allSetting.trustedProxyCIDRs}
+                    placeholder={DEFAULT_TRUSTED_PROXY_CIDRS}
+                    onChange={(e) => updateSetting({ trustedProxyCIDRs: e.target.value })}
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined aria-hidden />}
+                      onClick={() =>
+                        updateSetting({
+                          trustedProxyCIDRs: mergeTrustedProxyCidrs(
+                            allSetting.trustedProxyCIDRs,
+                            CONTAINER_BRIDGE_CIDRS,
+                          ),
+                        })
+                      }
+                    >
+                      {t('pages.settings.trustedProxyPresetContainer', {
+                        defaultValue: 'Container Bridge',
+                      })}
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined aria-hidden />}
+                      onClick={() =>
+                        updateSetting({
+                          trustedProxyCIDRs: mergeTrustedProxyCidrs(
+                            allSetting.trustedProxyCIDRs,
+                            PRIVATE_LAN_CIDRS,
+                          ),
+                        })
+                      }
+                    >
+                      {t('pages.settings.trustedProxyPresetLan', {
+                        defaultValue: 'Private LAN',
+                      })}
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined aria-hidden />}
+                      onClick={() =>
+                        updateSetting({
+                          trustedProxyCIDRs: mergeTrustedProxyCidrs(
+                            allSetting.trustedProxyCIDRs,
+                            CLOUDFLARE_IPV4_CIDRS,
+                          ),
+                        })
+                      }
+                    >
+                      {t('pages.settings.trustedProxyPresetCloudflare', {
+                        defaultValue: 'Cloudflare',
+                      })}
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<UndoOutlined aria-hidden />}
+                      disabled={allSetting.trustedProxyCIDRs.trim() === DEFAULT_TRUSTED_PROXY_CIDRS}
+                      onClick={() =>
+                        updateSetting({ trustedProxyCIDRs: DEFAULT_TRUSTED_PROXY_CIDRS })
+                      }
+                    >
+                      {t('pages.settings.trustedProxyPresetReset', {
+                        defaultValue: 'Reset Default',
+                      })}
+                    </Button>
+                  </div>
+                  {hasWildcardTrustedProxyCidr(allSetting.trustedProxyCIDRs) && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title={t('pages.settings.trustedProxyWildcardWarning', {
+                        defaultValue:
+                          'Trusting 0.0.0.0/0 or ::/0 allows any client on the internet to spoof X-Forwarded-For headers and bypass login/subscription rate limits. Restrict this to your actual reverse proxy or Cloudflare CIDRs.',
+                      })}
+                    />
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem
@@ -289,12 +833,282 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   />
                 }
               >
-                <Input.TextArea
-                  rows={3}
-                  value={allSetting.realityScanCandidates}
-                  placeholder="www.cloudflare.com:443,www.microsoft.com:443"
-                  onChange={(e) => updateSetting({ realityScanCandidates: e.target.value })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <Input.TextArea
+                    dir="ltr"
+                    aria-label={t('pages.settings.realityScanCandidates')}
+                    rows={3}
+                    value={allSetting.realityScanCandidates}
+                    placeholder="www.cloudflare.com:443,www.microsoft.com:443"
+                    onChange={(e) => updateSetting({ realityScanCandidates: e.target.value })}
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <Select
+                      size="small"
+                      aria-label={t('pages.settings.realityAutoDiscoverBtn', {
+                        defaultValue: 'Auto-Discover Mode',
+                      })}
+                      value={realityDiscoverMode}
+                      disabled={discoveringReality || benchmarkingReality}
+                      style={{ minWidth: 165 }}
+                      onChange={(v) => setRealityDiscoverMode(v as RealityDiscoverMode)}
+                      options={[
+                        {
+                          value: 'strict',
+                          label: t('pages.settings.realityModeStrict', {
+                            defaultValue: 'Verified (Recommended)',
+                          }),
+                        },
+                        {
+                          value: 'clean',
+                          label: t('pages.settings.realityModeClean', {
+                            defaultValue: 'Clean (No Nodes)',
+                          }),
+                        },
+                        {
+                          value: 'raw',
+                          label: t('pages.settings.realityModeRaw', {
+                            defaultValue: 'All (Unfiltered)',
+                          }),
+                        },
+                      ]}
+                    />
+                    {realityDiscoverMode === 'strict' && (
+                      <Checkbox
+                        checked={realityIncludeFamous}
+                        disabled={discoveringReality || benchmarkingReality}
+                        onChange={(e) => setRealityIncludeFamous(e.target.checked)}
+                      >
+                        <span style={{ fontSize: 12 }}>
+                          {t('pages.settings.realityIncludeFamous', {
+                            defaultValue: 'Keep Famous (★)',
+                          })}
+                        </span>
+                      </Checkbox>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                      color: 'var(--ant-color-text-secondary)',
+                      padding: '4px 8px',
+                      borderRadius: 6,
+                      background: 'var(--ant-color-fill-quaternary)',
+                    }}
+                  >
+                    {realityDiscoverMode === 'strict'
+                      ? t('pages.settings.realityModeStrictDesc', {
+                          defaultValue:
+                            'Best for REALITY stealth: keeps only real websites hosted in this server /24 (DNS + live HTTPS verified). With Keep Famous (★), also keeps well-known global sites after direct speed/TLS verification.',
+                        })
+                      : realityDiscoverMode === 'clean'
+                        ? t('pages.settings.realityModeCleanDesc', {
+                            defaultValue:
+                              'Removes VPS nodes and panels (srv*, panel*, vpn*), allows any clean website domain, and re-tests off-subnet sites directly from this server.',
+                          })
+                        : t('pages.settings.realityModeRawDesc', {
+                            defaultValue:
+                              'No hostname, DNS, or website filter: returns every TLS 1.3 + HTTP/2 + X25519 certificate found in this /24 (may include third-party proxies or node panels).',
+                          })}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<RadarChartOutlined aria-hidden />}
+                      loading={discoveringReality}
+                      disabled={benchmarkingReality}
+                      onClick={handleAutoDiscoverReality}
+                    >
+                      {t('pages.settings.realityAutoDiscoverBtn', {
+                        defaultValue: 'Auto-Discover Best (Server /24)',
+                      })}
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<AimOutlined aria-hidden />}
+                      loading={benchmarkingReality}
+                      disabled={discoveringReality}
+                      onClick={handleBenchmarkReality}
+                    >
+                      {t('pages.settings.realityBenchmarkBtn', {
+                        defaultValue: 'Test & Sort by Speed',
+                      })}
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<UndoOutlined aria-hidden />}
+                      disabled={
+                        discoveringReality ||
+                        benchmarkingReality ||
+                        allSetting.realityScanCandidates.trim() === DEFAULT_REALITY_SCAN_CANDIDATES
+                      }
+                      onClick={() =>
+                        updateSetting({ realityScanCandidates: DEFAULT_REALITY_SCAN_CANDIDATES })
+                      }
+                    >
+                      {t('pages.settings.trustedProxyPresetReset', {
+                        defaultValue: 'Reset Default',
+                      })}
+                    </Button>
+                  </div>
+
+                  {realityScanError && <Alert type="error" showIcon title={realityScanError} />}
+
+                  {realityScanSummary && (
+                    <div
+                      style={{
+                        border: '1px solid var(--ant-color-border)',
+                        borderRadius: 8,
+                        padding: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        background: 'var(--ant-color-fill-alter)',
+                      }}
+                    >
+                      <div style={{ fontSize: 12, color: 'var(--ant-color-text-secondary)' }}>
+                        {realityScanSummary.mode === 'discover'
+                          ? realityScanSummary.source === 'subnet'
+                            ? t('pages.settings.realityDiscoverSubnetSummary', {
+                                count: realityScanSummary.candidates.length,
+                                subnet: realityScanSummary.subnetCIDR || '/24',
+                                defaultValue:
+                                  'Found {count} low-latency REALITY targets in this server subnet ({subnet}):',
+                              })
+                            : t('pages.settings.realityDiscoverFallbackSummary', {
+                                count: realityScanSummary.candidates.length,
+                                defaultValue:
+                                  'No TLS 1.3 neighbors found in this server /24 (common on home/ISP NAT). Ranked {count} fastest reachable default targets from this server:',
+                              })
+                          : t('pages.settings.realityBenchmarkSummary', {
+                              healthy: realityScanSummary.candidates.length,
+                              total: realityScanSummary.results.length,
+                              defaultValue:
+                                '{healthy} of {total} targets are REALITY-feasible from this server (sorted fastest first):',
+                            })}
+                      </div>
+
+                      {realityScanSummary.results.length > 0 && (
+                        <>
+                          {realityScanSummary.candidates.length > 0 && (
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'var(--ant-color-text-tertiary)',
+                              }}
+                            >
+                              {t('pages.settings.realityClickToToggleHint', {
+                                defaultValue:
+                                  'Click any target below to add or remove it individually (/24 = genuine same-subnet website, ★ = verified global site):',
+                              })}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {realityScanSummary.results.slice(0, 12).map((r) => {
+                              const currentSet = new Set(
+                                (allSetting.realityScanCandidates || '')
+                                  .split(',')
+                                  .map((item) => item.trim().toLowerCase())
+                                  .filter(Boolean),
+                              );
+                              const isAdded = currentSet.has(r.target.trim().toLowerCase());
+                              if (!r.feasible) {
+                                return (
+                                  <Tag
+                                    key={`${r.target}-${r.ip}`}
+                                    color="red"
+                                    style={{ marginInlineEnd: 0, alignSelf: 'center' }}
+                                  >
+                                    {r.target} · failed
+                                  </Tag>
+                                );
+                              }
+                              return (
+                                <Button
+                                  key={`${r.target}-${r.ip}`}
+                                  size="small"
+                                  type={isAdded ? 'primary' : 'default'}
+                                  ghost={isAdded}
+                                  icon={
+                                    isAdded ? (
+                                      <CheckOutlined aria-hidden />
+                                    ) : (
+                                      <PlusOutlined aria-hidden />
+                                    )
+                                  }
+                                  title={
+                                    isAdded
+                                      ? t('pages.settings.realityRemoveSingleTitle', {
+                                          defaultValue: 'Already in list — click to remove',
+                                        })
+                                      : t('pages.settings.realityAddSingleTitle', {
+                                          defaultValue: 'Click to add to list',
+                                        })
+                                  }
+                                  onClick={() =>
+                                    updateSetting({
+                                      realityScanCandidates: toggleRealityCandidate(
+                                        allSetting.realityScanCandidates,
+                                        r.target,
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {r.target}
+                                  {r.latencyMs > 0 ? ` · ${r.latencyMs}ms` : ''}
+                                  {r.sameSubnet ? ' · /24' : ''}
+                                  {r.famous ? ' · ★' : ''}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+
+                      {realityScanSummary.candidates.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <Button
+                            size="small"
+                            type="primary"
+                            onClick={() =>
+                              updateSetting({
+                                realityScanCandidates: realityScanSummary.candidates.join(','),
+                              })
+                            }
+                          >
+                            {realityScanSummary.mode === 'benchmark'
+                              ? t('pages.settings.realityApplyHealthySorted', {
+                                  defaultValue: 'Keep Healthy & Sort Fastest',
+                                })
+                              : t('pages.settings.realityReplaceCandidates', {
+                                  defaultValue: 'Replace List',
+                                })}
+                          </Button>
+                          {realityScanSummary.mode === 'discover' && (
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                updateSetting({
+                                  realityScanCandidates: mergeRealityCandidates(
+                                    allSetting.realityScanCandidates,
+                                    realityScanSummary.candidates,
+                                  ),
+                                })
+                              }
+                            >
+                              {t('pages.settings.realityAppendCandidates', {
+                                defaultValue: 'Append to List',
+                              })}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem
@@ -302,17 +1116,57 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 title={t('pages.settings.panelOutbound')}
                 description={t('pages.settings.panelOutboundDesc')}
               >
-                <Select
-                  style={{ width: '100%' }}
-                  allowClear
-                  showSearch
-                  value={allSetting.panelOutbound || undefined}
-                  placeholder={t('pages.settings.panelOutboundPh')}
-                  options={outboundOptions}
-                  onChange={(v) =>
-                    updateSetting({ panelOutbound: (v as string | undefined) || '' })
-                  }
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Select
+                      aria-label={t('pages.settings.panelOutbound')}
+                      style={{ width: '100%' }}
+                      allowClear
+                      showSearch
+                      value={allSetting.panelOutbound || undefined}
+                      placeholder={t('pages.settings.panelOutboundPh')}
+                      options={outboundOptions}
+                      onChange={(v) => {
+                        setPanelOutboundResult(null);
+                        updateSetting({ panelOutbound: (v as string | undefined) || '' });
+                      }}
+                    />
+                    <Button loading={testingPanelOutbound} onClick={handleTestPanelOutbound}>
+                      {t('pages.settings.panelOutboundTest', { defaultValue: 'Test Outbound' })}
+                    </Button>
+                  </Space.Compact>
+                  {panelOutboundResult && (
+                    <Space wrap size={6} align="center">
+                      {panelOutboundResult.ok ? (
+                        <>
+                          <Tag color={panelOutboundResult.proxyActive ? 'success' : 'blue'}>
+                            {panelOutboundResult.proxyActive
+                              ? t('pages.settings.panelOutboundViaProxy', {
+                                  tag: panelOutboundResult.outboundTag || 'outbound',
+                                  defaultValue: 'Via Outbound ({tag})',
+                                })
+                              : t('pages.settings.panelOutboundDirect', { defaultValue: 'Direct' })}
+                          </Tag>
+                          {panelOutboundResult.egressIp && (
+                            <Tag style={{ fontFamily: 'monospace' }}>
+                              {panelOutboundResult.egressIp}
+                            </Tag>
+                          )}
+                          {typeof panelOutboundResult.latencyMs === 'number' && (
+                            <Tag>{panelOutboundResult.latencyMs} ms</Tag>
+                          )}
+                        </>
+                      ) : (
+                        <Tag color="error">{panelOutboundResult.error}</Tag>
+                      )}
+                      {panelOutboundResult.warning && (
+                        <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                          {panelOutboundResult.warning}
+                        </Typography.Text>
+                      )}
+                    </Space>
+                  )}
+                </div>
               </SettingListItem>
 
               <SettingListItem

@@ -21,7 +21,6 @@ type Msg struct {
 }
 
 type AllSetting struct {
-	WebListen             string `json:"webListen" form:"webListen"`
 	WebDomain             string `json:"webDomain" form:"webDomain"`
 	WebPort               int    `json:"webPort" form:"webPort" validate:"gte=1,lte=65535"`
 	WebCertFile           string `json:"webCertFile" form:"webCertFile"`
@@ -300,13 +299,6 @@ func (s *AllSetting) CheckValid() error {
 		*d.value = domain
 	}
 
-	if s.WebListen != "" {
-		ip := net.ParseIP(s.WebListen)
-		if ip == nil {
-			return common.NewError("web listen is not valid ip:", s.WebListen)
-		}
-	}
-
 	if s.SubListen != "" {
 		ip := net.ParseIP(s.SubListen)
 		if ip == nil {
@@ -322,8 +314,8 @@ func (s *AllSetting) CheckValid() error {
 		return common.NewError("Sub port is not a valid port:", s.SubPort)
 	}
 
-	if (s.SubPort == s.WebPort) && listenAddressesConflict(s.WebListen, s.SubListen) {
-		return common.NewError("Sub and Web could not use same ip:port, ", s.SubListen, ":", s.SubPort, " & ", s.WebListen, ":", s.WebPort)
+	if s.SubPort == s.WebPort {
+		return common.NewError("Sub and Web could not use same port, ", s.SubPort, " & ", s.WebPort)
 	}
 
 	if s.WebCertFile != "" || s.WebKeyFile != "" {
@@ -430,27 +422,6 @@ func (s *AllSetting) CheckValid() error {
 	}
 
 	return nil
-}
-
-// listenAddressesConflict reports whether two listen addresses on the same port
-// would collide at bind time. A wildcard listen ("", "0.0.0.0", "::") overlaps
-// every address, so it conflicts with anything on that port; two specific
-// addresses conflict only when identical.
-func listenAddressesConflict(a, b string) bool {
-	if a == b {
-		return true
-	}
-	return isWildcardListen(a) || isWildcardListen(b)
-}
-
-func isWildcardListen(listen string) bool {
-	if listen == "" {
-		return true
-	}
-	if ip := net.ParseIP(listen); ip != nil {
-		return ip.IsUnspecified()
-	}
-	return false
 }
 
 type HostGroup struct {

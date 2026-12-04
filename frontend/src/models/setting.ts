@@ -2,7 +2,6 @@ import { ObjectUtil } from '@/utils';
 import type { SubProfileMode, SubHostSortMode } from '@/schemas/setting';
 
 export class AllSetting {
-  webListen = '';
   webDomain = '';
   webPort = 2053;
   webCertFile = '';
@@ -202,15 +201,15 @@ export class AllSetting {
   hasDiscordBotToken = false;
   clearDiscordBotToken = false;
   routerosNatEnable = false;
-  routerosNatHost = '';
+  routerosNatHost = '172.16.10.1';
   routerosNatPort = 8728;
-  routerosNatUsername = '';
+  routerosNatUsername = 'mikrozia-nat';
   routerosNatPassword = '';
-  routerosNatTargetIP = '';
+  routerosNatTargetIP = '172.16.10.2';
   routerosNatInInterface = '';
   routerosNatInInterfaceList = '';
-  routerosNatManageServices = false;
-  routerosContainerComment = '';
+  routerosNatManageServices = true;
+  routerosContainerComment = '[Mikrozia:container] Container';
   hasRouterosNatPassword = false;
   clearRouterosNatPassword = false;
 
