@@ -797,3 +797,24 @@ func redactError(prefix string, err error, output string, secret string) error {
 	}
 	return errors.New(message)
 }
+
+// Delete removes all persisted ACME artifacts for a validated domain (installed
+// fullchain/privkey under CertRoot, acme.sh domain directories, and Mikrozia meta file).
+func (m *Manager) Delete(rawDomain string) error {
+	domain, err := NormalizeDomain(rawDomain)
+	if err != nil {
+		return err
+	}
+	paths := []string{
+		filepath.Join(m.certRoot, domain),
+		filepath.Join(m.accountHome, domain+"_ecc"),
+		filepath.Join(m.accountHome, domain),
+		m.metaPath(domain),
+	}
+	for _, p := range paths {
+		if err := os.RemoveAll(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", p, err)
+		}
+	}
+	return nil
+}

@@ -59,12 +59,12 @@ description: راهنمای کامل راه‌اندازی، اتصال، همگ
 | `RouterOS API Host` | آدرس `IP` روتر که کانتینر از طریق آن به `API` وصل می‌شود (گیت‌وی `VETH`) | `172.16.10.1` |
 | `RouterOS API Port` | پورت سرویس `api` روی `RouterOS` | `8728` (پیش‌فرض) |
 | `RouterOS API Username` | نام کاربری که در گام اول روی روتر ساختید | `mikrozia-nat` |
-| `RouterOS API Password` | رمز عبور کاربر `API` (دارای دکمه‌های `Show` و `Clear`) | رمز تعیین‌شده در `/user/add` |
+| `RouterOS API Password` | رمز عبور کاربر `API` (دارای نشان `Saved` در صورت ذخیره قبلی و دکمه‌های `Show` و `Clear`) | رمز تعیین‌شده در `/user/add` |
 | `Container Target IP` | آدرس `IP` داخلی کانتینر `Mikrozia` که ترافیک `dst-nat` به آن فوروارد می‌شود | `172.16.10.2` (از دکمه `Auto-Detect` استفاده کنید) |
 | `In-Interface (Optional)` | نام اینترفیس اینترنت ورودی (`WAN`) برای محدود کردن رول‌های `NAT` | `ether1` یا `pppoe-out1` (دکمه `Auto-Detect` دارد) |
 | `Container Comment (Optional)` | نام یا کامنت کانتینر در `RouterOS` برای تشخیص دقیق‌تر در تب `Updates` | مثلاً `mikrozia` (در صورت خالی بودن خالی بماند) |
-| `Manage Panel & Subscription Ports (NAT)` | در صورت روشن بودن، پورت خود پنل و پورت لینک اشتراک (`Subscription`) هم خودکار `NAT` می‌شوند | در صورت نیاز به دسترسی بیرونی روشن کنید |
-| `Test Connection` | تست لحظه‌ای اتصال به `RouterOS API` و بررسی دسترسی کاربر | قبل از ذخیره و همگام‌سازی حتماً بزنید |
+| `Manage Panel & Subscription Ports (NAT)` | در صورت روشن بودن، پورت خود پنل و پورت لینک اشتراک (`Subscription`) هم خودکار `NAT` می‌شوند (و با تغییر پورت اشتراک و زدن `Save` خودکار همگام می‌شوند) | در صورت نیاز به دسترسی بیرونی روشن کنید |
+| `Test Connection` | تست لحظه‌ای اتصال به `RouterOS API` و بررسی دسترسی کاربر (با مقادیر فعلی فرم حتی پیش از ذخیره) | قبل از ذخیره و همگام‌سازی حتماً بزنید |
 | `Sync All Inbounds` | همگام‌سازی دستی تمام `Inbound`های فعال فعلی با روتر | بعد از راه‌اندازی اولیه یک‌بار بزنید |
 | `Sync Panel & Sub Ports` | همگام‌سازی فوری پورت پنل و پورت اشتراک در `RouterOS` | بعد از تغییر پورت پنل یا ساب بزنید |
 
@@ -102,7 +102,7 @@ description: راهنمای کامل راه‌اندازی، اتصال، همگ
 | --- | --- | --- |
 | `System & Hardware Health` | `RouterOS Free Disk Space`، `Connection Tracking Table`، `Hardware Health` | جلوگیری از پر شدن فضای دیسک روتر یا پر شدن جدول `Conntrack` |
 | `Container Networking` | `Container VETH Interface`، `Container Gateway IP`، `Outbound Masquerade Rule` | اطمینان از سلامت ارتباط شبکه بین کانتینر و روتر |
-| `Ports & Built-in Services` | `Inbound Port Conflicts`، `RouterOS Built-in Services (/ip/service)` | تشخیص تداخل پورت `Inbound`ها با سرویس‌های داخلی میکروتیک مثل `www-ssl` یا `winbox` |
+| `Ports & Built-in Services` | `Inbound Port Conflicts`، `Unused Manual Container NAT Rules`، `RouterOS Built-in Services (/ip/service)` | تشخیص تداخل پورت `Inbound`ها با سرویس‌های داخلی میکروتیک و شناسایی رول‌های `dst-nat` دستی قدیمی و بلااستفاده روی IP کانتینر |
 
 ---
 
@@ -113,11 +113,11 @@ description: راهنمای کامل راه‌اندازی، اتصال، همگ
 | بخش | توضیح ساده برای مبتدی | پیشنهاد و مثال واقعی |
 | --- | --- | --- |
 | `Check Docker Hub` | استعلام آخرین نسخه منتشرشده `echodev7/mikrozia` از `Docker Hub` | هر زمان نسخه جدید معرفی شد بزنید |
-| `Current Version` / `Latest on Docker Hub` | مقایسه نسخه در حال اجرای فعلی با آخرین نسخه رسمی | مثلاً `v2.5.0-mikrozia` |
+| `Current Version` / `Latest on Docker Hub` | مقایسه نسخه در حال اجرای فعلی با آخرین نسخه رسمی | مثلاً `v2.7.0-mikrozia` |
 | `Published Architectures` | معماری‌های پشتیبانی‌شده (`arm64`، `amd64`، `arm/v7`) | بررسی سازگاری با CPU روتر |
 | `Free Disk Space` | بررسی فضای خالی روتر برای دانلود ایمیج جدید | قبل از کشیدن ایمیج بررسی شود |
 | گزینه حذف کانتینر متوقف‌شده قبلی | تیک `Automatically remove the previous stopped container...` برای جلوگیری از مصرف دو برابری فضا | برای روترهای با حافظه محدود مفید است |
-| `Download & Stage New Version` | آماده‌سازی دستورات و مراحل دریافت ایمیج جدید | مطابق [راهنمای به‌روزرسانی و حذف](/fa/docs/guide/update-uninstall) |
+| جریان ۳مرحله‌ای آپدیت (`Check` -> `Download & Stage` -> `Activate & Switch`) | دانلود و آماده‌سازی مرحله‌به‌مرحله ایمیج جدید با قفل ایمنی و شمارش معکوس انتقال خودکار | مطابق [راهنمای به‌روزرسانی و حذف](/fa/docs/guide/update-uninstall) |
 | `Ready-to-Copy RouterOS Update Commands` | بخش بازشونده شامل دستورات آماده آپدیت برای کپی در ترمینال `RouterOS` | بدون نیاز به تایپ دستی دستورات |
 
 ---

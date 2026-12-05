@@ -348,13 +348,13 @@ There are two ways to expose the panel externally:
 - **Quick method (open for initial testing on the router's public `IP`):** If your `IP` is dynamic and you want to open the panel via public `IP` for now (be sure to configure `TLS` and `Web Base Path` inside the panel right after logging in):
 
 ```text
-/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel public port forward"
+/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="mikrozia:managed:service:panel"
 ```
 
 - **Subscription server port (`Subscription` on `2096/TCP`):** So users can fetch their subscription links:
 
 ```text
-/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="[Mikrozia:operator] Subscription port forward"
+/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="mikrozia:managed:service:sub"
 ```
 
 *(Important note: Using `dst-address-type=local` without `in-interface` works reliably across all `CHR` and `RouterBOARD` topologies regardless of the `WAN` interface name (`ether1`, `bridge`, `pppoe`, etc.) while still avoiding outbound traffic hijacking. If your router's `chain=forward` firewall has a final `drop` rule, add the following accept rules above that `drop` rule so traffic can pass:)*

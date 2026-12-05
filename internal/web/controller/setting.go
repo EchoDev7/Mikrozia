@@ -105,6 +105,7 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/cleanupRouterosNat", a.cleanupRouterosNat)
 	g.GET("/routerosDiagnostics", a.routerosDiagnostics)
 	g.POST("/syncRouterosServices", a.syncRouterosServices)
+	g.POST("/removeStaleNatRule", a.removeStaleNatRule)
 	g.GET("/routerosUpdateInfo", a.routerosUpdateInfo)
 	g.POST("/routerosUpdateStage", a.routerosUpdateStage)
 	g.POST("/routerosUpdateCutover", a.routerosUpdateCutover)
@@ -113,11 +114,45 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.GET("/acmeStatus", a.acmeStatus)
 	g.POST("/acmeIssue", a.acmeIssue)
 	g.POST("/acmeRenew", a.acmeRenew)
+	g.POST("/acmeDelete", a.acmeDelete)
 	g.POST("/testPanelOutbound", a.testPanelOutbound)
+	g.POST("/testExternalTrafficWebhook", a.testExternalTrafficWebhook)
+	g.GET("/clockStatus", a.clockStatus)
+	g.POST("/testLdap", a.testLdap)
 }
 
 func (a *SettingController) testPanelOutbound(c *gin.Context) {
 	res, err := a.settingService.TestPanelOutbound(c.Request.Context())
+	if err != nil {
+		jsonMsgObj(c, err.Error(), res, err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+type testExternalTrafficWebhookForm struct {
+	URI string `json:"uri" form:"uri"`
+}
+
+func (a *SettingController) testExternalTrafficWebhook(c *gin.Context) {
+	form := &testExternalTrafficWebhookForm{}
+	_ = c.ShouldBind(form)
+	res, err := a.settingService.TestExternalTrafficWebhook(c.Request.Context(), form.URI)
+	if err != nil {
+		jsonMsgObj(c, err.Error(), res, err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *SettingController) clockStatus(c *gin.Context) {
+	jsonObj(c, a.settingService.GetClockStatus(c.Request.Context()), nil)
+}
+
+func (a *SettingController) testLdap(c *gin.Context) {
+	req := &service.LdapTestRequest{}
+	_ = c.ShouldBind(req)
+	res, err := a.settingService.TestLdapConnection(req)
 	if err != nil {
 		jsonMsgObj(c, err.Error(), res, err)
 		return
@@ -261,6 +296,11 @@ type AdminCredentialView struct {
 	Source string `json:"source" example:"environment"`
 	// Managed reports that the container environment owns the credential.
 	Managed bool `json:"managed" example:"true"`
+	// RouterOSSyncCap reports that RouterOS API is configured so the panel can
+	// synchronize MIKROZIA_ADMIN_USERNAME/PASSWORD directly to /container/envs.
+	RouterOSSyncCap bool `json:"routerosSyncCap" example:"true"`
+	// CanEdit reports whether the admin credential form may be submitted from the UI.
+	CanEdit bool `json:"canEdit" example:"true"`
 }
 
 // adminCredentialState reports where the administrator credential comes from,
@@ -271,14 +311,23 @@ func (a *SettingController) adminCredentialState(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
 		return
 	}
-	jsonObj(c, AdminCredentialView{Source: string(state.Source), Managed: config.AdminCredentialMutationForbidden()}, nil)
+	managed := config.AdminCredentialMutationForbidden()
+	rosSyncCap := a.routerOSNATService.IsRouterOSAPIConfigured()
+	jsonObj(c, AdminCredentialView{
+		Source:          string(state.Source),
+		Managed:         managed,
+		RouterOSSyncCap: rosSyncCap,
+		CanEdit:         !managed || rosSyncCap,
+	}, nil)
 }
 
 // updateUser updates the current user's username and password.
 func (a *SettingController) updateUser(c *gin.Context) {
-	// The container environment owns the administrator account, so a panel-side
-	// change would be overwritten on the next start.
-	if config.AdminCredentialMutationForbidden() {
+	managed := config.AdminCredentialMutationForbidden()
+	rosSyncCap := a.routerOSNATService.IsRouterOSAPIConfigured()
+	// When the container environment owns the administrator account, refuse panel-side
+	// mutation unless RouterOS API is configured so /container/envs can be updated first.
+	if managed && !rosSyncCap {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUserError"), errors.New(I18nWeb(c, "pages.settings.toasts.adminCredentialManagedByEnvironment")))
 		return
 	}
@@ -300,6 +349,14 @@ func (a *SettingController) updateUser(c *gin.Context) {
 	if err := a.settingService.VerifyTwoFactorCode(form.TwoFactorCode); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUserError"), err)
 		return
+	}
+	if managed && rosSyncCap {
+		if syncErr := a.routerOSNATService.SyncAdminCredentialsWithRouterOS(c.Request.Context(), form.NewUsername, form.NewPassword); syncErr != nil {
+			jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifyUserError"), syncErr)
+			return
+		}
+		_ = os.Setenv(config.AdminUsernameEnv, strings.TrimSpace(form.NewUsername))
+		_ = os.Setenv(config.AdminPasswordEnv, form.NewPassword)
 	}
 	err = a.userService.UpdateUser(user.Id, form.NewUsername, form.NewPassword)
 	if err == nil {
@@ -661,12 +718,69 @@ func (a *SettingController) routerosDiagnostics(c *gin.Context) {
 }
 
 func (a *SettingController) syncRouterosServices(c *gin.Context) {
-	synced, err := a.routerOSNATService.SyncServicePorts(c.Request.Context(), bindSyncRouterosNatOverride(c))
+	var extra struct {
+		OldWebPort int `json:"oldWebPort" form:"oldWebPort"`
+		OldSubPort int `json:"oldSubPort" form:"oldSubPort"`
+	}
+	override := bindSyncRouterosNatOverride(c)
+	_ = c.ShouldBind(&extra)
+	if extra.OldWebPort == 0 {
+		if q := strings.TrimSpace(c.Query("oldWebPort")); q != "" {
+			if p, err := strconv.Atoi(q); err == nil {
+				extra.OldWebPort = p
+			}
+		}
+	}
+	if extra.OldSubPort == 0 {
+		if q := strings.TrimSpace(c.Query("oldSubPort")); q != "" {
+			if p, err := strconv.Atoi(q); err == nil {
+				extra.OldSubPort = p
+			}
+		}
+	}
+	synced, err := a.routerOSNATService.SyncServicePorts(c.Request.Context(), override)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	jsonMsgObj(c, I18nWeb(c, "pages.settings.routerosNatServicesSyncSuccess"), gin.H{"synced": synced}, nil)
+	var staleRules []routeros.StaleNATRule
+	seenIDs := map[string]bool{}
+	for _, oldPort := range []int{extra.OldWebPort, extra.OldSubPort} {
+		if oldPort <= 0 {
+			continue
+		}
+		if found, findErr := a.routerOSNATService.FindStaleContainerPortRules(c.Request.Context(), oldPort); findErr == nil {
+			for _, rule := range found {
+				if !seenIDs[rule.ID] {
+					seenIDs[rule.ID] = true
+					staleRules = append(staleRules, rule)
+				}
+			}
+		}
+	}
+	if staleRules == nil {
+		staleRules = []routeros.StaleNATRule{}
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.settings.routerosNatServicesSyncSuccess"), gin.H{
+		"synced":            synced,
+		"staleOldPortRules": staleRules,
+	}, nil)
+}
+
+func (a *SettingController) removeStaleNatRule(c *gin.Context) {
+	var body struct {
+		ID   string `json:"id" form:"id"`
+		Port int    `json:"port" form:"port"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.routerOSNATService.RemoveStaleContainerPortRule(c.Request.Context(), body.ID, body.Port); err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.routerosStaleNatRemoved"), nil)
 }
 
 func (a *SettingController) routerosUpdateInfo(c *gin.Context) {
@@ -752,4 +866,20 @@ func (a *SettingController) acmeRenew(c *gin.Context) {
 		return
 	}
 	jsonMsgObj(c, I18nWeb(c, "pages.settings.acmeRenewSuccess"), resp, nil)
+}
+
+func (a *SettingController) acmeDelete(c *gin.Context) {
+	var body struct {
+		Domain string `json:"domain" form:"domain"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	resp, err := a.acmePanelService.Delete(body.Domain)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.settings.acmeDeleteSuccess"), resp, nil)
 }

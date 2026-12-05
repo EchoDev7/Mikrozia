@@ -19,7 +19,7 @@ browser in full.
 | `webCertFile` / `webKeyFile` | _(none)_       | TLS certificate + key. When both are set, the panel serves **HTTPS**.   |
 | `sessionMaxAge`     | `360`                   | Session lifetime in **minutes** (default 6 hours).                      |
 | `trustedProxyCIDRs` | `127.0.0.1/32,::1/128`  | IPs/CIDRs whose forwarded headers (real client IP) are trusted. A custom value also controls forwarded host and scheme in subscription links; include the subscription proxy or set `subURI` to override those links. |
-| `panelOutbound`     | _(none)_                | Route the panel's own egress (Telegram, subscription fetches) through a named Xray outbound. |
+| `panelOutbound`     | _(none)_                | Route the panel's own egress (`Telegram`, subscription fetches, `Docker Hub` update checks, and `ACME` issuance) through a named Xray outbound (with a `Test Outbound` button; `RouterOS API` always stays direct on the local container gateway). |
 
 After changing the port or base path, the panel URL becomes
 `http(s)://<server>:<port><web-base-path>`. You can preset the base path on first
@@ -45,17 +45,19 @@ obtained yourself. You can also terminate TLS at a
 | Setting          | Default                                          | Meaning                                                       |
 | ---------------- | ------------------------------------------------ | ------------------------------------------------------------- |
 | `pageSize`       | `25`                                             | Rows per page in lists (`0` disables pagination).             |
-| `expireDiff`     | `0`                                              | Days before expiry to start warning.                          |
-| `trafficDiff`    | `0`                                              | Percent of quota remaining at which to start warning.         |
+| `expireDiff`     | `0`                                              | **Days** before client expiry to start warning (`0` = disabled; quick presets `3`, `7`, and `14` days). |
+| `trafficDiff`    | `0`                                              | **Remaining traffic in gigabytes (`GB`)** at which to trigger a low-data warning (`0` = disabled; quick presets `1`, `5`, and `10 GB`). |
 | `remarkTemplate` | `{{INBOUND}}-{{EMAIL}}\|📊{{TRAFFIC_LEFT}}\|⏳{{DAYS_LEFT}}D` | Default client remark template (see [Share links](/docs/config/share-links#remark-template-variables)). |
 | `timeLocation`   | `Local`                                          | Time zone for stats and expiry.                               |
 | `datepicker`     | `gregorian`                                      | Calendar for date inputs (Gregorian or Jalali/Persian).       |
+
+The panel UI officially supports **English (`en-US`)** and **Persian (`fa-IR`)** with full right-to-left (`RTL`) layout support.
 
 ## Security & authentication
 
 Credentials, two-factor auth, the brute-force limiter, sessions, and LDAP are
 covered in [First login](/docs/guide/first-login) and
-[Security](/docs/operations/security). In short:
+[Panel Settings Part 1](/docs/panel-guide/06-settings-panel-acme-mcp). In short:
 
 - Passwords are stored as **bcrypt** hashes; changing them logs out all sessions.
 - **2FA (TOTP)** can be required at login.
@@ -63,15 +65,17 @@ covered in [First login](/docs/guide/first-login) and
 - API access uses **API tokens** managed under Panel Settings (see the
   [API reference](/docs/reference/api/api-tokens)).
 
-## Notifications & subscription
+## Notifications, MikroTik alerts & subscription
 
-These have their own settings groups and pages:
+The **`Notifications` (`General -> Notifications`)** tab displays a live status summary card for notification channels (`Telegram`, `Email`, `Discord`) and `RouterOS API` connectivity with quick jump links to each section. When **`RouterOS API`** is connected, **`CPU`** and **`RAM`** threshold alerts automatically monitor the **MikroTik RouterOS host itself** (falling back safely to container metrics if disconnected).
+
+These areas have their own dedicated guides:
 
 <Cards>
   <Card title="Telegram bot" href="/docs/operations/telegram-bot" description="Token, chat IDs, alerts, and reports." />
   <Card title="Discord bot" href="/docs/operations/discord-bot" description="Token, channel ID, and event alerts." />
+  <Card title="Automated MikroTik NAT" href="/docs/operations/routeros-nat" description="RouterOS API setup for NAT and live router CPU/RAM alerts." />
   <Card title="Subscription" href="/docs/config/subscription" description="Subscription server, formats, and paths." />
-  <Card title="Security" href="/docs/operations/security" description="2FA, IP limits, and hardening." />
 </Cards>
 
 <Callout type="info">

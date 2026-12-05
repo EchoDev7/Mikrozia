@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
@@ -56,17 +57,19 @@ describe('CertificatesPane', () => {
     const updateSetting = vi.fn();
 
     renderWithProviders(
-      <CertificatesPane
-        allSetting={
-          new AllSetting({
-            webCertFile: '/root/cert/panel.example.com/fullchain.pem',
-            webKeyFile: '/root/cert/panel.example.com/privkey.pem',
-            subCertFile: '/root/cert/panel.example.com/fullchain.pem',
-            subKeyFile: '/root/cert/panel.example.com/privkey.pem',
-          })
-        }
-        updateSetting={updateSetting}
-      />,
+      <MemoryRouter>
+        <CertificatesPane
+          allSetting={
+            new AllSetting({
+              webCertFile: '/root/cert/panel.example.com/fullchain.pem',
+              webKeyFile: '/root/cert/panel.example.com/privkey.pem',
+              subCertFile: '/root/cert/panel.example.com/fullchain.pem',
+              subKeyFile: '/root/cert/panel.example.com/privkey.pem',
+            })
+          }
+          updateSetting={updateSetting}
+        />
+      </MemoryRouter>,
     );
 
     await waitFor(() => {
@@ -137,17 +140,19 @@ describe('CertificatesPane', () => {
     });
 
     renderWithProviders(
-      <CertificatesPane
-        allSetting={
-          new AllSetting({
-            webCertFile: '/root/cert/panel.example.com/fullchain.pem',
-            webKeyFile: '/root/cert/panel.example.com/privkey.pem',
-            subCertFile: '/root/cert/sub.example.com/fullchain.pem',
-            subKeyFile: '/root/cert/sub.example.com/privkey.pem',
-          })
-        }
-        updateSetting={vi.fn()}
-      />,
+      <MemoryRouter>
+        <CertificatesPane
+          allSetting={
+            new AllSetting({
+              webCertFile: '/root/cert/panel.example.com/fullchain.pem',
+              webKeyFile: '/root/cert/panel.example.com/privkey.pem',
+              subCertFile: '/root/cert/sub.example.com/fullchain.pem',
+              subKeyFile: '/root/cert/sub.example.com/privkey.pem',
+            })
+          }
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
     );
 
     await waitFor(() => {

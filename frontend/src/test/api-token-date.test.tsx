@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AllSetting } from '@/models/setting';
@@ -31,7 +32,9 @@ describe('API token creation date', () => {
     });
 
     render(
-      <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />,
+      <MemoryRouter>
+        <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />
+      </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('tab', { name: /API Token/ }));
 
@@ -50,7 +53,9 @@ describe('API token creation date', () => {
     });
 
     render(
-      <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />,
+      <MemoryRouter>
+        <SecurityTab allSetting={{} as AllSetting} updateSetting={vi.fn()} saveSetting={vi.fn()} />
+      </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('tab', { name: /API Token/ }));
     fireEvent.click(await screen.findByRole('button', { name: /New token/ }));

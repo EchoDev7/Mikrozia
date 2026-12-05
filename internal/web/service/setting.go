@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -23,7 +24,9 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
+	"github.com/echodev7/mikrozia/v3/internal/routeros"
 	"github.com/echodev7/mikrozia/v3/internal/util/common"
+	ldaputil "github.com/echodev7/mikrozia/v3/internal/util/ldap"
 	"github.com/echodev7/mikrozia/v3/internal/util/netproxy"
 	"github.com/echodev7/mikrozia/v3/internal/util/random"
 	"github.com/echodev7/mikrozia/v3/internal/util/reflect_util"
@@ -694,6 +697,247 @@ func (s *SettingService) TestPanelOutbound(ctx context.Context) (*PanelOutboundT
 		}
 	}
 	return res, fmt.Errorf("outbound connectivity test failed: %v", lastErr)
+}
+
+// ExternalTrafficWebhookTestResult reports the outcome of probing the External Traffic Webhook endpoint.
+type ExternalTrafficWebhookTestResult struct {
+	URL         string `json:"url"`
+	StatusCode  int    `json:"statusCode"`
+	LatencyMs   int64  `json:"latencyMs"`
+	ViaOutbound bool   `json:"viaOutbound"`
+	OutboundTag string `json:"outboundTag,omitempty"`
+}
+
+// TestExternalTrafficWebhook validates the target URL against SSRF rules and sends
+// a safe sample POST payload using the panel's configured egress path.
+func (s *SettingService) TestExternalTrafficWebhook(ctx context.Context, rawURL string) (*ExternalTrafficWebhookTestResult, error) {
+	target := strings.TrimSpace(rawURL)
+	if target == "" {
+		saved, err := s.GetExternalTrafficInformURI()
+		if err != nil {
+			return nil, err
+		}
+		target = strings.TrimSpace(saved)
+	}
+	if target == "" {
+		return nil, common.NewError("webhook URL is required")
+	}
+	cleanURL, err := SanitizePublicHTTPURL(target, false)
+	if err != nil {
+		return nil, err
+	}
+
+	tag, _ := s.GetPanelOutbound()
+	tag = strings.TrimSpace(tag)
+	proxyURL := s.PanelEgressProxyURL()
+
+	payload, err := json.Marshal(map[string]any{
+		"test":            true,
+		"clientTraffics":  []any{},
+		"inboundTraffics": []any{},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cleanURL, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+	req.Header.Set("User-Agent", "Mikrozia-Traffic-Webhook")
+
+	client := s.NewProxiedHTTPClient(8 * time.Second)
+	start := time.Now()
+	resp, err := client.Do(req)
+	elapsed := time.Since(start).Milliseconds()
+
+	res := &ExternalTrafficWebhookTestResult{
+		URL:         cleanURL,
+		LatencyMs:   elapsed,
+		ViaOutbound: proxyURL != "",
+		OutboundTag: tag,
+	}
+	if err != nil {
+		return res, fmt.Errorf("webhook request failed: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	resp.Body.Close()
+	res.StatusCode = resp.StatusCode
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return res, fmt.Errorf("webhook returned HTTP %d", resp.StatusCode)
+	}
+	return res, nil
+}
+
+// ClockStatus reports the panel's active timezone and, when RouterOS API is connected,
+// the live MikroTik router clock and timezone from /system/clock/print.
+type ClockStatus struct {
+	PanelTimeZone         string `json:"panelTimeZone"`
+	PanelTime             string `json:"panelTime"`
+	ContainerZone         string `json:"containerZone"`
+	RouterOSReady         bool   `json:"routerosReady"`
+	RouterOSDate          string `json:"routerosDate,omitempty"`
+	RouterOSTime          string `json:"routerosTime,omitempty"`
+	RouterOSTimeZone      string `json:"routerosTimeZone,omitempty"`
+	RouterOSGmtOffset     string `json:"routerosGmtOffset,omitempty"`
+	RouterOSTimeZoneValid bool   `json:"routerosTimeZoneValid"`
+}
+
+func (s *SettingService) GetClockStatus(ctx context.Context) *ClockStatus {
+	configuredTZ, _ := s.getString("timeLocation")
+	if strings.TrimSpace(configuredTZ) == "" {
+		configuredTZ = defaultValueMap["timeLocation"]
+	}
+	loc, err := s.GetTimeLocation()
+	if err != nil || loc == nil {
+		loc = time.Local
+	}
+	now := time.Now()
+	containerZone, _ := now.Local().Zone()
+	if containerZone == "" {
+		containerZone = time.Local.String()
+	}
+
+	out := &ClockStatus{
+		PanelTimeZone: configuredTZ,
+		PanelTime:     now.In(loc).Format("2006-01-02 15:04:05"),
+		ContainerZone: containerZone,
+	}
+
+	cfg := resolveRouterOSAPIConfig()
+	if cfg.State != "configured" || cfg.Host == "" || cfg.Port <= 0 || cfg.Username == "" || cfg.Password == "" {
+		return out
+	}
+
+	clockCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	snap := (routeros.Client{}).GetSystemClock(clockCtx, routeros.NATConnConfig{
+		Host:     cfg.Host,
+		Port:     cfg.Port,
+		Username: cfg.Username,
+		Password: cfg.Password,
+	})
+	if snap.State != "ok" {
+		return out
+	}
+	out.RouterOSReady = true
+	out.RouterOSDate = snap.Date
+	out.RouterOSTime = snap.Time
+	out.RouterOSTimeZone = snap.TimeZoneName
+	out.RouterOSGmtOffset = snap.GmtOffset
+	if snap.TimeZoneName != "" && !strings.EqualFold(snap.TimeZoneName, "manual") {
+		if _, loadErr := time.LoadLocation(snap.TimeZoneName); loadErr == nil {
+			out.RouterOSTimeZoneValid = true
+		}
+	}
+	return out
+}
+
+// LdapTestRequest allows testing unsaved LDAP form values before committing to the database.
+type LdapTestRequest struct {
+	Host               string `json:"ldapHost" form:"ldapHost"`
+	Port               int    `json:"ldapPort" form:"ldapPort"`
+	UseTLS             bool   `json:"ldapUseTLS" form:"ldapUseTLS"`
+	InsecureSkipVerify bool   `json:"ldapInsecureSkipVerify" form:"ldapInsecureSkipVerify"`
+	BindDN             string `json:"ldapBindDN" form:"ldapBindDN"`
+	Password           string `json:"ldapPassword" form:"ldapPassword"`
+	ClearPassword      bool   `json:"clearLdapPassword" form:"clearLdapPassword"`
+	BaseDN             string `json:"ldapBaseDN" form:"ldapBaseDN"`
+	UserFilter         string `json:"ldapUserFilter" form:"ldapUserFilter"`
+	UserAttr           string `json:"ldapUserAttr" form:"ldapUserAttr"`
+	VlessField         string `json:"ldapVlessField" form:"ldapVlessField"`
+	FlagField          string `json:"ldapFlagField" form:"ldapFlagField"`
+	TruthyValues       string `json:"ldapTruthyValues" form:"ldapTruthyValues"`
+	InvertFlag         bool   `json:"ldapInvertFlag" form:"ldapInvertFlag"`
+}
+
+// LdapTestResult reports the outcome of testing LDAP bind + search connectivity.
+type LdapTestResult struct {
+	MatchedUsers int   `json:"matchedUsers"`
+	EnabledUsers int   `json:"enabledUsers"`
+	LatencyMs    int64 `json:"latencyMs"`
+}
+
+// TestLdapConnection dials the LDAP server, binds, and runs the configured user search.
+func (s *SettingService) TestLdapConnection(req *LdapTestRequest) (*LdapTestResult, error) {
+	if req == nil {
+		req = &LdapTestRequest{}
+	}
+	host := strings.TrimSpace(req.Host)
+	if host == "" {
+		host, _ = s.GetLdapHost()
+		host = strings.TrimSpace(host)
+	}
+	if host == "" {
+		return nil, common.NewError("LDAP host is required")
+	}
+	port := req.Port
+	if port <= 0 {
+		port, _ = s.GetLdapPort()
+	}
+	if port <= 0 || port > 65535 {
+		return nil, common.NewError("LDAP port must be between 1 and 65535")
+	}
+	baseDN := strings.TrimSpace(req.BaseDN)
+	if baseDN == "" {
+		baseDN, _ = s.GetLdapBaseDN()
+		baseDN = strings.TrimSpace(baseDN)
+	}
+	if baseDN == "" {
+		return nil, common.NewError("LDAP Base DN is required")
+	}
+	password := req.Password
+	if password == "" && !req.ClearPassword {
+		password, _ = s.GetLdapPassword()
+	}
+	flagField := strings.TrimSpace(req.FlagField)
+	if flagField == "" {
+		flagField = strings.TrimSpace(req.VlessField)
+	}
+	truthyRaw := strings.TrimSpace(req.TruthyValues)
+	if truthyRaw == "" {
+		truthyRaw = defaultValueMap["ldapTruthyValues"]
+	}
+	var truthyVals []string
+	for _, part := range strings.Split(truthyRaw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			truthyVals = append(truthyVals, v)
+		}
+	}
+
+	cfg := ldaputil.Config{
+		Host:               host,
+		Port:               port,
+		UseTLS:             req.UseTLS,
+		InsecureSkipVerify: req.InsecureSkipVerify,
+		BindDN:             strings.TrimSpace(req.BindDN),
+		Password:           password,
+		BaseDN:             baseDN,
+		UserFilter:         strings.TrimSpace(req.UserFilter),
+		UserAttr:           strings.TrimSpace(req.UserAttr),
+		FlagField:          flagField,
+		TruthyVals:         truthyVals,
+		Invert:             req.InvertFlag,
+	}
+
+	start := time.Now()
+	flags, err := ldaputil.FetchVlessFlags(cfg)
+	elapsed := time.Since(start).Milliseconds()
+	if err != nil {
+		return &LdapTestResult{LatencyMs: elapsed}, err
+	}
+	enabledCount := 0
+	for _, en := range flags {
+		if en {
+			enabledCount++
+		}
+	}
+	return &LdapTestResult{
+		MatchedUsers: len(flags),
+		EnabledUsers: enabledCount,
+		LatencyMs:    elapsed,
+	}, nil
 }
 
 func (s *SettingService) GetTgBotAPIServer() (string, error) {

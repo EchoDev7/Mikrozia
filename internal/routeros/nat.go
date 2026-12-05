@@ -411,6 +411,123 @@ func (c Client) ListManagedNATRules(parent context.Context, cfg NATConnConfig) (
 	return out, "ok"
 }
 
+// StaleNATRule describes an unmarked RouterOS dst-nat rule still forwarding a port
+// to the Mikrozia container IP (for example an old manual panel port rule after a port change).
+type StaleNATRule struct {
+	ID        string `json:"id"`
+	DstPort   int    `json:"dstPort"`
+	ToAddress string `json:"toAddress"`
+	ToPort    string `json:"toPort,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+}
+
+// FindUnmarkedContainerPortRules queries /ip/firewall/nat/print (read-only) for enabled
+// unmarked TCP dst-nat rules forwarding dstPort to targetIP.
+func (c Client) FindUnmarkedContainerPortRules(parent context.Context, cfg NATConnConfig, targetIP string, dstPort int) ([]StaleNATRule, string) {
+	cleanIP, ok := ValidatePrivateIPv4(targetIP)
+	if !ok || dstPort < 1 || dstPort > 65535 {
+		return nil, "invalid_configuration"
+	}
+	conn, r, state := c.dialAndLoginNAT(parent, cfg)
+	if state != "ok" {
+		return nil, state
+	}
+	defer conn.Close()
+
+	if writeSentence(conn, []string{
+		"/ip/firewall/nat/print",
+		"=.proplist=.id,chain,action,protocol,dst-port,to-addresses,to-ports,disabled,comment",
+	}) != nil {
+		return nil, "unreachable"
+	}
+	state, rows := readNATRecords(r)
+	if state != "ok" {
+		return nil, state
+	}
+	portStr := strconv.Itoa(dstPort)
+	var out []StaleNATRule
+	for _, row := range rows {
+		rowDisabled := row["disabled"] == "true" || row["disabled"] == "yes"
+		if rowDisabled {
+			continue
+		}
+		if strings.HasPrefix(row["comment"], ManagedNATCommentPrefix) ||
+			strings.HasPrefix(row["comment"], ManagedServiceCommentPrefix) {
+			continue
+		}
+		if row["chain"] == "dstnat" &&
+			row["action"] == "dst-nat" &&
+			strings.EqualFold(row["protocol"], "tcp") &&
+			strings.TrimSpace(row["to-addresses"]) == cleanIP &&
+			strings.TrimSpace(row["dst-port"]) == portStr {
+			out = append(out, StaleNATRule{
+				ID:        row[".id"],
+				DstPort:   dstPort,
+				ToAddress: cleanIP,
+				ToPort:    strings.TrimSpace(row["to-ports"]),
+				Comment:   strings.TrimSpace(row["comment"]),
+			})
+		}
+	}
+	return out, "ok"
+}
+
+// RemoveUnmarkedContainerPortRule deletes a single operator-confirmed unmarked dst-nat rule
+// only after re-verifying that its .id, targetIP, and dstPort still match exactly.
+func (c Client) RemoveUnmarkedContainerPortRule(parent context.Context, cfg NATConnConfig, ruleID, targetIP string, expectedPort int) NATReconcileResult {
+	ruleID = strings.TrimSpace(ruleID)
+	cleanIP, ok := ValidatePrivateIPv4(targetIP)
+	if ruleID == "" || !ok || expectedPort < 1 || expectedPort > 65535 {
+		return NATReconcileResult{State: "invalid_configuration", Detail: "invalid rule ID, target IP, or port"}
+	}
+	conn, r, state := c.dialAndLoginNAT(parent, cfg)
+	if state != "ok" {
+		return NATReconcileResult{State: state}
+	}
+	defer conn.Close()
+
+	if writeSentence(conn, []string{
+		"/ip/firewall/nat/print",
+		"=.proplist=.id,chain,action,protocol,dst-port,to-addresses,disabled,comment",
+	}) != nil {
+		return NATReconcileResult{State: "unreachable"}
+	}
+	state, rows := readNATRecords(r)
+	if state != "ok" {
+		return NATReconcileResult{State: state}
+	}
+	portStr := strconv.Itoa(expectedPort)
+	matched := false
+	for _, row := range rows {
+		if row[".id"] != ruleID {
+			continue
+		}
+		if strings.HasPrefix(row["comment"], ManagedNATCommentPrefix) ||
+			strings.HasPrefix(row["comment"], ManagedServiceCommentPrefix) {
+			return NATReconcileResult{State: "conflict", Detail: "refusing to remove a Mikrozia-managed rule via stale-rule endpoint"}
+		}
+		if row["chain"] == "dstnat" &&
+			row["action"] == "dst-nat" &&
+			strings.EqualFold(row["protocol"], "tcp") &&
+			strings.TrimSpace(row["to-addresses"]) == cleanIP &&
+			strings.TrimSpace(row["dst-port"]) == portStr {
+			matched = true
+		}
+		break
+	}
+	if !matched {
+		return NATReconcileResult{State: "not_found", Detail: "matching stale dst-nat rule not found on RouterOS"}
+	}
+	if writeSentence(conn, []string{"/ip/firewall/nat/remove", "=.id=" + ruleID}) != nil {
+		return NATReconcileResult{State: "unreachable"}
+	}
+	st, _, detail := readCommandResult(r)
+	if st != "ok" {
+		return NATReconcileResult{State: st, Detail: detail}
+	}
+	return NATReconcileResult{State: "ok", Removed: 1}
+}
+
 // ReconcileServiceNAT reconciles one Mikrozia-owned service NAT rule (panel or sub)
 // marked with comment="mikrozia:managed:service:<name>".
 func (c Client) ReconcileServiceNAT(parent context.Context, cfg NATConnConfig, serviceName string, port int, targetIP, inInterface string, disabled bool) NATReconcileResult {
@@ -629,11 +746,19 @@ func (c Client) RunDiagnostics(parent context.Context, cfg NATConnConfig, target
 		}
 	}
 
-	// 4 & 5. Masquerade check + inbound port conflict check
-	if writeSentence(conn, []string{"/ip/firewall/nat/print", "=.proplist=.id,chain,action,protocol,dst-port,disabled,comment"}) == nil {
+	// 4 & 5. Masquerade check + inbound port conflict check + unused container dst-nat check
+	if writeSentence(conn, []string{"/ip/firewall/nat/print", "=.proplist=.id,chain,action,protocol,dst-port,to-addresses,disabled,comment"}) == nil {
 		if st, rows := readNATRecords(r); st == "ok" {
 			hasMasq := false
 			var conflicts []string
+			var stalePorts []string
+			activePorts := map[int]bool{}
+			for _, ib := range inbounds {
+				if ib.Port > 0 {
+					activePorts[ib.Port] = true
+				}
+			}
+			diagTargetIP, _ := ValidatePrivateIPv4(targetIP)
 			for _, row := range rows {
 				rowDisabled := row["disabled"] == "true" || row["disabled"] == "yes"
 				if rowDisabled {
@@ -646,8 +771,20 @@ func (c Client) RunDiagnostics(parent context.Context, cfg NATConnConfig, target
 					!strings.HasPrefix(row["comment"], ManagedNATCommentPrefix) &&
 					!strings.HasPrefix(row["comment"], ManagedServiceCommentPrefix) {
 					for _, ib := range inbounds {
+						if ib.InboundID <= 0 {
+							continue
+						}
 						if strings.EqualFold(row["protocol"], ib.Protocol) && row["dst-port"] == strconv.Itoa(ib.Port) {
 							conflicts = append(conflicts, fmt.Sprintf("#%d (%s/%d)", ib.InboundID, ib.Protocol, ib.Port))
+						}
+					}
+					if diagTargetIP != "" && row["action"] == "dst-nat" && strings.TrimSpace(row["to-addresses"]) == diagTargetIP {
+						if p, err := strconv.Atoi(strings.TrimSpace(row["dst-port"])); err == nil && p > 0 && !activePorts[p] {
+							proto := strings.ToLower(strings.TrimSpace(row["protocol"]))
+							if proto == "" {
+								proto = "tcp"
+							}
+							stalePorts = append(stalePorts, fmt.Sprintf("%s/%d", proto, p))
 						}
 					}
 				}
@@ -661,6 +798,11 @@ func (c Client) RunDiagnostics(parent context.Context, cfg NATConnConfig, target
 				checks = append(checks, DiagnosticCheck{Key: "conflicts", Status: "ok", Detail: "No port conflicts with manual RouterOS dstnat rules"})
 			} else {
 				checks = append(checks, DiagnosticCheck{Key: "conflicts", Status: "warn", Detail: "Manual dstnat conflict on: " + strings.Join(conflicts, ", ")})
+			}
+			if len(stalePorts) == 0 {
+				checks = append(checks, DiagnosticCheck{Key: "stale_nat", Status: "ok", Detail: "No unused manual dst-nat rules pointing to the container"})
+			} else {
+				checks = append(checks, DiagnosticCheck{Key: "stale_nat", Status: "warn", Detail: "Unused manual dst-nat rules still forwarding to container: " + strings.Join(stalePorts, ", ")})
 			}
 		}
 	}

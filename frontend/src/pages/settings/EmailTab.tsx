@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Input, InputNumber, Select, Space, Switch, Tabs } from 'antd';
+import { Alert, Button, Input, InputNumber, Select, Space, Switch, Tabs, Typography } from 'antd';
 import { MailOutlined, SendOutlined, SettingOutlined } from '@ant-design/icons';
 import { HttpUtil } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
@@ -63,6 +63,13 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
           ),
           children: (
             <>
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('pages.settings.smtpSetupGuideTitle')}
+                description={t('pages.settings.smtpSetupGuideDesc')}
+              />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.smtpEnable')}
@@ -80,6 +87,8 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 description={t('pages.settings.smtpHostDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.smtpHost}
                   placeholder="smtp.gmail.com"
                   onChange={(e) => updateSetting({ smtpHost: e.target.value })}
@@ -107,6 +116,8 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 description={t('pages.settings.smtpUsernameDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.smtpUsername}
                   placeholder="user@gmail.com"
                   onChange={(e) => updateSetting({ smtpUsername: e.target.value })}
@@ -138,6 +149,8 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 description={t('pages.settings.smtpFromDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.smtpFrom}
                   placeholder="user@gmail.com"
                   onChange={(e) => updateSetting({ smtpFrom: e.target.value })}
@@ -150,6 +163,8 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 description={t('pages.settings.smtpFromNameDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.smtpFromName}
                   placeholder="mikrozia"
                   onChange={(e) => updateSetting({ smtpFromName: e.target.value })}
@@ -162,6 +177,8 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 description={t('pages.settings.smtpToDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.smtpTo}
                   placeholder="admin@example.com, ops@example.com"
                   onChange={(e) => updateSetting({ smtpTo: e.target.value })}
@@ -186,14 +203,20 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
               </SettingListItem>
 
               <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 16 }}>
-                <Button
-                  type="primary"
-                  icon={<SendOutlined aria-hidden />}
-                  loading={testLoading}
-                  onClick={handleTestSmtp}
-                >
-                  {t('pages.settings.testSmtp')}
-                </Button>
+                <Space wrap size={8}>
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined aria-hidden />}
+                    loading={testLoading}
+                    disabled={!allSetting.smtpEnable}
+                    onClick={handleTestSmtp}
+                  >
+                    {t('pages.settings.testSmtp')}
+                  </Button>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgBotSaveBeforeTestHint')}
+                  </Typography.Text>
+                </Space>
                 {testResult && (
                   <Alert
                     type={testResult.success ? 'success' : 'error'}
@@ -229,7 +252,12 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 title={t('pages.settings.smtpEventBusNotify')}
                 description={t('pages.settings.smtpEventBusNotifyDesc')}
               >
-                <EmailNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  <EmailNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgRouterosCpuMemNote')}
+                  </Typography.Text>
+                </Space>
               </SettingListItem>
             </>
           ),

@@ -133,14 +133,17 @@ export default function TwoFactorModal({
                 errorLevel="L"
                 title={t('copy')}
               />
-              <span className="qr-token">{token}</span>
+              <span className="qr-token" dir="ltr">
+                {token}
+              </span>
             </div>
             <Divider />
             <p>{t('pages.settings.security.twoFactorModalSecondStep')}</p>
             <Input
+              dir="ltr"
+              style={{ width: '100%', direction: 'ltr', textAlign: 'left' }}
               value={enteredCode}
               onChange={(e) => setEnteredCode(e.target.value)}
-              style={{ width: '100%' }}
               aria-label={t('twoFactorCode')}
             />
           </>
@@ -148,9 +151,10 @@ export default function TwoFactorModal({
           <>
             <p>{description}</p>
             <Input
+              dir="ltr"
+              style={{ width: '100%', direction: 'ltr', textAlign: 'left' }}
               value={enteredCode}
               onChange={(e) => setEnteredCode(e.target.value)}
-              style={{ width: '100%' }}
               aria-label={t('twoFactorCode')}
             />
           </>

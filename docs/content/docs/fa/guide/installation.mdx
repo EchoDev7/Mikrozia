@@ -348,13 +348,13 @@ flowchart TD
 - **روش سریع (باز برای تست اولیه روی `IP` پابلیک روتر):** اگر `IP` شما تغییر می‌کند و می‌خواهید فعلاً پنل را با `IP` پابلیک باز کنید (پس از ورود حتماً در پنل `TLS` و `Web Base Path` تنظیم کنید):
 
 ```text
-/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="[Mikrozia:operator] Panel public port forward"
+/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2053 action=dst-nat to-addresses=172.16.10.2 to-ports=2053 comment="mikrozia:managed:service:panel"
 ```
 
 - **پورت سرور اشتراک (`Subscription` روی `2096/TCP`):** برای اینکه کاربران بتوانند لینک ساب خود را دریافت کنند:
 
 ```text
-/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="[Mikrozia:operator] Subscription port forward"
+/ip/firewall/nat/add chain=dstnat dst-address-type=local protocol=tcp dst-port=2096 action=dst-nat to-addresses=172.16.10.2 to-ports=2096 comment="mikrozia:managed:service:sub"
 ```
 
 *(نکته مهم: استفاده از `dst-address-type=local` بدون `in-interface` باعث می‌شود رول روی همه مدل‌های `CHR` و `RouterBOARD` فارغ از نام اینترفیس `WAN` (یا `bridge` / `pppoe`) کار کند و ترافیک خروجی کاربران را هم دچار تداخل نکند. اگر در زنجیره `chain=forward` فایروال روتر خودتان یک رول نهایی `drop` دارید، رول‌های اجازه زیر را بالای آن `drop` اضافه کنید تا ترافیک عبور کند:)*

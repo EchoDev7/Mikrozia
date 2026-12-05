@@ -59,12 +59,12 @@ Open `Panel Settings` from the left sidebar and switch to the `RouterOS NAT` tab
 | `RouterOS API Host` | Router `IP` address that the container connects to for the `API` (`VETH` gateway) | `172.16.10.1` |
 | `RouterOS API Port` | Port of the `api` service on `RouterOS` | `8728` (default) |
 | `RouterOS API Username` | Username you created on the router in Step 1 | `mikrozia-nat` |
-| `RouterOS API Password` | Password for the `API` user (includes `Show` and `Clear` buttons) | The password set in `/user/add` |
+| `RouterOS API Password` | Password for the `API` user (displays a `Saved` badge when stored, plus `Show` and `Clear` buttons) | The password set in `/user/add` |
 | `Container Target IP` | Internal `IP` address of the `Mikrozia` container where `dst-nat` traffic is forwarded | `172.16.10.2` (use the `Auto-Detect` button) |
 | `In-Interface (Optional)` | Incoming internet (`WAN`) interface name to scope the `NAT` rules | `ether1` or `pppoe-out1` (has `Auto-Detect`) |
 | `Container Comment (Optional)` | Container name or comment in `RouterOS` for accurate detection in the `Updates` tab | e.g., `mikrozia` (leave blank if unused) |
-| `Manage Panel & Subscription Ports (NAT)` | When enabled, the panel port and `Subscription` port are also automatically `NAT`-mapped | Enable if you need external access |
-| `Test Connection` | Live check of the `RouterOS API` connection and user permissions | Always run before saving and syncing |
+| `Manage Panel & Subscription Ports (NAT)` | When enabled, the panel port and `Subscription` port are also automatically `NAT`-mapped (and auto-synced whenever the subscription port changes on `Save`) | Enable if you need external access |
+| `Test Connection` | Live check of the `RouterOS API` connection and user permissions (works with current form values even before saving) | Always run before saving and syncing |
 | `Sync All Inbounds` | Manually sync all currently active `Inbounds` to the router | Run once after initial setup |
 | `Sync Panel & Sub Ports` | Immediately sync the panel port and subscription port in `RouterOS` | Click after changing the panel or sub port |
 
@@ -102,7 +102,7 @@ Clicking `Run Pre-flight Diagnostics` checks all router and container prerequisi
 | --- | --- | --- |
 | `System & Hardware Health` | `RouterOS Free Disk Space`, `Connection Tracking Table`, `Hardware Health` | Prevents running out of router disk space or exhausting the `Conntrack` table |
 | `Container Networking` | `Container VETH Interface`, `Container Gateway IP`, `Outbound Masquerade Rule` | Confirms healthy network connectivity between the container and router |
-| `Ports & Built-in Services` | `Inbound Port Conflicts`, `RouterOS Built-in Services (/ip/service)` | Detects port conflicts between `Inbounds` and built-in MikroTik services like `www-ssl` or `winbox` |
+| `Ports & Built-in Services` | `Inbound Port Conflicts`, `Unused Manual Container NAT Rules`, `RouterOS Built-in Services (/ip/service)` | Detects port conflicts with built-in MikroTik services and flags unused manual `dst-nat` rules still forwarding old ports to the container IP |
 
 ---
 
@@ -113,11 +113,11 @@ Because `RootFS` is immutable in `RouterOS`, software updates are performed by r
 | Section | Beginner-Friendly Explanation | Recommendation & Real Example |
 | --- | --- | --- |
 | `Check Docker Hub` | Queries `Docker Hub` for the latest `echodev7/mikrozia` release | Run whenever a new version is announced |
-| `Current Version` / `Latest on Docker Hub` | Compares your running version with the latest official release | e.g., `v2.5.0-mikrozia` |
+| `Current Version` / `Latest on Docker Hub` | Compares your running version with the latest official release | e.g., `v2.7.0-mikrozia` |
 | `Published Architectures` | Supported CPU architectures (`arm64`, `amd64`, `arm/v7`) | Verify compatibility with your router CPU |
 | `Free Disk Space` | Checks available router storage for downloading the new image | Check before pulling a new image |
 | Remove previous stopped container option | Check `Automatically remove the previous stopped container...` to avoid doubling disk usage | Helpful on routers with limited storage |
-| `Download & Stage New Version` | Prepares the commands and steps to pull the new image | Follow the [Update & Uninstall Guide](/docs/guide/update-uninstall) |
+| 3-step update pipeline (`Check` -> `Download & Stage` -> `Activate & Switch`) | Safely downloads, stages, and activates the new image with strict locking and an automatic cutover countdown | Follow the [Update & Uninstall Guide](/docs/guide/update-uninstall) |
 | `Ready-to-Copy RouterOS Update Commands` | Expandable section with ready-to-paste update commands for the `RouterOS` terminal | No manual typing required |
 
 ---

@@ -190,6 +190,27 @@ export default function AppSidebar() {
         label: t('pages.settings.panelSettings'),
       },
       {
+        key: '/settings#subscription',
+        icon: <CloudServerOutlined aria-hidden />,
+        label: t('pages.settings.subSettings'),
+      },
+    ];
+    if (showSubFormats) {
+      children.push({
+        key: '/settings#subscription-formats',
+        icon: <CodeOutlined aria-hidden />,
+        label: t('menu.subFormats'),
+      });
+    }
+    if (showSubBalancers) {
+      children.push({
+        key: '/settings#subscription-balancers',
+        icon: <ApartmentOutlined aria-hidden />,
+        label: t('pages.settings.subBalancers.menu'),
+      });
+    }
+    children.push(
+      {
         key: '/settings#security',
         icon: <SafetyOutlined aria-hidden />,
         label: t('pages.settings.securitySettings'),
@@ -214,26 +235,7 @@ export default function AppSidebar() {
         icon: <DiscordOutlined aria-hidden />,
         label: t('pages.settings.discordSettings'),
       },
-      {
-        key: '/settings#subscription',
-        icon: <CloudServerOutlined aria-hidden />,
-        label: t('pages.settings.subSettings'),
-      },
-    ];
-    if (showSubFormats) {
-      children.push({
-        key: '/settings#subscription-formats',
-        icon: <CodeOutlined aria-hidden />,
-        label: t('menu.subFormats'),
-      });
-    }
-    if (showSubBalancers) {
-      children.push({
-        key: '/settings#subscription-balancers',
-        icon: <ApartmentOutlined aria-hidden />,
-        label: t('pages.settings.subBalancers.menu'),
-      });
-    }
+    );
     return children;
   }, [t, showSubFormats, showSubBalancers]);
 

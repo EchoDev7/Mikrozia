@@ -134,6 +134,8 @@ export function NotifyTimeField({
       )}
       {state.mode === 'custom' && (
         <Input
+          dir="ltr"
+          style={{ direction: 'ltr', textAlign: 'left' }}
           value={state.custom}
           placeholder="0 30 8 * * *"
           onChange={(e) => update({ custom: e.target.value })}

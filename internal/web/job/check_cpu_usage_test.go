@@ -102,3 +102,52 @@ func TestCheckCpuJobRunDoesNotBlockForTheSamplePeriod(t *testing.T) {
 		t.Fatal("CheckCpuJob.Run still blocking after 5s; it must read CPU time since its previous run")
 	}
 }
+
+func TestCheckCpuAndMemJobsPreferRouterOSMetrics(t *testing.T) {
+	bus := eventbus.New(0)
+	t.Cleanup(bus.Stop)
+	cpuGot := make(chan float64, 1)
+	memGot := make(chan float64, 1)
+	bus.Subscribe("test-ros", func(e eventbus.Event) {
+		switch e.Type {
+		case eventbus.EventCPUHigh:
+			cpuGot <- e.Data.(*eventbus.SystemMetricData).Percent
+		case eventbus.EventMemoryHigh:
+			memGot <- e.Data.(*eventbus.SystemMetricData).Percent
+		}
+	})
+	prevBus := EventBus
+	EventBus = bus
+	t.Cleanup(func() { EventBus = prevBus })
+
+	cpuJob := &CheckCpuJob{
+		readRouterOS: func() (float64, bool) { return 88, true },
+		readTimes: func(bool) ([]cpu.TimesStat, error) {
+			t.Fatal("gopsutil cpu.Times must not be called when RouterOS API metric is available")
+			return nil, nil
+		},
+	}
+	memJob := &CheckMemJob{
+		readRouterOS: func() (float64, bool) { return 72.5, true },
+	}
+
+	cpuJob.Run()
+	memJob.Run()
+
+	select {
+	case p := <-cpuGot:
+		if p != 88 {
+			t.Fatalf("cpu.high = %v%%, want 88%%", p)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected cpu.high from RouterOS metric")
+	}
+	select {
+	case p := <-memGot:
+		if p != 72.5 {
+			t.Fatalf("memory.high = %v%%, want 72.5%%", p)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected memory.high from RouterOS metric")
+	}
+}

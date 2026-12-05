@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import {
   Alert,
   Button,
@@ -13,9 +14,10 @@ import {
   Switch,
   Tabs,
   Tag,
+  Typography,
   message,
 } from 'antd';
-import { ApiOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
+import { ApiOutlined, CopyOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
 import { ClipboardManager, HttpUtil, IntlUtil, RandomUtil } from '@/utils';
 import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
@@ -44,6 +46,8 @@ interface ApiTokenRow {
 interface AdminCredentialState {
   source: string;
   managed: boolean;
+  routerosSyncCap?: boolean;
+  canEdit?: boolean;
 }
 
 interface SecurityTabProps {
@@ -80,6 +84,7 @@ const TFA_INITIAL: TfaState = {
 
 export default function SecurityTab({ allSetting, updateSetting, saveSetting }: SecurityTabProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const uid = useId();
   const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
@@ -315,6 +320,38 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
     }
   }
 
+  const mcpEndpointUrl = useMemo(() => {
+    const base = window.X_UI_BASE_PATH || '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${window.location.origin}${normalizedBase}panel/api/mcp`;
+  }, []);
+
+  const mcpJsonConfig = useMemo(
+    () =>
+      JSON.stringify(
+        {
+          mcpServers: {
+            mikrozia: {
+              url: mcpEndpointUrl,
+              headers: {
+                Authorization: 'Bearer YOUR_MIKROZIA_API_TOKEN',
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    [mcpEndpointUrl],
+  );
+
+  const canEditCredentials = adminState ? (adminState.canEdit ?? !adminState.managed) : true;
+  const credentialFormReady =
+    Boolean(user.oldUsername.trim()) &&
+    Boolean(user.oldPassword) &&
+    Boolean(user.newUsername.trim()) &&
+    Boolean(user.newPassword);
+
   return (
     <>
       {messageContextHolder}
@@ -331,25 +368,55 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
             ),
             children: (
               <>
-                {adminState?.managed ? (
+                {!canEditCredentials ? (
                   <Alert
                     type="info"
                     showIcon
                     className="security-admin-managed"
-                    message={t('pages.settings.security.adminCredentialManagedTitle')}
+                    title={t('pages.settings.security.adminCredentialManagedTitle')}
                     description={
-                      <>
-                        <p>{t('pages.settings.security.adminCredentialManagedDescription')}</p>
-                        <p className="security-admin-managed-hint">
+                      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                        <div>{t('pages.settings.security.adminCredentialManagedDescription')}</div>
+                        <div className="security-admin-managed-hint">
                           {t('pages.settings.security.adminCredentialManagedHint')}
-                        </p>
-                      </>
+                        </div>
+                        <Space wrap size={8}>
+                          <Button
+                            size="small"
+                            type="primary"
+                            onClick={() => navigate('/settings#routeros-nat')}
+                          >
+                            {t('pages.settings.security.adminCredentialConnectApiBtn')}
+                          </Button>
+                          <Button
+                            size="small"
+                            icon={<CopyOutlined aria-hidden />}
+                            onClick={() =>
+                              void copyToken(
+                                '/container/envs/set [find key="MIKROZIA_ADMIN_PASSWORD"] value="NEW_STRONG_PASSWORD"\n/container/stop 0\n/container/start 0',
+                              )
+                            }
+                          >
+                            {t('pages.settings.security.adminCredentialCopyCmdBtn')}
+                          </Button>
+                        </Space>
+                      </Space>
                     }
                   />
                 ) : (
                   <>
+                    {adminState?.managed && adminState?.routerosSyncCap && (
+                      <Alert
+                        type="success"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t('pages.settings.security.adminCredentialRouterosSyncReady')}
+                      />
+                    )}
                     <SettingListItem paddings="small" title={t('pages.settings.oldUsername')}>
                       <Input
+                        dir="ltr"
+                        style={{ direction: 'ltr', textAlign: 'left' }}
                         value={user.oldUsername}
                         autoComplete="username"
                         onChange={(e) => updateUserField('oldUsername', e.target.value)}
@@ -357,6 +424,8 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     </SettingListItem>
                     <SettingListItem paddings="small" title={t('pages.settings.currentPassword')}>
                       <Input.Password
+                        dir="ltr"
+                        style={{ direction: 'ltr', textAlign: 'left' }}
                         value={user.oldPassword}
                         autoComplete="current-password"
                         onChange={(e) => updateUserField('oldPassword', e.target.value)}
@@ -364,12 +433,16 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     </SettingListItem>
                     <SettingListItem paddings="small" title={t('pages.settings.newUsername')}>
                       <Input
+                        dir="ltr"
+                        style={{ direction: 'ltr', textAlign: 'left' }}
                         value={user.newUsername}
                         onChange={(e) => updateUserField('newUsername', e.target.value)}
                       />
                     </SettingListItem>
                     <SettingListItem paddings="small" title={t('pages.settings.newPassword')}>
                       <Input.Password
+                        dir="ltr"
+                        style={{ direction: 'ltr', textAlign: 'left' }}
                         value={user.newPassword}
                         autoComplete="new-password"
                         onChange={(e) => updateUserField('newPassword', e.target.value)}
@@ -377,7 +450,12 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     </SettingListItem>
                     <div className="security-actions">
                       <Space style={{ padding: '0 20px' }}>
-                        <Button type="primary" loading={updating} onClick={onUpdateUserClick}>
+                        <Button
+                          type="primary"
+                          loading={updating}
+                          disabled={!credentialFormReady}
+                          onClick={onUpdateUserClick}
+                        >
                           {t('confirm')}
                         </Button>
                       </Space>
@@ -395,13 +473,30 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
               isMobile,
             ),
             children: (
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.security.twoFactorEnable')}
-                description={t('pages.settings.security.twoFactorEnableDesc')}
-              >
-                <Switch checked={allSetting.twoFactorEnable} onClick={toggleTwoFactor} />
-              </SettingListItem>
+              <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                <SettingListItem
+                  paddings="small"
+                  title={t('pages.settings.security.twoFactorEnable')}
+                  badge={
+                    <Tag color={allSetting.twoFactorEnable ? 'success' : 'default'}>
+                      {allSetting.twoFactorEnable ? t('enabled') : t('disabled')}
+                    </Tag>
+                  }
+                  description={t('pages.settings.security.twoFactorEnableDesc')}
+                >
+                  <Switch checked={allSetting.twoFactorEnable} onClick={toggleTwoFactor} />
+                </SettingListItem>
+                <Alert
+                  type="info"
+                  showIcon
+                  title={t('pages.settings.security.twoFactorNtpTip')}
+                  action={
+                    <Button size="small" onClick={() => navigate('/settings#general')}>
+                      {t('pages.settings.dateAndTime')}
+                    </Button>
+                  }
+                />
+              </Space>
             ),
           },
           {
@@ -419,6 +514,80 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     onChange={(v) => updateSetting({ mcpEnable: v })}
                   />
                 </SettingListItem>
+                {allSetting.mcpEnable && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title={t('pages.settings.security.mcpEndpointTitle')}
+                    description={
+                      <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                        <Typography.Text style={{ fontSize: 13 }}>
+                          {t('pages.settings.security.mcpQuickSteps')}
+                        </Typography.Text>
+                        <Space wrap size={8}>
+                          <Typography.Text>
+                            <code dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                              POST {mcpEndpointUrl}
+                            </code>
+                          </Typography.Text>
+                          <Button
+                            size="small"
+                            icon={<CopyOutlined aria-hidden />}
+                            onClick={() => void copyToken(mcpEndpointUrl)}
+                          >
+                            {t('pages.settings.security.mcpCopyEndpoint')}
+                          </Button>
+                          <Button
+                            size="small"
+                            type="primary"
+                            ghost
+                            icon={<CopyOutlined aria-hidden />}
+                            onClick={() => void copyToken(mcpJsonConfig)}
+                          >
+                            {t('pages.settings.security.mcpCopyJson')}
+                          </Button>
+                        </Space>
+                        <pre
+                          dir="ltr"
+                          style={{
+                            margin: 0,
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            overflowX: 'auto',
+                            background: 'rgba(0,0,0,0.06)',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {mcpJsonConfig}
+                        </pre>
+                        <div>
+                          <Typography.Text strong style={{ fontSize: 12, marginInlineEnd: 6 }}>
+                            {t('pages.settings.security.mcpSupportedClientsLabel')}
+                          </Typography.Text>
+                          <Space wrap size={4} style={{ marginTop: 4 }}>
+                            {[
+                              'Cursor',
+                              'Claude Desktop',
+                              'VS Code',
+                              'Windsurf',
+                              'Antigravity',
+                              'Claude Code',
+                              'Codex CLI',
+                              'Streamable HTTP',
+                            ].map((client) => (
+                              <Tag key={client}>{client}</Tag>
+                            ))}
+                          </Space>
+                        </div>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {t('pages.settings.security.mcpToolsSummary')}
+                        </Typography.Text>
+                      </Space>
+                    }
+                  />
+                )}
                 <div className="api-token-header">
                   <p className="api-token-hint">{t('pages.nodes.apiTokenHint')}</p>
                   <Button type="primary" size="small" onClick={openCreateModal}>
@@ -490,6 +659,8 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
           >
             <Input
               id={`${uid}-tokenName`}
+              dir="ltr"
+              style={{ direction: 'ltr', textAlign: 'left' }}
               value={createName}
               maxLength={64}
               placeholder={
@@ -530,7 +701,9 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
             'Copy this token now. For security it is not stored in readable form and will not be shown again.'}
         </p>
         <div className="api-token-value-wrap">
-          <code className="api-token-value">{createdToken?.token}</code>
+          <code className="api-token-value" dir="ltr">
+            {createdToken?.token}
+          </code>
           <Button
             size="small"
             type="primary"

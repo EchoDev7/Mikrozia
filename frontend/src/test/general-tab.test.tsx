@@ -241,4 +241,147 @@ describe('GeneralTab', () => {
       postSpy.mockRestore();
     }
   });
+
+  it('shows notification channel status and applies quick presets in Notifications sub-tab', async () => {
+    const updateSetting = vi.fn();
+    await renderGeneralTab(updateSetting, {
+      tgBotEnable: true,
+      smtpEnable: false,
+      discordBotEnable: false,
+      hasRouterosNatPassword: true,
+      expireDiff: 0,
+      trafficDiff: 0,
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /notifications/i }));
+
+    expect(await screen.findByText(/Notification Channels & MikroTik Alerts/i)).toBeTruthy();
+    expect(screen.getByText(/API Ready/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /7 days/i }));
+    expect(updateSetting).toHaveBeenCalledWith({ expireDiff: 7 });
+
+    fireEvent.click(screen.getByRole('button', { name: /5 GB/i }));
+    expect(updateSetting).toHaveBeenCalledWith({ trafficDiff: 5 });
+  });
+
+  it('validates missing URL and tests webhook connectivity in Traffic Webhook sub-tab', async () => {
+    const updateSetting = vi.fn();
+    const postSpy = vi.spyOn(HttpUtil, 'post').mockImplementation(async (url) => {
+      if (url === '/panel/api/setting/testExternalTrafficWebhook') {
+        return {
+          success: true,
+          msg: '',
+          obj: {
+            url: 'https://billing.example.com/hook',
+            statusCode: 200,
+            latencyMs: 85,
+            viaOutbound: true,
+            outboundTag: 'relay-out',
+          },
+        };
+      }
+      return { success: true, msg: '', obj: { outbounds: [], routing: { balancers: [] } } };
+    });
+
+    try {
+      await renderGeneralTab(updateSetting, {
+        externalTrafficInformEnable: true,
+        externalTrafficInformURI: 'https://billing.example.com/hook',
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /traffic webhook/i }));
+
+      const urlInput = await screen.findByPlaceholderText(/traffic-webhook/i);
+      expect(urlInput.getAttribute('dir')).toBe('ltr');
+
+      fireEvent.click(screen.getByRole('button', { name: /test webhook/i }));
+      expect(await screen.findByText(/HTTP 200 · 85ms/i)).toBeTruthy();
+      expect(screen.getByText(/relay-out/i)).toBeTruthy();
+    } finally {
+      postSpy.mockRestore();
+    }
+  });
+
+  it('shows MikroTik clock sync button and timezone presets in Date and Time sub-tab', async () => {
+    const updateSetting = vi.fn();
+    const getSpy = vi.spyOn(HttpUtil, 'get').mockImplementation(async (url) => {
+      if (url === '/panel/api/setting/clockStatus') {
+        return {
+          success: true,
+          msg: '',
+          obj: {
+            panelTimeZone: 'Local',
+            panelTime: '2026-12-05 11:00:00',
+            containerZone: 'UTC',
+            routerosReady: true,
+            routerosDate: '2026-12-05',
+            routerosTime: '14:30:00',
+            routerosTimeZone: 'Asia/Tehran',
+            routerosGmtOffset: '+03:30',
+            routerosTimeZoneValid: true,
+          },
+        };
+      }
+      return { success: true, msg: '', obj: [] };
+    });
+
+    try {
+      await renderGeneralTab(updateSetting, {
+        timeLocation: 'Local',
+        datepicker: 'gregorian',
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /date and time/i }));
+
+      const syncBtn = await screen.findByRole('button', {
+        name: /sync from mikrotik \(Asia\/Tehran\)/i,
+      });
+      fireEvent.click(syncBtn);
+      expect(updateSetting).toHaveBeenCalledWith({ timeLocation: 'Asia/Tehran' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'UTC' }));
+      expect(updateSetting).toHaveBeenCalledWith({ timeLocation: 'UTC' });
+    } finally {
+      getSpy.mockRestore();
+    }
+  });
+
+  it('hides LDAP details when disabled and tests LDAP connection when enabled', async () => {
+    const updateSetting = vi.fn();
+    const postSpy = vi.spyOn(HttpUtil, 'post').mockImplementation(async (url) => {
+      if (url === '/panel/api/setting/testLdap') {
+        return {
+          success: true,
+          msg: '',
+          obj: { matchedUsers: 12, enabledUsers: 9, latencyMs: 34 },
+        };
+      }
+      return { success: true, msg: '', obj: { outbounds: [], routing: { balancers: [] } } };
+    });
+
+    try {
+      await renderGeneralTab(updateSetting, {
+        ldapEnable: true,
+        ldapHost: 'ldap.company.local',
+        ldapPort: 389,
+        ldapUseTLS: true,
+        ldapBaseDN: 'dc=example,dc=com',
+        ldapAutoDelete: true,
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /ldap/i }));
+
+      expect(await screen.findByText(/LDAPS usually uses port 636/i)).toBeTruthy();
+      expect(screen.getByText(/automatically deleted from the selected inbounds/i)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: /switch to 636/i }));
+      expect(updateSetting).toHaveBeenCalledWith({ ldapPort: 636 });
+
+      fireEvent.click(screen.getByRole('button', { name: /test ldap connection/i }));
+      expect(await screen.findByText(/12 users found · 9 enabled · 34ms/i)).toBeTruthy();
+    } finally {
+      postSpy.mockRestore();
+    }
+  });
 });

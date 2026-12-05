@@ -441,3 +441,34 @@ func TestTemporaryACMEPort80LifecycleAndConflicts(t *testing.T) {
 		}
 	})
 }
+
+func TestFindAndRemoveUnmarkedContainerPortRule(t *testing.T) {
+	cfg := NATConnConfig{Host: "172.16.10.1", Port: 8728, Username: "mikrozia-nat", Password: "secret"}
+	srv := &fakeNATServer{
+		rules: []map[string]string{
+			{".id": "*10", "chain": "dstnat", "action": "dst-nat", "protocol": "tcp", "dst-port": "2053", "to-addresses": "172.16.10.2", "to-ports": "2053", "comment": "Mikrozia Panel", "disabled": "false"},
+			{".id": "*11", "chain": "dstnat", "action": "dst-nat", "protocol": "tcp", "dst-port": "24567", "to-addresses": "172.16.10.2", "to-ports": "24567", "comment": "mikrozia:managed:service:panel", "disabled": "false"},
+		},
+	}
+	c := Client{Dial: srv.dial}
+
+	found, st := c.FindUnmarkedContainerPortRules(context.Background(), cfg, "172.16.10.2", 2053)
+	if st != "ok" || len(found) != 1 || found[0].ID != "*10" {
+		t.Fatalf("FindUnmarkedContainerPortRules = (%+v, %q), want 1 rule *10", found, st)
+	}
+
+	// Must refuse removing a Mikrozia-managed rule via stale-rule removal.
+	refused := c.RemoveUnmarkedContainerPortRule(context.Background(), cfg, "*11", "172.16.10.2", 24567)
+	if refused.State != "conflict" {
+		t.Fatalf("expected conflict when removing managed rule, got %+v", refused)
+	}
+
+	// Must remove the verified unmarked old port rule cleanly.
+	removed := c.RemoveUnmarkedContainerPortRule(context.Background(), cfg, "*10", "172.16.10.2", 2053)
+	if removed.State != "ok" || removed.Removed != 1 {
+		t.Fatalf("RemoveUnmarkedContainerPortRule = %+v, want ok/removed=1", removed)
+	}
+	if len(srv.rules) != 1 || srv.rules[0][".id"] != "*11" {
+		t.Fatalf("expected only managed rule *11 remaining, got %+v", srv.rules)
+	}
+}

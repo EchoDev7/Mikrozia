@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Input, Select, Space, Switch, Tabs } from 'antd';
+import { useNavigate } from 'react-router';
+import { Alert, Button, Input, Select, Space, Switch, Tabs, Typography } from 'antd';
 import { BellOutlined, SendOutlined, SettingOutlined, WarningOutlined } from '@ant-design/icons';
 import { HttpUtil, LanguageManager } from '@/utils';
 import type { AllSetting } from '@/models/setting';
@@ -18,6 +19,7 @@ interface TelegramTabProps {
 
 export default function TelegramTab({ allSetting, updateSetting }: TelegramTabProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isMobile } = useMediaQuery();
   const [testLoading, setTestLoading] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; msg: string } | null>(null);
@@ -100,6 +102,22 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
           ),
           children: (
             <>
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('pages.settings.tgBotSetupGuideTitle')}
+                description={
+                  <Space orientation="vertical" size={6} style={{ width: '100%' }}>
+                    <div>{t('pages.settings.tgBotSetupGuideDesc')}</div>
+                    <Space wrap size={8}>
+                      <Button size="small" onClick={() => navigate('/settings#general')}>
+                        {t('pages.settings.panelOutbound')}
+                      </Button>
+                    </Space>
+                  </Space>
+                }
+              />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.telegramBotEnable')}
@@ -136,6 +154,9 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 description={t('pages.settings.telegramChatIdDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
+                  placeholder="123456789,-1001234567890:42"
                   value={allSetting.tgBotChatId}
                   onChange={(e) => updateSetting({ tgBotChatId: e.target.value })}
                 />
@@ -156,6 +177,8 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 description={t('pages.settings.telegramAPIServerDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
                   value={allSetting.tgBotAPIServer}
                   placeholder="https://api.example.com"
                   onChange={(e) => updateSetting({ tgBotAPIServer: e.target.value })}
@@ -190,18 +213,24 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
               )}
 
               <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 16 }}>
-                <Button
-                  type="primary"
-                  icon={<SendOutlined aria-hidden />}
-                  loading={testLoading || capsLoading}
-                  onClick={() => {
-                    setTestResult(null);
-                    void handleTestTgBot();
-                    void checkInlineMode();
-                  }}
-                >
-                  {t('pages.settings.testTgBot')}
-                </Button>
+                <Space wrap size={8}>
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined aria-hidden />}
+                    loading={testLoading || capsLoading}
+                    disabled={!allSetting.tgBotEnable}
+                    onClick={() => {
+                      setTestResult(null);
+                      void handleTestTgBot();
+                      void checkInlineMode();
+                    }}
+                  >
+                    {t('pages.settings.testTgBot')}
+                  </Button>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgBotSaveBeforeTestHint')}
+                  </Typography.Text>
+                </Space>
                 {testResult && (
                   <Alert
                     type={testResult.success ? 'success' : 'error'}
@@ -249,7 +278,12 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                 title={t('pages.settings.tgEventBusNotify')}
                 description={t('pages.settings.tgEventBusNotifyDesc')}
               >
-                <TelegramNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  <TelegramNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgRouterosCpuMemNote')}
+                  </Typography.Text>
+                </Space>
               </SettingListItem>
             </>
           ),

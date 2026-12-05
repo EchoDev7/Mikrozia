@@ -1,7 +1,10 @@
 package job
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
 	"sync"
 	"time"
 
@@ -279,6 +282,24 @@ func (j *XrayTrafficJob) informTrafficToExternalAPI(inboundTraffics []*xray.Traf
 	requestBody, err := json.Marshal(map[string]any{"clientTraffics": clientTraffics, "inboundTraffics": inboundTraffics})
 	if err != nil {
 		logger.Warning("parse client/inbound traffic failed:", err)
+		return
+	}
+	if j.settingService.PanelEgressProxyURL() != "" {
+		req, err := http.NewRequest(http.MethodPost, informURL, bytes.NewReader(requestBody))
+		if err != nil {
+			logger.Warning("build ExternalTrafficInformURI request failed:", err)
+			return
+		}
+		req.Header.Set("Content-Type", "application/json; charset=UTF-8")
+		req.Header.Set("User-Agent", "Mikrozia-Traffic-Webhook")
+		client := j.settingService.NewProxiedHTTPClient(externalInformTimeout)
+		resp, err := client.Do(req)
+		if err != nil {
+			logger.Warning("POST ExternalTrafficInformURI via panel outbound failed:", err)
+			return
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		resp.Body.Close()
 		return
 	}
 	request := fasthttp.AcquireRequest()

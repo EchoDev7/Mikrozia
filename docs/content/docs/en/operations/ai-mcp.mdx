@@ -1,12 +1,16 @@
 ---
 title: AI Panel Management (MCP)
-description: Guide to enabling the MCP server in Mikrozia, creating a secure API Token, and connecting AI assistants like Cursor, Claude Desktop, and Antigravity to the panel
+description: Complete guide to enabling the Mikrozia MCP server (Streamable HTTP), creating least-privilege API tokens, connecting Cursor, Claude Desktop, VS Code, Windsurf, Antigravity, Claude Code, and Codex CLI, and browsing all 43 MCP tools
 icon: Cpu
 ---
 
-`Mikrozia` natively supports the **MCP (`Model Context Protocol`)**. With this feature enabled, AI assistants (such as `Cursor`, `Claude Desktop`, and `Antigravity`) can use an `API Token` you authorize to inspect panel status, create clients, report traffic usage, and troubleshoot errors.
+`Mikrozia` includes a built-in **MCP (`Model Context Protocol`)** server using the standard **`Streamable HTTP`** transport. When enabled, AI assistants can inspect panel health, create clients or inbounds, analyze traffic, and troubleshoot issues using a scoped **`API Token`**—without ever sharing your admin password.
 
-![Panel settings, API tokens, and MCP section in Mikrozia](/images/guide/06-settings-dark.png)
+<Callout type="warn">
+  The `MCP` server is **OFF** by default. An AI agent can perform every action allowed by its token's `Scope`; if you only want read-only reports and diagnostics, issue a **`Monitoring`** token instead of **`Administrator`**.
+</Callout>
+
+![Authentication, API tokens, and MCP server settings in Mikrozia](/images/guide/06-settings-dark.png)
 
 ---
 
@@ -15,24 +19,36 @@ icon: Cpu
 <Steps>
 
 <Step>
-### Create a Dedicated `API Token`
+### Enable `MCP server` & Save Settings
 
-Open `Panel Settings -> API Tokens` (see [Panel Settings Part 1](/docs/panel-guide/06-settings-panel-acme-mcp)) and create a new token with a clear name (for example, `ai-assistant`). **Copy the token value immediately**—it is shown only once.
+Open **`Panel Settings -> Authentication -> API Token`** (see [Panel Settings Part 1](/docs/panel-guide/06-settings-panel-acme-mcp)), toggle **`MCP server`** to **`ON`**, and click **`Save`** at the top of the page.
 </Step>
 
 <Step>
-### Enable the `MCP` Service
+### Create a Scoped `API Token`
 
-In `Panel Settings -> MCP`, toggle `MCP Server` to `ON`, review the allowed permissions (such as reading stats or managing clients), and save your settings.
+Click **`+ New token`**, give it a clear name (for example, `ai-assistant`), and select one of the 3 scopes:
+
+| Token `Scope` | Permitted Actions | Recommended Use |
+| --- | --- | --- |
+| **`Monitoring` (Read-only)** | Inspect server status, inbounds, client usage, nodes, and logs (no mutations or deletions) | **Recommended starting point** for safe AI reporting and troubleshooting |
+| **`Administrator` (Full access)** | All read tools **plus** creating/editing/deleting clients, inbounds, settings, restarting `Xray`, and triggering backups | Only when you want the AI assistant to make live panel changes |
+| **`Node synchronization`** | Reserved for secondary `Node` sync | Not intended for `MCP` clients |
+
+**Copy the token immediately**—for security, it is only displayed once.
 </Step>
 
 <Step>
-### Note the `Endpoint` URL
+### Copy Your Live Endpoint URL or Ready `mcp.json`
 
-The panel `MCP` server URL follows this format (matching your panel host, port, and `Web Base Path`):
+As soon as `MCP server` is enabled in the panel, the **MCP server connection guide** box displays your exact live endpoint URL and a ready-to-paste `mcp.json` snippet with a **`Copy mcp.json`** button. The endpoint always follows this format:
 
 ```text
-https://panel.example.com:2053/panel/mcp
+# With default Web Base Path (/):
+https://panel.example.com:2053/panel/api/mcp
+
+# With a custom Web Base Path (for example /k7m2x9/):
+https://panel.example.com:2053/k7m2x9/panel/api/mcp
 ```
 </Step>
 
@@ -40,15 +56,17 @@ https://panel.example.com:2053/panel/mcp
 
 ---
 
-## Step 2: Connect AI Tools to `Mikrozia`
+## Step 2: Which `MCP` Clients Can You Connect?
 
-In your AI client's `MCP` configuration (such as `Claude Desktop` config or `.cursor/mcp.json`), define an `HTTP / Streamable HTTP` server with a `Bearer` authorization header:
+Any AI client supporting **Remote MCP / Streamable HTTP** works with `Mikrozia`. Ready-to-use configurations for the most popular clients:
 
-```json title="Example MCP client configuration"
+### 1. `Cursor` (`.cursor/mcp.json`), `Windsurf` & `Antigravity` (`mcp_config.json`)
+
+```json title=".cursor/mcp.json"
 {
   "mcpServers": {
     "mikrozia": {
-      "url": "https://panel.example.com:2053/panel/mcp",
+      "url": "https://panel.example.com:2053/panel/api/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_MIKROZIA_API_TOKEN"
       }
@@ -57,20 +75,104 @@ In your AI client's `MCP` configuration (such as `Claude Desktop` config or `.cu
 }
 ```
 
-> **Security Tip:** If you only want the AI assistant to inspect status and generate reports, keep the token or permission scope as minimal as possible, and never commit an `mcp.json` file containing a token to a public Git repository.
+### 2. `VS Code` (GitHub Copilot — `.vscode/mcp.json`)
+
+```json title=".vscode/mcp.json"
+{
+  "servers": {
+    "mikrozia": {
+      "type": "http",
+      "url": "https://panel.example.com:2053/panel/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MIKROZIA_API_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### 3. `Claude Code` (CLI)
+
+```bash
+claude mcp add --transport http mikrozia https://panel.example.com:2053/panel/api/mcp \
+  --header "Authorization: Bearer YOUR_MIKROZIA_API_TOKEN"
+```
+
+### 4. `Claude Desktop` (`claude_desktop_config.json`)
+
+For desktop builds that expect a `stdio` command, bridge via the standard `mcp-remote` adapter (requires Node.js):
+
+```json title="claude_desktop_config.json"
+{
+  "mcpServers": {
+    "mikrozia": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://panel.example.com:2053/panel/api/mcp",
+        "--header",
+        "Authorization: Bearer YOUR_MIKROZIA_API_TOKEN"
+      ]
+    }
+  }
+}
+```
+
+### 5. `Codex CLI` (`~/.codex/config.toml`)
+
+```toml title="~/.codex/config.toml"
+[mcp_servers.mikrozia]
+url = "https://panel.example.com:2053/panel/api/mcp"
+bearer_token_env_var = "MIKROZIA_API_TOKEN"
+```
+
+*(Export `MIKROZIA_API_TOKEN="YOUR_TOKEN"` in your shell environment before launching Codex.)*
 
 ---
 
-## Practical Example Prompts (`Prompts`)
+## Step 3: Complete List of All 43 `Mikrozia` MCP Tools
 
-Once connected, instead of repetitive clicking in the panel, you can ask your AI assistant in plain language:
+The `Mikrozia` MCP server exposes 43 tools across 5 categories:
 
-| Admin Goal | Example Prompt | What Happens via `MCP` |
+| Category | Count | Tool Names | Capabilities |
+| --- | --- | --- | --- |
+| **Inbounds** | 6 | `list_inbounds`, `get_inbound`, `save_inbound`, `delete_inbounds`, `set_inbound_enabled`, `reset_inbound_traffic` | List, inspect, create/update, enable/disable, delete, and reset traffic on inbounds |
+| **Clients & Groups** | 13 | `list_clients`, `get_client`, `save_client`, `bulk_create_clients`, `delete_clients`, `set_client_inbounds`, `set_clients_enabled`, `reset_client_traffic`, `adjust_clients`, `get_client_links`, `get_client_activity`, `set_clients_group`, `list_client_groups` | Full client lifecycle, bulk creation, quota/expiry adjustments, share links, and online activity |
+| **Server & `Xray`** | 9 | `get_server_status`, `manage_xray`, `get_logs`, `get_xray_config`, `update_xray_template`, `get_outbounds_traffic`, `test_outbounds`, `generate_credentials`, `manage_vpn_outbound` | Server health, `Xray` restarts, logs, outbound probes, `REALITY`/`UUID` key generation, and `WARP`/VPN outbounds |
+| **Nodes, Hosts & Settings** | 13 | `list_nodes`, `get_node`, `save_node`, `delete_node`, `probe_node`, `list_hosts`, `save_host_group`, `delete_host_group`, `get_settings`, `update_settings`, `restart_panel`, `test_notifier`, `backup_to_telegram` | Multi-node & host group management, panel settings, notifier tests, and Telegram backups |
+| **OpenAPI & Direct API** | 2 | `get_openapi_spec`, `call_api` | Inspect the full panel OpenAPI schema and call authorized REST endpoints directly |
+
+<Callout type="info">
+  **RouterOS Immutable Image Invariant:** In `Mikrozia`, binary-mutating tools (`list_xray_versions` and `manage_xray install`) are deliberately disabled in `MCP` so no AI agent can alter binaries inside the container image.
+</Callout>
+
+---
+
+## Quick `curl` Smoke Test
+
+Verify your `MCP` endpoint and token before wiring up an AI client:
+
+```bash
+curl -sS -X POST "https://panel.example.com:2053/panel/api/mcp" \
+  -H "Authorization: Bearer YOUR_MIKROZIA_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl-test","version":"1.0"}}}'
+```
+
+A valid token returns a `JSON-RPC` response containing `"serverInfo":{"name":"mikrozia",...}`.
+
+---
+
+## Practical Example Prompts
+
+| Admin Goal | Example Prompt | Underlying `MCP` Tools |
 | --- | --- | --- |
-| **Quick client creation** | "Create a `VLESS` client named `ali-30d` with `50GB` quota and 30 days validity on the port `443` inbound, and give me its connection link." | Creates a client with a random `UUID`, sets traffic/expiry limits, and returns the link |
-| **Status & usage report** | "List all clients that have used more than 80% of their quota or expire within the next 3 days." | Reads client stats and sorts by usage percentage or expiry |
-| **Quick troubleshooting** | "Check whether `Xray` core and active inbounds are healthy, and report any status errors." | Checks service status, lists `Inbounds`, and surfaces any errors |
-| **Node management** | "Compare the online status, `CPU`, and `RAM` usage of all `Nodes`." | Reads `Nodes` status from the master and summarizes resource usage |
+| **Quick client creation** | "Create a `VLESS` client named `ali-30d` with `50GB` quota and 30 days validity on the port `443` inbound, and return its connection link." | `save_client` + `get_client_links` |
+| **Status & usage report** | "List all clients that have used more than 80% of their quota or expire within the next 3 days." | `list_clients` + quota/expiry analysis |
+| **Quick troubleshooting** | "Check `Xray` status, recent error logs, and probe all configured outbounds." | `get_server_status` + `get_logs` + `test_outbounds` |
+| **On-demand backup** | "Send a database backup to the Telegram bot right now." | `backup_to_telegram` |
 
 ---
 
@@ -78,9 +180,10 @@ Once connected, instead of repetitive clicking in the panel, you can ask your AI
 
 | Issue | Possible Cause | Solution |
 | --- | --- | --- |
-| `401 Unauthorized` when connecting | `API Token` was copied incorrectly, expired, or was `Revoked` | Create a new token in `Panel Settings -> API Tokens` and update the `Authorization: Bearer ...` header |
-| AI client cannot reach the `MCP` URL | `MCP` service is disabled in the panel, or `Web Base Path` is missing from the `URL` | Include your exact panel base path right before `/mcp` in the `URL` and verify `HTTPS` connectivity |
-| `TLS` certificate error on local connection | Panel uses a `Self-Signed` certificate that the `MCP` client does not trust | Issue a trusted `ACME` certificate on the panel domain or place the panel behind a `Reverse Proxy` with a valid certificate |
+| `401 Unauthorized` | `API Token` is mistyped, disabled, or the `Authorization: Bearer ...` header is missing | Create an active token in `Panel Settings -> Authentication -> API Token` and verify the header |
+| `403 Forbidden` on write actions | Token was created with `Scope = Monitoring` (read-only) | Issue a token with `Scope = Administrator` if write access is required |
+| `404 Not Found` | `MCP server` is OFF, `Save` was not clicked, or `Web Base Path` is missing from the URL | Toggle `MCP server` ON, click `Save`, and copy the exact `/panel/api/mcp` URL from the in-panel box |
+| `TLS` certificate error | Panel uses plain `HTTP` or a `Self-Signed` cert rejected by the `MCP` client | Issue a trusted `ACME` certificate in the `Certificates` tab ([TLS Certificates & ACME](/docs/config/ssl-certificates)) |
 
 ---
 

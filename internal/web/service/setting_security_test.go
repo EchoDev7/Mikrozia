@@ -249,6 +249,31 @@ func TestSanitizePublicHTTPURLBlocksPrivateAddressUnlessAllowed(t *testing.T) {
 	}
 }
 
+func TestExternalTrafficWebhookValidation(t *testing.T) {
+	setupSettingTestDB(t)
+	s := &SettingService{}
+	if _, err := s.TestExternalTrafficWebhook(t.Context(), ""); err == nil {
+		t.Fatal("expected error for empty webhook URL")
+	}
+	if _, err := s.TestExternalTrafficWebhook(t.Context(), "http://127.0.0.1:8080/hook"); err == nil {
+		t.Fatal("expected SSRF error for loopback webhook URL")
+	}
+	if _, err := s.TestExternalTrafficWebhook(t.Context(), "ftp://example.com/hook"); err == nil {
+		t.Fatal("expected error for non-HTTP scheme")
+	}
+}
+
+func TestLdapConnectionValidation(t *testing.T) {
+	setupSettingTestDB(t)
+	s := &SettingService{}
+	if _, err := s.TestLdapConnection(&LdapTestRequest{}); err == nil {
+		t.Fatal("expected error when LDAP host is missing")
+	}
+	if _, err := s.TestLdapConnection(&LdapTestRequest{Host: "192.168.1.10", Port: 389}); err == nil {
+		t.Fatal("expected error when LDAP Base DN is missing")
+	}
+}
+
 func TestVerifyTwoFactorCode(t *testing.T) {
 	setupSettingTestDB(t)
 	s := &SettingService{}

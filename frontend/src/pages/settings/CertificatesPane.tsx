@@ -1,7 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Card, Checkbox, Input, Radio, Space, Tag, Typography, message } from 'antd';
-import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Input,
+  Modal,
+  Radio,
+  Space,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  DeleteOutlined,
+  LinkOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
 import type { AllSetting } from '@/models/setting';
@@ -47,7 +65,9 @@ interface CertificatesPaneProps {
 
 export default function CertificatesPane({ allSetting, updateSetting }: CertificatesPaneProps) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const [messageApi, messageContextHolder] = message.useMessage();
+  const [modal, modalContextHolder] = Modal.useModal();
   const [status, setStatus] = useState<ACMEStatusResponse | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
 
@@ -60,11 +80,27 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
 
   const [issuing, setIssuing] = useState(false);
   const [renewingDomain, setRenewingDomain] = useState<string | null>(null);
+  const [deletingDomain, setDeletingDomain] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'warning' | 'error';
     title: string;
     description?: string;
+    httpsUrl?: string;
   } | null>(null);
+
+  const currentDomainHost = useMemo(() => {
+    const h = (window.location.hostname || '').trim().toLowerCase();
+    if (
+      !h ||
+      h === 'localhost' ||
+      !h.includes('.') ||
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
+      h.includes(':')
+    ) {
+      return '';
+    }
+    return h;
+  }, []);
 
   const loadStatus = useCallback(async () => {
     setLoadingStatus(true);
@@ -166,10 +202,22 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
         if (res.warning) {
           notes.push(res.warning);
         }
+        const appliedTarget = res.target || target;
+        let httpsUrl: string | undefined;
+        if (
+          window.location.protocol === 'http:' &&
+          (appliedTarget === 'both' || appliedTarget === 'panel')
+        ) {
+          const u = new URL(window.location.href);
+          u.protocol = 'https:';
+          if (res.domain) u.hostname = res.domain;
+          httpsUrl = u.toString();
+        }
         setFeedback({
           type: res.warning ? 'warning' : 'success',
           title: t('pages.settings.acmeIssueSuccess'),
           description: notes.join(' · '),
+          httpsUrl,
         });
         await loadStatus();
       } else {
@@ -215,11 +263,56 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
     }
   };
 
+  const handleDelete = (targetDomain: string, certPath: string) => {
+    modal.confirm({
+      title: t('pages.settings.acmeDeleteConfirmTitle', { domain: targetDomain }),
+      content: t('pages.settings.acmeDeleteConfirmDesc'),
+      okText: t('pages.settings.acmeDeleteBtn'),
+      okButtonProps: { danger: true },
+      cancelText: t('cancel'),
+      onOk: async () => {
+        setDeletingDomain(targetDomain);
+        setFeedback(null);
+        try {
+          const msg = await HttpUtil.post<{
+            domain: string;
+            clearedPanel: boolean;
+            clearedSub: boolean;
+          }>('/panel/api/setting/acmeDelete', { domain: targetDomain }, { silent: true });
+          if (msg?.success) {
+            const patch: Partial<AllSetting> = {};
+            if (msg.obj?.clearedPanel || allSetting.webCertFile === certPath) {
+              patch.webCertFile = '';
+              patch.webKeyFile = '';
+            }
+            if (msg.obj?.clearedSub || allSetting.subCertFile === certPath) {
+              patch.subCertFile = '';
+              patch.subKeyFile = '';
+            }
+            if (Object.keys(patch).length > 0) {
+              updateSetting(patch);
+            }
+            messageApi.success(t('pages.settings.acmeDeleteSuccess'));
+            await loadStatus();
+          } else {
+            setFeedback({
+              type: 'error',
+              title: msg?.msg || t('somethingWentWrong'),
+            });
+          }
+        } finally {
+          setDeletingDomain(null);
+        }
+      },
+    });
+  };
+
   const routerosReady = Boolean(status?.routerosReady);
 
   return (
     <>
       {messageContextHolder}
+      {modalContextHolder}
       <Space orientation="vertical" size={16} style={{ width: '100%', marginBottom: 16 }}>
         <Card
           size="small"
@@ -232,6 +325,7 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
           extra={
             <Button
               size="small"
+              aria-label={t('refresh')}
               icon={<ReloadOutlined aria-hidden />}
               loading={loadingStatus}
               onClick={() => void loadStatus()}
@@ -295,14 +389,25 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                 <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
                   {t('pages.settings.acmeDomain')}
                 </Typography.Text>
-                <Input
-                  dir="ltr"
-                  aria-label={t('pages.settings.acmeDomain')}
-                  value={domain}
-                  onChange={(e) => setDomain(e.target.value)}
-                  placeholder={t('pages.settings.acmeDomainPlaceholder')}
-                  disabled={issuing}
-                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <Input
+                    dir="ltr"
+                    aria-label={t('pages.settings.acmeDomain')}
+                    value={domain}
+                    onChange={(e) => setDomain(e.target.value)}
+                    placeholder={t('pages.settings.acmeDomainPlaceholder')}
+                    disabled={issuing}
+                  />
+                  {currentDomainHost && domain.trim().toLowerCase() !== currentDomainHost && (
+                    <Button
+                      size="middle"
+                      disabled={issuing}
+                      onClick={() => setDomain(currentDomainHost)}
+                    >
+                      {t('pages.settings.acmeUseCurrentHost')}
+                    </Button>
+                  )}
+                </div>
               </div>
               <div>
                 <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
@@ -329,11 +434,19 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                   {t('pages.settings.acmeAutoPort80')}
                 </Checkbox>
                 {!routerosReady && (
-                  <div>
+                  <Space size={6} wrap style={{ marginTop: 4 }}>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {t('pages.settings.acmeAutoPort80NotReady')}
                     </Typography.Text>
-                  </div>
+                    <Button
+                      size="small"
+                      type="link"
+                      style={{ paddingInline: 4 }}
+                      onClick={() => navigate('/settings#routeros-nat')}
+                    >
+                      {t('pages.settings.routerosNatSettings')}
+                    </Button>
+                  </Space>
                 )}
               </div>
             ) : (
@@ -369,7 +482,23 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                 type={feedback.type}
                 showIcon
                 title={feedback.title}
-                description={feedback.description}
+                description={
+                  feedback.httpsUrl ? (
+                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                      {feedback.description && <div>{feedback.description}</div>}
+                      <Button
+                        size="small"
+                        type="primary"
+                        icon={<LinkOutlined aria-hidden />}
+                        onClick={() => window.location.assign(feedback.httpsUrl!)}
+                      >
+                        {t('pages.settings.acmeOpenHttpsBtn')}
+                      </Button>
+                    </Space>
+                  ) : (
+                    feedback.description
+                  )
+                }
               />
             )}
 
@@ -423,13 +552,35 @@ export default function CertificatesPane({ allSetting, updateSetting }: Certific
                             {formatExpiry(d.expiry)}
                           </Typography.Text>
                         </Space>
-                        <Button
-                          size="small"
-                          loading={renewingDomain === d.domain}
-                          onClick={() => void handleRenew(d.domain, d.mode)}
-                        >
-                          {t('pages.settings.acmeRenewBtn')}
-                        </Button>
+                        <Space size={6} wrap>
+                          {d.installed && (!onPanel || !onSub) && d.certPath && d.keyPath && (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                applyPathsForTarget(d.certPath, d.keyPath, 'both');
+                                messageApi.info(t('pages.settings.acmeAppliedHint'));
+                              }}
+                            >
+                              {t('pages.settings.acmeApplyBtn')}
+                            </Button>
+                          )}
+                          <Button
+                            size="small"
+                            loading={renewingDomain === d.domain}
+                            onClick={() => void handleRenew(d.domain, d.mode)}
+                          >
+                            {t('pages.settings.acmeRenewBtn')}
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined aria-hidden />}
+                            loading={deletingDomain === d.domain}
+                            onClick={() => handleDelete(d.domain, d.certPath)}
+                          >
+                            {t('pages.settings.acmeDeleteBtn')}
+                          </Button>
+                        </Space>
                       </div>
                     );
                   })}

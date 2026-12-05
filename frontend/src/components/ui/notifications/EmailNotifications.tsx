@@ -78,10 +78,11 @@ const GROUPS: NotificationGroupConfig[] = [
             size="small"
             min={0}
             max={100}
+            suffix="%"
             value={value}
             onChange={onChange}
             aria-label={ariaLabel}
-            style={{ width: 80 }}
+            style={{ width: 92 }}
           />
         ),
       },
@@ -94,10 +95,11 @@ const GROUPS: NotificationGroupConfig[] = [
             size="small"
             min={0}
             max={100}
+            suffix="%"
             value={value}
             onChange={onChange}
             aria-label={ariaLabel}
-            style={{ width: 80 }}
+            style={{ width: 92 }}
           />
         ),
       },

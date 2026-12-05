@@ -525,6 +525,8 @@ export default function RouterosNatTab({ allSetting, updateSetting }: RouterosNa
         return t('pages.settings.routerosDiagMasquerade');
       case 'conflicts':
         return t('pages.settings.routerosDiagConflicts');
+      case 'stale_nat':
+        return t('pages.settings.routerosDiagStaleNat');
       case 'services':
         return t('pages.settings.routerosDiagServices');
       case 'conntrack':
@@ -1276,7 +1278,7 @@ export default function RouterosNatTab({ allSetting, updateSetting }: RouterosNa
                       },
                       {
                         title: t('pages.settings.routerosDiagGroupPorts'),
-                        keys: ['conflicts', 'services'],
+                        keys: ['conflicts', 'stale_nat', 'services'],
                       },
                     ] as const
                   ).map((group) => {

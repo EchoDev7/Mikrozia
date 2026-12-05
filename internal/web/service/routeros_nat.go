@@ -255,11 +255,23 @@ func (s *RouterOSNATService) CleanupOrphanedRules(ctx context.Context, inbounds 
 
 // RunDiagnostics runs read-only RouterOS pre-flight checks for the container and local inbounds.
 func (s *RouterOSNATService) RunDiagnostics(ctx context.Context, inbounds []*model.Inbound) (routeros.DiagnosticsResult, error) {
-	_, cfg, targetIP, err := s.loadEffectiveConfig(nil)
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
 	if err != nil {
 		return routeros.DiagnosticsResult{State: "invalid_configuration"}, err
 	}
 	var checks []routeros.InboundPortCheck
+	if allSetting != nil {
+		panelPort := allSetting.WebPort
+		if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+			panelPort = envPort
+		}
+		if panelPort > 0 {
+			checks = append(checks, routeros.InboundPortCheck{InboundID: 0, Protocol: "tcp", Port: panelPort})
+		}
+		if allSetting.SubEnable && allSetting.SubPort > 0 {
+			checks = append(checks, routeros.InboundPortCheck{InboundID: 0, Protocol: "tcp", Port: allSetting.SubPort})
+		}
+	}
 	for _, ib := range inbounds {
 		if ib == nil || !ib.Enable || (ib.NodeID != nil && *ib.NodeID > 0) {
 			continue
@@ -350,6 +362,101 @@ func (s *RouterOSNATService) SyncServicePorts(ctx context.Context, override *NAT
 		}
 	}
 	return synced, nil
+}
+
+// FindStaleContainerPortRules checks for enabled unmarked dst-nat rules still forwarding
+// oldPort to the Mikrozia container IP after a panel/subscription port change.
+func (s *RouterOSNATService) FindStaleContainerPortRules(ctx context.Context, oldPort int) ([]routeros.StaleNATRule, error) {
+	if oldPort < 1 || oldPort > 65535 {
+		return nil, nil
+	}
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
+	if err != nil || allSetting == nil || targetIP == "" {
+		return nil, err
+	}
+	panelPort := allSetting.WebPort
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		panelPort = envPort
+	}
+	if oldPort == panelPort || (allSetting.SubEnable && oldPort == allSetting.SubPort) {
+		return nil, nil
+	}
+	rules, state := s.client.FindUnmarkedContainerPortRules(ctx, cfg, targetIP, oldPort)
+	if state != "ok" {
+		return nil, fmt.Errorf("failed to inspect RouterOS NAT rules (%s)", state)
+	}
+	return rules, nil
+}
+
+// RemoveStaleContainerPortRule removes one explicitly confirmed unmarked dst-nat rule
+// forwarding an old unused port to the Mikrozia container IP.
+func (s *RouterOSNATService) RemoveStaleContainerPortRule(ctx context.Context, ruleID string, port int) error {
+	allSetting, cfg, targetIP, err := s.loadEffectiveConfig(nil)
+	if err != nil {
+		return err
+	}
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return fmt.Errorf("%s", detail)
+	}
+	if targetIP == "" {
+		return fmt.Errorf("RouterOS NAT target container IP is not configured")
+	}
+	panelPort := allSetting.WebPort
+	if envPort, configured, envErr := config.GetPortOverride(); configured && envErr == nil {
+		panelPort = envPort
+	}
+	if port == panelPort || (allSetting.SubEnable && port == allSetting.SubPort) {
+		return fmt.Errorf("refusing to remove NAT rule for an active panel or subscription port (%d)", port)
+	}
+	if err := s.client.RemoveUnmarkedContainerPortRule(ctx, cfg, ruleID, targetIP, port); err.State != "ok" {
+		if err.Detail != "" {
+			return fmt.Errorf("%s", err.Detail)
+		}
+		return fmt.Errorf("failed to remove stale NAT rule (%s)", err.State)
+	}
+	return nil
+}
+
+// IsRouterOSAPIConfigured reports whether valid RouterOS API connection settings
+// are currently saved in Panel Settings (enabling live /container/envs sync).
+func (s *RouterOSNATService) IsRouterOSAPIConfigured() bool {
+	_, cfg, _, err := s.loadEffectiveConfig(nil)
+	if err != nil {
+		return false
+	}
+	return validateNATConnConfigDetail(cfg) == ""
+}
+
+// SyncAdminCredentialsWithRouterOS updates MIKROZIA_ADMIN_USERNAME and
+// MIKROZIA_ADMIN_PASSWORD in the active Mikrozia container's RouterOS /container/envs
+// list so credentials changed from the UI survive restarts and image updates.
+// Plaintext secrets are never included in returned error messages or logs.
+func (s *RouterOSNATService) SyncAdminCredentialsWithRouterOS(ctx context.Context, newUsername, newPassword string) error {
+	newUsername = strings.TrimSpace(newUsername)
+	if newUsername == "" || newPassword == "" {
+		return fmt.Errorf("username and password must not be empty")
+	}
+	allSetting, cfg, _, err := s.loadEffectiveConfig(nil)
+	if err != nil {
+		return err
+	}
+	if detail := validateNATConnConfigDetail(cfg); detail != "" {
+		return fmt.Errorf("RouterOS API is not configured: %s", detail)
+	}
+	comment := ""
+	if allSetting != nil {
+		comment = strings.TrimSpace(allSetting.RouterosContainerComment)
+	}
+
+	userRes := s.client.SyncContainerEnv(ctx, cfg, comment, config.AdminUsernameEnv, newUsername)
+	if userRes.State != "ok" {
+		return fmt.Errorf("failed to sync %s on RouterOS (%s): %s", config.AdminUsernameEnv, userRes.State, userRes.Detail)
+	}
+	passRes := s.client.SyncContainerEnv(ctx, cfg, comment, config.AdminPasswordEnv, newPassword)
+	if passRes.State != "ok" {
+		return fmt.Errorf("failed to sync %s on RouterOS (%s)", config.AdminPasswordEnv, passRes.State)
+	}
+	return nil
 }
 
 // SyncPanelPortWithRouterOS keeps RouterOS /container/envs (XUI_PORT) and the opt-in

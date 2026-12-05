@@ -13,8 +13,10 @@ import {
   Row,
   Space,
   Spin,
+  Typography,
   message,
 } from 'antd';
+import { CopyOutlined, DeleteOutlined } from '@ant-design/icons';
 
 import { HttpUtil, PromiseUtil } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -40,14 +42,14 @@ interface ApiMsg {
 
 const tabSlugs = [
   'general',
+  'subscription',
+  'subscription-formats',
+  'subscription-balancers',
   'security',
   'routeros-nat',
   'telegram',
   'email',
   'discord',
-  'subscription',
-  'subscription-formats',
-  'subscription-balancers',
 ];
 
 function isIp(h: string): boolean {
@@ -97,12 +99,23 @@ export default function SettingsPage() {
   const [entryIsIP] = useState(() => isIp(window.location.hostname));
 
   const [alertVisible, setAlertVisible] = useState(true);
-  const savedPortsRef = useRef<{ webPort: number; subPort: number } | null>(null);
+  const [pendingRestartUrl, setPendingRestartUrl] = useState<string | null>(null);
+  const [staleOldPortRules, setStaleOldPortRules] = useState<
+    { id: string; dstPort: number; toAddress: string; toPort?: string; comment?: string }[]
+  >([]);
+  const [removingStaleId, setRemovingStaleId] = useState<string | null>(null);
+  const savedPortsRef = useRef<{ webPort: number; subPort: number; webBasePath: string } | null>(
+    null,
+  );
   useEffect(() => {
     if (fetched && savedPortsRef.current === null) {
-      savedPortsRef.current = { webPort: allSetting.webPort, subPort: allSetting.subPort };
+      savedPortsRef.current = {
+        webPort: allSetting.webPort,
+        subPort: allSetting.subPort,
+        webBasePath: allSetting.webBasePath,
+      };
     }
-  }, [fetched, allSetting.webPort, allSetting.subPort]);
+  }, [fetched, allSetting.webPort, allSetting.subPort, allSetting.webBasePath]);
   const location = useLocation();
   const slug = location.hash.replace(/^#/, '');
   const activeSlug = tabSlugs.includes(slug) ? slug : 'general';
@@ -118,6 +131,9 @@ export default function SettingsPage() {
       const url = new URL(window.location.href);
       url.pathname = `/${base}panel/settings`;
       url.protocol = newProtocol;
+      if (entryPort && webPort && Number(webPort) > 0) {
+        url.port = String(webPort);
+      }
       return url.toString();
     }
 
@@ -132,6 +148,30 @@ export default function SettingsPage() {
     return url.toString();
   }
 
+  async function handleCopyUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      messageApi.success(t('copied'));
+    } catch {
+      messageApi.info(url);
+    }
+  }
+
+  async function handleRemoveStaleNatRule(rule: { id: string; dstPort: number }) {
+    setRemovingStaleId(rule.id);
+    try {
+      const msg = (await HttpUtil.post('/panel/api/setting/removeStaleNatRule', {
+        id: rule.id,
+        port: rule.dstPort,
+      })) as ApiMsg;
+      if (msg?.success) {
+        setStaleOldPortRules((prev) => prev.filter((item) => item.id !== rule.id));
+      }
+    } finally {
+      setRemovingStaleId(null);
+    }
+  }
+
   async function onSave() {
     const result = AllSettingSchema.safeParse(allSetting);
     if (!result.success) {
@@ -142,9 +182,44 @@ export default function SettingsPage() {
       return;
     }
     const prevPorts = savedPortsRef.current;
-    const portsChanged =
-      prevPorts !== null &&
-      (prevPorts.webPort !== allSetting.webPort || prevPorts.subPort !== allSetting.subPort);
+    const webPortChanged = prevPorts !== null && prevPorts.webPort !== allSetting.webPort;
+    const subPortChanged = prevPorts !== null && prevPorts.subPort !== allSetting.subPort;
+    const webPathChanged = prevPorts !== null && prevPorts.webBasePath !== allSetting.webBasePath;
+    const portsChanged = webPortChanged || subPortChanged;
+
+    const finishAfterSave = async (syncServices: boolean) => {
+      await saveAll();
+      const oldWebPort = prevPorts?.webPort ?? 0;
+      const oldSubPort = prevPorts?.subPort ?? 0;
+      savedPortsRef.current = {
+        webPort: allSetting.webPort,
+        subPort: allSetting.subPort,
+        webBasePath: allSetting.webBasePath,
+      };
+      if (webPortChanged || webPathChanged) {
+        setPendingRestartUrl(rebuildUrlAfterRestart());
+      }
+      if (syncServices) {
+        const res = (await HttpUtil.post('/panel/api/setting/syncRouterosServices', {
+          oldWebPort: webPortChanged ? oldWebPort : 0,
+          oldSubPort: subPortChanged ? oldSubPort : 0,
+        })) as ApiMsg & {
+          obj?: {
+            staleOldPortRules?: {
+              id: string;
+              dstPort: number;
+              toAddress: string;
+              toPort?: string;
+              comment?: string;
+            }[];
+          };
+        };
+        if (res?.success && Array.isArray(res.obj?.staleOldPortRules)) {
+          setStaleOldPortRules(res.obj.staleOldPortRules);
+        }
+      }
+    };
+
     if (allSetting.routerosNatEnable && allSetting.routerosNatManageServices && portsChanged) {
       modal.confirm({
         title: t('pages.settings.routerosNatServicesConfirmTitle'),
@@ -155,21 +230,29 @@ export default function SettingsPage() {
         okText: t('confirm'),
         cancelText: t('cancel'),
         onOk: async () => {
-          await saveAll();
-          savedPortsRef.current = { webPort: allSetting.webPort, subPort: allSetting.subPort };
-          await HttpUtil.post('/panel/api/setting/syncRouterosServices');
+          await finishAfterSave(true);
         },
       });
       return;
     }
-    await saveAll();
-    savedPortsRef.current = { webPort: allSetting.webPort, subPort: allSetting.subPort };
+    await finishAfterSave(false);
   }
 
   function restartPanel() {
+    const targetUrl = rebuildUrlAfterRestart();
     modal.confirm({
       title: t('pages.settings.restartPanel'),
-      content: t('pages.settings.restartPanelDesc'),
+      content: (
+        <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+          <div>{t('pages.settings.restartPanelDesc')}</div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pages.settings.restartTargetUrlLabel')}{' '}
+            <code dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {targetUrl}
+            </code>
+          </Typography.Text>
+        </Space>
+      ),
       okText: t('pages.settings.restartPanel'),
       okButtonProps: { danger: true },
       cancelText: t('cancel'),
@@ -330,6 +413,71 @@ export default function SettingsPage() {
                         </Row>
                       </Card>
                     </Col>
+
+                    {pendingRestartUrl && (
+                      <Col span={24}>
+                        <Alert
+                          type="info"
+                          showIcon
+                          closable={{ onClose: () => setPendingRestartUrl(null) }}
+                          title={t('pages.settings.newPanelUrlReadyTitle')}
+                          description={
+                            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                              <div>
+                                {t('pages.settings.newPanelUrlReadyDesc')}{' '}
+                                <code dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {pendingRestartUrl}
+                                </code>
+                              </div>
+                              <Space wrap size={8}>
+                                <Button
+                                  size="small"
+                                  icon={<CopyOutlined aria-hidden />}
+                                  onClick={() => void handleCopyUrl(pendingRestartUrl)}
+                                >
+                                  {t('pages.settings.copyPanelUrl')}
+                                </Button>
+                                <Button size="small" type="primary" danger onClick={restartPanel}>
+                                  {t('pages.settings.restartPanel')}
+                                </Button>
+                              </Space>
+                            </Space>
+                          }
+                        />
+                      </Col>
+                    )}
+
+                    {staleOldPortRules.length > 0 && (
+                      <Col span={24}>
+                        <Alert
+                          type="warning"
+                          showIcon
+                          closable={{ onClose: () => setStaleOldPortRules([]) }}
+                          title={t('pages.settings.routerosStaleOldPortTitle')}
+                          description={
+                            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                              <div>{t('pages.settings.routerosStaleOldPortDesc')}</div>
+                              <Space wrap size={8}>
+                                {staleOldPortRules.map((rule) => (
+                                  <Button
+                                    key={rule.id}
+                                    size="small"
+                                    danger
+                                    icon={<DeleteOutlined aria-hidden />}
+                                    loading={removingStaleId === rule.id}
+                                    onClick={() => void handleRemoveStaleNatRule(rule)}
+                                  >
+                                    {t('pages.settings.routerosRemoveOldPortBtn', {
+                                      port: rule.dstPort,
+                                    })}
+                                  </Button>
+                                ))}
+                              </Space>
+                            </Space>
+                          }
+                        />
+                      </Col>
+                    )}
 
                     <Col span={24}>
                       <Card hoverable>{categoryBody}</Card>

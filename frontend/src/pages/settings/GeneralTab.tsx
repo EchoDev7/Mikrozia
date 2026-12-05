@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   Alert,
   Button,
+  Card,
   Checkbox,
   Input,
   InputNumber,
@@ -43,6 +44,7 @@ import SecretInput from './SecretInput';
 
 interface ApiMsg<T = unknown> {
   success?: boolean;
+  msg?: string;
   obj?: T;
 }
 
@@ -215,6 +217,7 @@ function toggleRealityCandidate(current: string, target: string): string {
 
 export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isMobile } = useMediaQuery();
 
   const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
@@ -229,6 +232,200 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
     null,
   );
   const [realityScanError, setRealityScanError] = useState<string | null>(null);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [testingLdap, setTestingLdap] = useState(false);
+  const [ldapTestResult, setLdapTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  const handleTestLdapConnection = async () => {
+    setTestingLdap(true);
+    setLdapTestResult(null);
+    try {
+      const msg = (await HttpUtil.post(
+        '/panel/api/setting/testLdap',
+        {
+          ldapHost: allSetting.ldapHost,
+          ldapPort: allSetting.ldapPort,
+          ldapUseTLS: allSetting.ldapUseTLS,
+          ldapInsecureSkipVerify: allSetting.ldapInsecureSkipVerify,
+          ldapBindDN: allSetting.ldapBindDN,
+          ldapPassword: allSetting.ldapPassword,
+          clearLdapPassword: allSetting.clearLdapPassword,
+          ldapBaseDN: allSetting.ldapBaseDN,
+          ldapUserFilter: allSetting.ldapUserFilter,
+          ldapUserAttr: allSetting.ldapUserAttr,
+          ldapVlessField: allSetting.ldapVlessField,
+          ldapFlagField: allSetting.ldapFlagField,
+          ldapTruthyValues: allSetting.ldapTruthyValues,
+          ldapInvertFlag: allSetting.ldapInvertFlag,
+        },
+        { silent: true },
+      )) as ApiMsg<{
+        matchedUsers?: number;
+        enabledUsers?: number;
+        latencyMs?: number;
+      }>;
+      if (msg?.success && msg.obj) {
+        setLdapTestResult({
+          ok: true,
+          message: t('pages.settings.ldap.testSuccess', {
+            matched: msg.obj.matchedUsers ?? 0,
+            enabled: msg.obj.enabledUsers ?? 0,
+            ms: msg.obj.latencyMs ?? 0,
+          }),
+        });
+      } else {
+        setLdapTestResult({
+          ok: false,
+          message: msg?.msg || t('pages.settings.ldap.testError'),
+        });
+      }
+    } catch {
+      setLdapTestResult({
+        ok: false,
+        message: t('pages.settings.ldap.testError'),
+      });
+    } finally {
+      setTestingLdap(false);
+    }
+  };
+  const [webhookTestResult, setWebhookTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    viaOutbound?: boolean;
+    outboundTag?: string;
+  } | null>(null);
+  const [clockStatus, setClockStatus] = useState<{
+    panelTimeZone?: string;
+    panelTime?: string;
+    containerZone?: string;
+    routerosReady?: boolean;
+    routerosDate?: string;
+    routerosTime?: string;
+    routerosTimeZone?: string;
+    routerosGmtOffset?: string;
+    routerosTimeZoneValid?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const msg = (await HttpUtil.get('/panel/api/setting/clockStatus', undefined, {
+          silent: true,
+        })) as ApiMsg<{
+          panelTimeZone?: string;
+          panelTime?: string;
+          containerZone?: string;
+          routerosReady?: boolean;
+          routerosDate?: string;
+          routerosTime?: string;
+          routerosTimeZone?: string;
+          routerosGmtOffset?: string;
+          routerosTimeZoneValid?: boolean;
+        }>;
+        if (!cancelled && msg?.success && msg.obj) {
+          setClockStatus(msg.obj);
+        }
+      } catch {
+        // Optional RouterOS clock preview — ignore transient errors.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const browserTimeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  }, []);
+
+  const [previewNow, setPreviewNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setPreviewNow(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const liveDatePreview = useMemo(() => {
+    const tz = (allSetting.timeLocation || '').trim();
+    const isJalali = allSetting.datepicker === 'jalalian';
+    const locale = isJalali ? 'fa-IR-u-ca-persian' : 'en-GB';
+    const options: Intl.DateTimeFormatOptions = {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    };
+    if (tz && tz.toLowerCase() !== 'local') {
+      options.timeZone = tz;
+    }
+    try {
+      return {
+        valid: true,
+        text: new Intl.DateTimeFormat(locale, options).format(previewNow),
+      };
+    } catch {
+      return {
+        valid: false,
+        text: t('pages.settings.clockInvalidPreview'),
+      };
+    }
+  }, [allSetting.timeLocation, allSetting.datepicker, previewNow, t]);
+
+  const handleTestExternalTrafficWebhook = async () => {
+    const uri = (allSetting.externalTrafficInformURI || '').trim();
+    if (!uri) return;
+    setTestingWebhook(true);
+    setWebhookTestResult(null);
+    try {
+      const msg = (await HttpUtil.post(
+        '/panel/api/setting/testExternalTrafficWebhook',
+        { uri },
+        { silent: true },
+      )) as ApiMsg<{
+        url?: string;
+        statusCode?: number;
+        latencyMs?: number;
+        viaOutbound?: boolean;
+        outboundTag?: string;
+      }>;
+      if (msg?.success && msg.obj) {
+        setWebhookTestResult({
+          ok: true,
+          message: t('pages.settings.externalTrafficWebhookSuccess', {
+            status: msg.obj.statusCode ?? 200,
+            ms: msg.obj.latencyMs ?? 0,
+          }),
+          viaOutbound: msg.obj.viaOutbound,
+          outboundTag: msg.obj.outboundTag,
+        });
+      } else {
+        setWebhookTestResult({
+          ok: false,
+          message: msg?.msg || t('pages.settings.externalTrafficWebhookError'),
+        });
+      }
+    } catch {
+      setWebhookTestResult({
+        ok: false,
+        message: t('pages.settings.externalTrafficWebhookError'),
+      });
+    } finally {
+      setTestingWebhook(false);
+    }
+  };
 
   const handleAutoDiscoverReality = async () => {
     setDiscoveringReality(true);
@@ -1216,18 +1413,97 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           ),
           children: (
             <>
+              <Card
+                size="small"
+                style={{ marginBottom: 16 }}
+                title={t('pages.settings.notifChannelsTitle', {
+                  defaultValue: 'Notification Channels & MikroTik Alerts',
+                })}
+              >
+                <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                    {t('pages.settings.notifChannelsDesc', {
+                      defaultValue:
+                        'Thresholds below highlight expiring or low-quota clients in Clients/Inbounds and include them in scheduled bot reports. When RouterOS API is connected, CPU and RAM alerts automatically read live MikroTik router metrics.',
+                    })}
+                  </Typography.Text>
+                  <Space wrap size={8}>
+                    <Button size="small" onClick={() => navigate('/settings#telegram')}>
+                      {t('pages.settings.TGBotSettings')}{' '}
+                      <Tag
+                        color={allSetting.tgBotEnable ? 'success' : 'default'}
+                        style={{ marginInlineStart: 6, marginInlineEnd: 0 }}
+                      >
+                        {allSetting.tgBotEnable ? t('enabled') : t('disabled')}
+                      </Tag>
+                    </Button>
+                    <Button size="small" onClick={() => navigate('/settings#email')}>
+                      {t('pages.settings.emailSettings')}{' '}
+                      <Tag
+                        color={allSetting.smtpEnable ? 'success' : 'default'}
+                        style={{ marginInlineStart: 6, marginInlineEnd: 0 }}
+                      >
+                        {allSetting.smtpEnable ? t('enabled') : t('disabled')}
+                      </Tag>
+                    </Button>
+                    <Button size="small" onClick={() => navigate('/settings#discord')}>
+                      {t('pages.settings.discordSettings')}{' '}
+                      <Tag
+                        color={allSetting.discordBotEnable ? 'success' : 'default'}
+                        style={{ marginInlineStart: 6, marginInlineEnd: 0 }}
+                      >
+                        {allSetting.discordBotEnable ? t('enabled') : t('disabled')}
+                      </Tag>
+                    </Button>
+                    <Button size="small" onClick={() => navigate('/settings#routeros-nat')}>
+                      {t('pages.settings.routerosNatSettings')}{' '}
+                      <Tag
+                        color={allSetting.hasRouterosNatPassword ? 'success' : 'warning'}
+                        style={{ marginInlineStart: 6, marginInlineEnd: 0 }}
+                      >
+                        {allSetting.hasRouterosNatPassword
+                          ? t('pages.settings.notifRouterosReady', { defaultValue: 'Connected' })
+                          : t('pages.settings.notifRouterosSetup', { defaultValue: 'Setup API' })}
+                      </Tag>
+                    </Button>
+                  </Space>
+                </Space>
+              </Card>
+
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.expireTimeDiff')}
                 badge={<DefaultSettingTag settingKey="expireDiff" value={allSetting.expireDiff} />}
                 description={t('pages.settings.expireTimeDiffDesc')}
               >
-                <InputNumber
-                  value={allSetting.expireDiff}
-                  min={0}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ expireDiff: v }))}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <InputNumber
+                    aria-label={t('pages.settings.expireTimeDiff')}
+                    value={allSetting.expireDiff}
+                    min={0}
+                    suffix={t('day')}
+                    style={{ width: '100%' }}
+                    onChange={onNumber((v) => updateSetting({ expireDiff: v }))}
+                  />
+                  <Space wrap size={6}>
+                    {[0, 3, 7, 14].map((days) => (
+                      <Button
+                        key={days}
+                        size="small"
+                        type={allSetting.expireDiff === days ? 'primary' : 'default'}
+                        ghost={allSetting.expireDiff === days}
+                        onClick={() => updateSetting({ expireDiff: days })}
+                      >
+                        {days === 0
+                          ? t('pages.settings.notifPresetOff', { defaultValue: 'Off (0)' })
+                          : t('pages.settings.notifPresetDays', {
+                              count: days,
+                              defaultValue: '{count} days',
+                            })}
+                      </Button>
+                    ))}
+                  </Space>
+                </div>
               </SettingListItem>
               <SettingListItem
                 paddings="small"
@@ -1237,13 +1513,32 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 }
                 description={t('pages.settings.trafficDiffDesc')}
               >
-                <InputNumber
-                  value={allSetting.trafficDiff}
-                  min={0}
-                  max={100}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ trafficDiff: v }))}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <InputNumber
+                    aria-label={t('pages.settings.trafficDiff')}
+                    value={allSetting.trafficDiff}
+                    min={0}
+                    max={100}
+                    suffix="GB"
+                    style={{ width: '100%' }}
+                    onChange={onNumber((v) => updateSetting({ trafficDiff: v }))}
+                  />
+                  <Space wrap size={6}>
+                    {[0, 1, 5, 10].map((gb) => (
+                      <Button
+                        key={gb}
+                        size="small"
+                        type={allSetting.trafficDiff === gb ? 'primary' : 'default'}
+                        ghost={allSetting.trafficDiff === gb}
+                        onClick={() => updateSetting({ trafficDiff: gb })}
+                      >
+                        {gb === 0
+                          ? t('pages.settings.notifPresetOff', { defaultValue: 'Off (0)' })
+                          : `${gb} GB`}
+                      </Button>
+                    ))}
+                  </Space>
+                </div>
               </SettingListItem>
             </>
           ),
@@ -1264,6 +1559,9 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 description={t('pages.settings.publicKeyPathDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
+                  placeholder="/root/cert/example.com/fullchain.pem"
                   value={allSetting.webCertFile}
                   onChange={(e) => updateSetting({ webCertFile: e.target.value })}
                 />
@@ -1274,6 +1572,9 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 description={t('pages.settings.privateKeyPathDesc')}
               >
                 <Input
+                  dir="ltr"
+                  style={{ direction: 'ltr', textAlign: 'left' }}
+                  placeholder="/root/cert/example.com/privkey.pem"
                   value={allSetting.webKeyFile}
                   onChange={(e) => updateSetting({ webKeyFile: e.target.value })}
                 />
@@ -1305,11 +1606,57 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 title={t('pages.settings.externalTrafficInformURI')}
                 description={t('pages.settings.externalTrafficInformURIDesc')}
               >
-                <Input
-                  value={allSetting.externalTrafficInformURI}
-                  placeholder="(http|https)://domain[:port]/path/"
-                  onChange={(e) => updateSetting({ externalTrafficInformURI: e.target.value })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+                    <Input
+                      aria-label={t('pages.settings.externalTrafficInformURI')}
+                      dir="ltr"
+                      value={allSetting.externalTrafficInformURI}
+                      placeholder="https://billing.example.com/api/traffic-webhook"
+                      onChange={(e) => {
+                        setWebhookTestResult(null);
+                        updateSetting({ externalTrafficInformURI: e.target.value });
+                      }}
+                    />
+                    <Button
+                      loading={testingWebhook}
+                      disabled={!allSetting.externalTrafficInformURI.trim()}
+                      onClick={() => void handleTestExternalTrafficWebhook()}
+                    >
+                      {t('pages.settings.externalTrafficWebhookTest')}
+                    </Button>
+                  </div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.externalTrafficWebhookPayloadLabel')}{' '}
+                    <code dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {
+                        'POST application/json → {"clientTraffics": [...], "inboundTraffics": [...]}'
+                      }
+                    </code>
+                  </Typography.Text>
+                  {allSetting.externalTrafficInformEnable &&
+                    !allSetting.externalTrafficInformURI.trim() && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title={t('pages.settings.externalTrafficWebhookMissingUrl')}
+                      />
+                    )}
+                  {webhookTestResult && (
+                    <Alert
+                      type={webhookTestResult.ok ? 'success' : 'error'}
+                      showIcon
+                      title={webhookTestResult.message}
+                      description={
+                        webhookTestResult.ok &&
+                        webhookTestResult.viaOutbound &&
+                        webhookTestResult.outboundTag
+                          ? `${t('pages.settings.panelOutbound')}: ${webhookTestResult.outboundTag}`
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
               </SettingListItem>
             </>
           ),
@@ -1323,15 +1670,123 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           ),
           children: (
             <>
+              <Card
+                size="small"
+                style={{ marginBottom: 12 }}
+                title={
+                  <Space size={8}>
+                    <ClockCircleOutlined aria-hidden />
+                    <span>{t('pages.settings.clockCardTitle')}</span>
+                  </Space>
+                }
+              >
+                <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+                  <Space wrap size={8}>
+                    <Tag color={liveDatePreview.valid ? 'blue' : 'error'}>
+                      {t('pages.settings.clockPanelPreviewLabel')}:{' '}
+                      <span dir="ltr">{liveDatePreview.text}</span>
+                    </Tag>
+                    {clockStatus?.routerosReady ? (
+                      <Tag color="green">
+                        {t('pages.settings.clockRouterLabel')}:{' '}
+                        <span dir="ltr">
+                          {clockStatus.routerosTimeZone || '—'}
+                          {clockStatus.routerosTime ? ` · ${clockStatus.routerosTime}` : ''}
+                        </span>
+                      </Tag>
+                    ) : (
+                      <Button
+                        size="small"
+                        type="link"
+                        style={{ paddingInline: 4 }}
+                        onClick={() => navigate('/settings#routeros-nat')}
+                      >
+                        {t('pages.settings.routerosNatSettings')}:{' '}
+                        {t('pages.settings.notifRouterosSetup')}
+                      </Button>
+                    )}
+                  </Space>
+                  <Space wrap size={8}>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      disabled={
+                        !(
+                          clockStatus?.routerosReady &&
+                          clockStatus.routerosTimeZoneValid &&
+                          clockStatus.routerosTimeZone
+                        )
+                      }
+                      title={
+                        clockStatus?.routerosReady
+                          ? undefined
+                          : t('pages.settings.notifRouterosSetup')
+                      }
+                      onClick={() => {
+                        if (clockStatus?.routerosTimeZone) {
+                          updateSetting({ timeLocation: clockStatus.routerosTimeZone });
+                        }
+                      }}
+                    >
+                      {t('pages.settings.clockSyncFromMikrotik')}
+                      {clockStatus?.routerosReady && clockStatus.routerosTimeZone
+                        ? ` (${clockStatus.routerosTimeZone})`
+                        : ''}
+                    </Button>
+                    {browserTimeZone && (
+                      <Button
+                        size="small"
+                        onClick={() => updateSetting({ timeLocation: browserTimeZone })}
+                      >
+                        {t('pages.settings.clockUseBrowserTz')} ({browserTimeZone})
+                      </Button>
+                    )}
+                  </Space>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.clockNtpTip')}
+                  </Typography.Text>
+                </Space>
+              </Card>
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.timeZone')}
+                badge={
+                  <DefaultSettingTag settingKey="timeLocation" value={allSetting.timeLocation} />
+                }
                 description={t('pages.settings.timeZoneDesc')}
               >
-                <Input
-                  value={allSetting.timeLocation}
-                  onChange={(e) => updateSetting({ timeLocation: e.target.value })}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+                  <Input
+                    aria-label={t('pages.settings.timeZone')}
+                    dir="ltr"
+                    style={{ direction: 'ltr', textAlign: 'left' }}
+                    status={liveDatePreview.valid ? undefined : 'error'}
+                    value={allSetting.timeLocation}
+                    placeholder="Asia/Tehran"
+                    onChange={(e) => updateSetting({ timeLocation: e.target.value })}
+                  />
+                  <Space wrap size={6}>
+                    {[
+                      'Asia/Tehran',
+                      'UTC',
+                      'Europe/Berlin',
+                      'Europe/Istanbul',
+                      'Asia/Dubai',
+                      'Local',
+                    ].map((tz) => (
+                      <Button
+                        key={tz}
+                        size="small"
+                        type={allSetting.timeLocation === tz ? 'primary' : 'default'}
+                        ghost={allSetting.timeLocation === tz}
+                        onClick={() => updateSetting({ timeLocation: tz })}
+                      >
+                        {tz}
+                      </Button>
+                    ))}
+                  </Space>
+                </div>
               </SettingListItem>
               <SettingListItem
                 paddings="small"
@@ -1356,217 +1811,317 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           label: catTabLabel(<ApartmentOutlined aria-hidden />, 'LDAP', isMobile),
           children: (
             <>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.enable')}>
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('pages.settings.ldap.enterpriseHint')}
+              />
+              <SettingListItem
+                paddings="small"
+                title={t('pages.settings.ldap.enable')}
+                description={t('pages.settings.ldap.enableDesc')}
+              >
                 <Switch
                   checked={allSetting.ldapEnable}
-                  onChange={(v) => updateSetting({ ldapEnable: v })}
+                  onChange={(v) => {
+                    setLdapTestResult(null);
+                    updateSetting({ ldapEnable: v });
+                  }}
                 />
               </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.host')}>
-                <Input
-                  value={allSetting.ldapHost}
-                  onChange={(e) => updateSetting({ ldapHost: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.port')}
-                badge={<DefaultSettingTag settingKey="ldapPort" value={allSetting.ldapPort} />}
-              >
-                <InputNumber
-                  value={allSetting.ldapPort}
-                  min={1}
-                  max={65535}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ ldapPort: v }))}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.useTls')}>
-                <Switch
-                  checked={allSetting.ldapUseTLS}
-                  onChange={(v) => updateSetting({ ldapUseTLS: v })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.skipTlsVerify')}
-                description={t('pages.settings.ldap.skipTlsVerifyDesc')}
-              >
-                <Switch
-                  checked={allSetting.ldapInsecureSkipVerify}
-                  disabled={!allSetting.ldapUseTLS}
-                  onChange={(v) => updateSetting({ ldapInsecureSkipVerify: v })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.bindDn')}>
-                <Input
-                  value={allSetting.ldapBindDN}
-                  onChange={(e) => updateSetting({ ldapBindDN: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('password')}
-                description={
-                  allSetting.hasLdapPassword && !allSetting.clearLdapPassword
-                    ? t('pages.settings.ldap.passwordConfigured')
-                    : t('pages.settings.ldap.passwordUnconfigured')
-                }
-              >
-                <SecretInput
-                  value={allSetting.ldapPassword}
-                  configured={allSetting.hasLdapPassword}
-                  clearArmed={allSetting.clearLdapPassword}
-                  placeholder={t('pages.settings.ldap.passwordPlaceholder')}
-                  onChange={(v) => updateSetting({ ldapPassword: v })}
-                  onClearArmedChange={(armed) => updateSetting({ clearLdapPassword: armed })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.baseDn')}>
-                <Input
-                  value={allSetting.ldapBaseDN}
-                  onChange={(e) => updateSetting({ ldapBaseDN: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.userFilter')}>
-                <Input
-                  value={allSetting.ldapUserFilter}
-                  onChange={(e) => updateSetting({ ldapUserFilter: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.userAttr')}>
-                <Input
-                  value={allSetting.ldapUserAttr}
-                  onChange={(e) => updateSetting({ ldapUserAttr: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.vlessField')}>
-                <Input
-                  value={allSetting.ldapVlessField}
-                  onChange={(e) => updateSetting({ ldapVlessField: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.flagField')}
-                description={t('pages.settings.ldap.flagFieldDesc')}
-              >
-                <Input
-                  value={allSetting.ldapFlagField}
-                  onChange={(e) => updateSetting({ ldapFlagField: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.truthyValues')}
-                description={t('pages.settings.ldap.truthyValuesDesc')}
-              >
-                <Input
-                  value={allSetting.ldapTruthyValues}
-                  onChange={(e) => updateSetting({ ldapTruthyValues: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.invertFlag')}
-                description={t('pages.settings.ldap.invertFlagDesc')}
-              >
-                <Switch
-                  checked={allSetting.ldapInvertFlag}
-                  onChange={(v) => updateSetting({ ldapInvertFlag: v })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.syncSchedule')}
-                description={t('pages.settings.ldap.syncScheduleDesc')}
-              >
-                <Input
-                  value={allSetting.ldapSyncCron}
-                  onChange={(e) => updateSetting({ ldapSyncCron: e.target.value })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.inboundTags')}
-                description={t('pages.settings.ldap.inboundTagsDesc')}
-              >
+              {allSetting.ldapEnable && (
                 <>
-                  <Select
-                    mode="multiple"
-                    value={ldapInboundTagList}
-                    onChange={setLdapInboundTagList}
-                    style={{ width: '100%' }}
-                    options={inboundOptions}
-                  />
-                  {inboundOptions.length === 0 && (
-                    <div className="ldap-no-inbounds">{t('pages.settings.ldap.noInbounds')}</div>
-                  )}
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.host')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.host')}
+                      dir="ltr"
+                      placeholder="ldap.company.local"
+                      value={allSetting.ldapHost}
+                      onChange={(e) => updateSetting({ ldapHost: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.port')}
+                    badge={<DefaultSettingTag settingKey="ldapPort" value={allSetting.ldapPort} />}
+                  >
+                    <div
+                      style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}
+                    >
+                      <InputNumber
+                        aria-label={t('pages.settings.ldap.port')}
+                        value={allSetting.ldapPort}
+                        min={1}
+                        max={65535}
+                        style={{ width: '100%' }}
+                        onChange={onNumber((v) => updateSetting({ ldapPort: v }))}
+                      />
+                      {allSetting.ldapUseTLS && allSetting.ldapPort === 389 && (
+                        <Space size={8} wrap>
+                          <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                            {t('pages.settings.ldap.ldapsPortHint')}
+                          </Typography.Text>
+                          <Button size="small" onClick={() => updateSetting({ ldapPort: 636 })}>
+                            {t('pages.settings.ldap.usePort636')}
+                          </Button>
+                        </Space>
+                      )}
+                    </div>
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.useTls')}>
+                    <Switch
+                      checked={allSetting.ldapUseTLS}
+                      onChange={(v) => updateSetting({ ldapUseTLS: v })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.skipTlsVerify')}
+                    description={t('pages.settings.ldap.skipTlsVerifyDesc')}
+                  >
+                    <Switch
+                      checked={allSetting.ldapInsecureSkipVerify}
+                      disabled={!allSetting.ldapUseTLS}
+                      onChange={(v) => updateSetting({ ldapInsecureSkipVerify: v })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.bindDn')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.bindDn')}
+                      dir="ltr"
+                      placeholder="cn=admin,dc=example,dc=com"
+                      value={allSetting.ldapBindDN}
+                      onChange={(e) => updateSetting({ ldapBindDN: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('password')}
+                    description={
+                      allSetting.hasLdapPassword && !allSetting.clearLdapPassword
+                        ? t('pages.settings.ldap.passwordConfigured')
+                        : t('pages.settings.ldap.passwordUnconfigured')
+                    }
+                  >
+                    <SecretInput
+                      value={allSetting.ldapPassword}
+                      configured={allSetting.hasLdapPassword}
+                      clearArmed={allSetting.clearLdapPassword}
+                      placeholder={t('pages.settings.ldap.passwordPlaceholder')}
+                      onChange={(v) => updateSetting({ ldapPassword: v })}
+                      onClearArmedChange={(armed) => updateSetting({ clearLdapPassword: armed })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.baseDn')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.baseDn')}
+                      dir="ltr"
+                      placeholder="dc=example,dc=com"
+                      value={allSetting.ldapBaseDN}
+                      onChange={(e) => updateSetting({ ldapBaseDN: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.testConnection')}>
+                    <div
+                      style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}
+                    >
+                      <Button
+                        loading={testingLdap}
+                        disabled={!allSetting.ldapHost.trim() || !allSetting.ldapBaseDN.trim()}
+                        onClick={() => void handleTestLdapConnection()}
+                      >
+                        {t('pages.settings.ldap.testConnection')}
+                      </Button>
+                      {ldapTestResult && (
+                        <Alert
+                          type={ldapTestResult.ok ? 'success' : 'error'}
+                          showIcon
+                          title={ldapTestResult.message}
+                        />
+                      )}
+                    </div>
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.userFilter')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.userFilter')}
+                      dir="ltr"
+                      placeholder="(objectClass=person)"
+                      value={allSetting.ldapUserFilter}
+                      onChange={(e) => updateSetting({ ldapUserFilter: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.userAttr')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.userAttr')}
+                      dir="ltr"
+                      placeholder="mail"
+                      value={allSetting.ldapUserAttr}
+                      onChange={(e) => updateSetting({ ldapUserAttr: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.vlessField')}>
+                    <Input
+                      aria-label={t('pages.settings.ldap.vlessField')}
+                      dir="ltr"
+                      placeholder="vless_enabled"
+                      value={allSetting.ldapVlessField}
+                      onChange={(e) => updateSetting({ ldapVlessField: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.flagField')}
+                    description={t('pages.settings.ldap.flagFieldDesc')}
+                  >
+                    <Input
+                      aria-label={t('pages.settings.ldap.flagField')}
+                      dir="ltr"
+                      placeholder="shadowInactive"
+                      value={allSetting.ldapFlagField}
+                      onChange={(e) => updateSetting({ ldapFlagField: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.truthyValues')}
+                    description={t('pages.settings.ldap.truthyValuesDesc')}
+                  >
+                    <Input
+                      aria-label={t('pages.settings.ldap.truthyValues')}
+                      dir="ltr"
+                      placeholder="true,1,yes,on"
+                      value={allSetting.ldapTruthyValues}
+                      onChange={(e) => updateSetting({ ldapTruthyValues: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.invertFlag')}
+                    description={t('pages.settings.ldap.invertFlagDesc')}
+                  >
+                    <Switch
+                      checked={allSetting.ldapInvertFlag}
+                      onChange={(v) => updateSetting({ ldapInvertFlag: v })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.syncSchedule')}
+                    description={t('pages.settings.ldap.syncScheduleDesc')}
+                  >
+                    <Input
+                      aria-label={t('pages.settings.ldap.syncSchedule')}
+                      dir="ltr"
+                      placeholder="@every 5m"
+                      value={allSetting.ldapSyncCron}
+                      onChange={(e) => updateSetting({ ldapSyncCron: e.target.value })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.inboundTags')}
+                    description={t('pages.settings.ldap.inboundTagsDesc')}
+                  >
+                    <>
+                      <Select
+                        mode="multiple"
+                        value={ldapInboundTagList}
+                        onChange={setLdapInboundTagList}
+                        style={{ width: '100%' }}
+                        options={inboundOptions}
+                      />
+                      {inboundOptions.length === 0 && (
+                        <div className="ldap-no-inbounds">
+                          {t('pages.settings.ldap.noInbounds')}
+                        </div>
+                      )}
+                    </>
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.autoCreate')}>
+                    <Switch
+                      checked={allSetting.ldapAutoCreate}
+                      onChange={(v) => updateSetting({ ldapAutoCreate: v })}
+                    />
+                  </SettingListItem>
+                  <SettingListItem paddings="small" title={t('pages.settings.ldap.autoDelete')}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        gap: 8,
+                        width: '100%',
+                      }}
+                    >
+                      <Switch
+                        aria-label={t('pages.settings.ldap.autoDelete')}
+                        checked={allSetting.ldapAutoDelete}
+                        onChange={(v) => updateSetting({ ldapAutoDelete: v })}
+                      />
+                      {allSetting.ldapAutoDelete && (
+                        <Alert
+                          type="warning"
+                          showIcon
+                          style={{ width: '100%' }}
+                          title={t('pages.settings.ldap.autoDeleteWarning')}
+                        />
+                      )}
+                    </div>
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.defaultTotalGb')}
+                    badge={
+                      <DefaultSettingTag
+                        settingKey="ldapDefaultTotalGB"
+                        value={allSetting.ldapDefaultTotalGB}
+                      />
+                    }
+                  >
+                    <InputNumber
+                      value={allSetting.ldapDefaultTotalGB}
+                      min={0}
+                      style={{ width: '100%' }}
+                      onChange={onNumber((v) => updateSetting({ ldapDefaultTotalGB: v }))}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.defaultExpiryDays')}
+                    badge={
+                      <DefaultSettingTag
+                        settingKey="ldapDefaultExpiryDays"
+                        value={allSetting.ldapDefaultExpiryDays}
+                      />
+                    }
+                  >
+                    <InputNumber
+                      value={allSetting.ldapDefaultExpiryDays}
+                      min={0}
+                      style={{ width: '100%' }}
+                      onChange={onNumber((v) => updateSetting({ ldapDefaultExpiryDays: v }))}
+                    />
+                  </SettingListItem>
+                  <SettingListItem
+                    paddings="small"
+                    title={t('pages.settings.ldap.defaultIpLimit')}
+                    badge={
+                      <DefaultSettingTag
+                        settingKey="ldapDefaultLimitIP"
+                        value={allSetting.ldapDefaultLimitIP}
+                      />
+                    }
+                  >
+                    <InputNumber
+                      value={allSetting.ldapDefaultLimitIP}
+                      min={0}
+                      style={{ width: '100%' }}
+                      onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
+                    />
+                  </SettingListItem>
                 </>
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.autoCreate')}>
-                <Switch
-                  checked={allSetting.ldapAutoCreate}
-                  onChange={(v) => updateSetting({ ldapAutoCreate: v })}
-                />
-              </SettingListItem>
-              <SettingListItem paddings="small" title={t('pages.settings.ldap.autoDelete')}>
-                <Switch
-                  checked={allSetting.ldapAutoDelete}
-                  onChange={(v) => updateSetting({ ldapAutoDelete: v })}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.defaultTotalGb')}
-                badge={
-                  <DefaultSettingTag
-                    settingKey="ldapDefaultTotalGB"
-                    value={allSetting.ldapDefaultTotalGB}
-                  />
-                }
-              >
-                <InputNumber
-                  value={allSetting.ldapDefaultTotalGB}
-                  min={0}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ ldapDefaultTotalGB: v }))}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.defaultExpiryDays')}
-                badge={
-                  <DefaultSettingTag
-                    settingKey="ldapDefaultExpiryDays"
-                    value={allSetting.ldapDefaultExpiryDays}
-                  />
-                }
-              >
-                <InputNumber
-                  value={allSetting.ldapDefaultExpiryDays}
-                  min={0}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ ldapDefaultExpiryDays: v }))}
-                />
-              </SettingListItem>
-              <SettingListItem
-                paddings="small"
-                title={t('pages.settings.ldap.defaultIpLimit')}
-                badge={
-                  <DefaultSettingTag
-                    settingKey="ldapDefaultLimitIP"
-                    value={allSetting.ldapDefaultLimitIP}
-                  />
-                }
-              >
-                <InputNumber
-                  value={allSetting.ldapDefaultLimitIP}
-                  min={0}
-                  style={{ width: '100%' }}
-                  onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
-                />
-              </SettingListItem>
+              )}
             </>
           ),
         },

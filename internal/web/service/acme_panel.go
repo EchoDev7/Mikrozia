@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -335,4 +336,50 @@ func (s *ACMEPanelService) CleanupOrphanedPort80Rule(ctx context.Context) {
 	} else if st != "ok" && detail != "" {
 		logger.Debug("startup ACME Port 80 cleanup skipped:", st, detail)
 	}
+}
+
+// ACMEDeleteResponse reports what was cleaned up when removing an ACME certificate.
+type ACMEDeleteResponse struct {
+	Domain       string `json:"domain"`
+	ClearedPanel bool   `json:"clearedPanel"`
+	ClearedSub   bool   `json:"clearedSub"`
+}
+
+// Delete removes all ACME artifacts for rawDomain and clears panel/subscription TLS
+// settings if they pointed to the deleted certificate files.
+func (s *ACMEPanelService) Delete(rawDomain string) (ACMEDeleteResponse, error) {
+	domain, err := acme.NormalizeDomain(rawDomain)
+	if err != nil {
+		return ACMEDeleteResponse{}, err
+	}
+	mgr := s.effectiveManager()
+	deleter, ok := mgr.(interface {
+		Delete(string) error
+		CertRoot() string
+	})
+	if !ok {
+		return ACMEDeleteResponse{}, errors.New("ACME manager does not support certificate deletion")
+	}
+	certPrefix := filepath.Join(deleter.CertRoot(), domain) + string(filepath.Separator)
+
+	if err := deleter.Delete(domain); err != nil {
+		return ACMEDeleteResponse{}, err
+	}
+
+	resp := ACMEDeleteResponse{Domain: domain}
+	if database.GetDB() != nil {
+		webCert, _ := s.settingService.GetCertFile()
+		if strings.HasPrefix(filepath.Clean(webCert), certPrefix) {
+			_ = s.settingService.saveSetting("webCertFile", "")
+			_ = s.settingService.saveSetting("webKeyFile", "")
+			resp.ClearedPanel = true
+		}
+		subCert, _ := s.settingService.GetSubCertFile()
+		if strings.HasPrefix(filepath.Clean(subCert), certPrefix) {
+			_ = s.settingService.saveSetting("subCertFile", "")
+			_ = s.settingService.saveSetting("subKeyFile", "")
+			resp.ClearedSub = true
+		}
+	}
+	return resp, nil
 }

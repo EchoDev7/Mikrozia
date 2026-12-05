@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Input, Select, Space, Switch, Tabs } from 'antd';
+import { useNavigate } from 'react-router';
+import { Alert, Button, Input, Select, Space, Switch, Tabs, Typography } from 'antd';
 import { BellOutlined, SendOutlined, SettingOutlined } from '@ant-design/icons';
 import { HttpUtil, LanguageManager } from '@/utils';
 import type { AllSetting } from '@/models/setting';
@@ -23,6 +24,7 @@ interface DiscordTestResult {
 
 export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isMobile } = useMediaQuery();
   const [testLoading, setTestLoading] = useState(false);
   const [testResult, setTestResult] = useState<DiscordTestResult | null>(null);
@@ -74,6 +76,20 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
           ),
           children: (
             <>
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('pages.settings.discordSetupGuideTitle')}
+                description={
+                  <Space orientation="vertical" size={6} style={{ width: '100%' }}>
+                    <div>{t('pages.settings.discordSetupGuideDesc')}</div>
+                    <Button size="small" onClick={() => navigate('/settings#general')}>
+                      {t('pages.settings.panelOutbound')}
+                    </Button>
+                  </Space>
+                }
+              />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.discordBotEnable')}
@@ -110,10 +126,11 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
                 description={t('pages.settings.discordChannelIdDesc')}
               >
                 <Input
+                  dir="ltr"
                   value={allSetting.discordChannelId}
-                  placeholder="e.g. 123456789012345678"
+                  placeholder="123456789012345678"
                   onChange={(e) => updateSetting({ discordChannelId: e.target.value })}
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', direction: 'ltr', textAlign: 'left' }}
                 />
               </SettingListItem>
 
@@ -123,10 +140,11 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
                 description={t('pages.settings.discordAdminIdsDesc')}
               >
                 <Input
+                  dir="ltr"
                   value={allSetting.discordAdminIds}
-                  placeholder="e.g. 123456789012345678"
+                  placeholder="123456789012345678"
                   onChange={(e) => updateSetting({ discordAdminIds: e.target.value })}
-                  style={{ width: '100%' }}
+                  style={{ width: '100%', direction: 'ltr', textAlign: 'left' }}
                 />
               </SettingListItem>
 
@@ -140,15 +158,20 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
               </SettingListItem>
 
               <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 16 }}>
-                <Button
-                  type="primary"
-                  icon={<SendOutlined aria-hidden />}
-                  loading={testLoading}
-                  disabled={!allSetting.discordBotEnable}
-                  onClick={handleTestDiscord}
-                >
-                  {t('pages.settings.testDiscord')}
-                </Button>
+                <Space wrap size={8}>
+                  <Button
+                    type="primary"
+                    icon={<SendOutlined aria-hidden />}
+                    loading={testLoading}
+                    disabled={!allSetting.discordBotEnable}
+                    onClick={handleTestDiscord}
+                  >
+                    {t('pages.settings.testDiscord')}
+                  </Button>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgBotSaveBeforeTestHint')}
+                  </Typography.Text>
+                </Space>
                 {testResult && (
                   <Alert
                     type={testResult.success ? 'success' : 'error'}
@@ -198,7 +221,12 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
                 title={t('pages.settings.discordEventBusNotify')}
                 description={t('pages.settings.discordEventBusNotifyDesc')}
               >
-                <DiscordNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                  <DiscordNotifications allSetting={allSetting} updateSetting={updateSetting} />
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {t('pages.settings.tgRouterosCpuMemNote')}
+                  </Typography.Text>
+                </Space>
               </SettingListItem>
             </>
           ),

@@ -1,6 +1,6 @@
 ---
 title: Panel Settings Part 1
-description: Complete guide to the first half of Panel Settings (General with 6 tabs and Authentication with 3 tabs) in Mikrozia v2.5.0-mikrozia with practical examples and security tips.
+description: Complete guide to the first half of Panel Settings (General with 6 tabs and Authentication with 3 tabs) in Mikrozia with practical examples and security tips.
 icon: Lock
 ---
 
@@ -26,19 +26,26 @@ The **`Panel Settings`** menu in the sidebar expands into **7 submenus**: `Gener
 | **`Session Duration`** | Admin login session lifetime in minutes (`60`–`525600`; default `360` minutes = 6 hours). | Default `360` is balanced and secure. |
 | **`Trusted proxy CIDRs`** | Trusted proxy IP/CIDR ranges (`127.0.0.1/32,::1/128`) for reading real client IPs and forwarded subscription hosts; includes one-click **`Container Bridge`**, **`Private LAN`**, **`Cloudflare`**, and **`Reset Default`** presets plus a wildcard (`0.0.0.0/0`) security warning. | Keep the default for direct RouterOS `NAT`; if Mikrozia sits behind a sibling `Caddy`/`Nginx`/`cloudflared` container or `Cloudflare` orange-cloud proxy, click the matching preset so rate limits and subscription URLs work accurately. |
 | **`Reality scan candidates`** | Default `:443` target list for the `REALITY` scanner in Inbounds ([Chapter 3](/docs/panel-guide/03-inbounds-transports-security)); includes **`Auto-Discover Best (Server /24)`** with **3 concise filter modes and live inline descriptions** (**`Verified`** with `/24` Forward DNS + live HTTPS website check, **`Clean`** without node/panel subdomains + direct server probe, and **`All`** unfiltered TLS 1.3), a **`Keep Famous (★)`** toggle, **`/24`** & **`★`** badges, **per-target click-to-toggle** selection, and **`Test & Sort by Speed`**. | **Best practice:** on datacenter `CHR` servers, use **`Verified (Recommended)`** with **`Keep Famous (★)`** enabled so true `/24` neighbors always rank first and off-subnet global sites are directly speed-tested from your server. |
-| **`Panel Traffic Outbound`** | Selects which `Outbound` the panel itself uses for Telegram notifications, `Docker Hub` update checks, or `ACME` (default `Direct connection`). | **Example:** if your router cannot reach `api.telegram.org` directly due to network restrictions, create a relay `Outbound` in [Chapter 5](/docs/panel-guide/05-xray-core-routing) and select it here so bot notifications stay reliable. |
+| **`Panel Traffic Outbound`** | Selects which `Outbound` the panel itself uses for `Telegram` notifications, `Docker Hub` update checks, subscription fetches, and `ACME` issuance (default `Direct connection`; includes a **`Test Outbound`** button; `RouterOS API` always stays direct on the local container gateway). | **Example:** if your router cannot reach `api.telegram.org` or `Docker Hub` directly due to network restrictions, create a relay `Outbound` in [Chapter 5](/docs/panel-guide/05-xray-core-routing), select it here, and click **`Test Outbound`** so bots, updates, and `ACME` stay reliable. |
 | **`Pagination Size`** | Rows displayed per table page (`0`–`1000`; default `25`). | `25` or `50` works well. |
 | **`Restart Xray After Client Disable`** | Automatically restarts `Xray` when a client is disabled (ON by default). | Turn **OFF** if you want to avoid brief connection drops for other users when toggling one client. |
-| **`Language`** | Panel UI language (`English`, `فارسی`, etc.). | Choose your preferred language. |
+| **`Language`** | Panel UI language; officially supports **English (`en-US`)** and **Persian (`fa-IR`)** with full native `RTL` layout (any legacy locale falls back safely to English). | Choose `English` or `فارسی` as preferred. |
 
 ---
 
 ### Tab 2: `Notifications`
 
+In addition to client threshold controls, this tab features a live **`Notification Channels & MikroTik Alerts`** status summary card at the top showing whether **Telegram Bot**, **Email**, **Discord Bot**, and **`RouterOS API`** are active, with one-click jump buttons to each settings tab.
+
+<Callout type="info">
+  **MikroTik RouterOS Host `CPU` & `RAM` Alert Sync:** Whenever **`RouterOS API`** is connected, `CPU` and `RAM` threshold alerts enabled in Telegram, Email, or Discord automatically monitor the **real MikroTik RouterOS host** instead of container-only metrics (and fall back safely to container stats if the API is temporarily unreachable).
+</Callout>
+
 | `Notifications` Tab Option | Beginner Explanation | Recommendation & Example |
 | --- | --- | --- |
-| **`Expiration Date Notification`** | Days before a client expires to send an alert (`0` = disabled). | **Example:** set **`3`** to notify you/your user via Telegram or Email 3 days before expiry. |
-| **`Traffic Cap Notification`** | Remaining traffic threshold (`0`–`100 GB`) to trigger a low-data alert (`0` = disabled). | **Example:** set **`2`** (`GB`) to alert before a user runs completely out of quota. |
+| **`Notification Channels & MikroTik Alerts` Card** | Live status tags for active delivery channels (`Telegram`, `Email`, `Discord`) and `RouterOS API` host CPU/RAM monitoring, with quick navigation buttons. | If no channel is enabled yet, click **`Telegram Bot`** or **`RouterOS NAT`** directly from this card to configure it. |
+| **`Client Expiration Warning` (`Expiration Date Notification`)** | **Days** before a client expires to send an alert (`0` = disabled; includes quick presets **`Off (0)`**, **`3 days`**, **`7 days`**, and **`14 days`**). | **Example:** click **`3 days`** or **`7 days`** to notify you/your user via Telegram or Email before an account expires. |
+| **`Client Low-Traffic Warning` (`Traffic Cap Notification`)** | Remaining traffic threshold in **gigabytes (`GB`)** (`0`–`100 GB`) to trigger a low-data alert (`0` = disabled; includes quick presets **`Off (0)`**, **`1 GB`**, **`5 GB`**, and **`10 GB`**). | **Example:** pick **`1 GB`** or **`5 GB`** to alert before a user runs completely out of quota. |
 
 ---
 
@@ -55,31 +62,37 @@ In this tab you can issue free `Let's Encrypt` certificates directly inside the 
 | **`Domain Name` & `Email`** | Your domain/subdomain (e.g., `sub.yourdomain.com`) and optional email for `Let's Encrypt` alerts. | Point the domain to your router's `IP` (for `HTTP-01`, pause orange-cloud proxy temporarily; `DNS-01` works even with orange-cloud enabled). |
 | **`Automatically open Port 80 on MikroTik...`** *(conditional — `HTTP-01` only)* | Uses `RouterOS API` ([Installation](/docs/guide/installation)) to open port `80` for a few seconds during issuance and close it immediately after. | Keep **ON** if using `HTTP-01` with `RouterOS API` connected. |
 | **`Cloudflare API Token`** *(conditional — `DNS-01` only)* | Token created in `Cloudflare` with **`Zone:DNS:Edit`** permission. | **Example:** create a `Custom Token` in Cloudflare scoped strictly to `Zone -> DNS -> Edit` for your domain and paste it here. |
-| **`Issue Certificate` & `Issued ACME Certificates` List** | Issues the certificate immediately and lists active certs with expiration dates and `Renew` buttons. | Once issued, **`Public Key Path`** and **`Private Key Path`** populate automatically ([TLS Certificates Reference](/docs/config/ssl-certificates)). |
+| **`Issue Certificate` & `Issued ACME Certificates` List** | Issues the certificate immediately (with an **`Open HTTPS Panel`** button when issued over `HTTP`) and lists active certs with expiration dates plus **`Apply to Panel & Sub`**, **`Renew`**, and **`Delete`** (cleanly removes files from `/root/cert`). | Once issued, **`Public Key Path`** and **`Private Key Path`** populate automatically ([TLS Certificates Reference](/docs/config/ssl-certificates)). |
 
 ---
 
-### Tab 4: `External Traffic`
+### Tab 4: `Traffic Webhook`
 
-| `External Traffic` Tab Option | Beginner Explanation | Use Case |
+This tab is **optional** and intended only for external billing systems, accounting dashboards, or sales bots (leave **OFF** for normal personal usage).
+
+| `Traffic Webhook` Tab Option | Beginner Explanation | Use Case & Notes |
 | --- | --- | --- |
-| **`External Traffic Inform`** | Enables sending usage webhooks to an external billing/accounting server. | Only for external billing integrations. |
-| **`External Traffic Inform URI`** | Target webhook `URL`. | Leave blank normally. |
+| **`Send Traffic Updates to External Webhook`** | When enabled, sends a `POST` request with a `JSON` payload (`{"clientTraffics": [...], "inboundTraffics": [...]}`) on each traffic update cycle and automatically routes through **`Panel Traffic Outbound`** when configured. | Keep **OFF** unless integrating with an external billing/bot backend. |
+| **`Webhook Endpoint URL` & `Test Webhook`** | Public `http://` or `https://` target endpoint (private/LAN addresses such as `127.0.0.1` and `192.168.x.x` are blocked for `SSRF` protection) plus a **`Test Webhook`** button that probes `HTTP` status and latency even before saving. | Click **`Test Webhook`** before saving to confirm `HTTP 200` reachability. |
 
 ---
 
 ### Tab 5: `Date and Time`
 
+A live **`MikroTik & Panel Clock`** card at the top of this tab shows the router's live clock and timezone (when `RouterOS API` is connected) alongside a live preview of the selected timezone and calendar, with one-click **`Sync from MikroTik`** and **`Use Browser Timezone`** buttons.
+
 | `Date and Time` Tab Option | Beginner Explanation | Recommendation |
 | --- | --- | --- |
-| **`Time Zone`** | Panel display timezone (default `Local`). | Set to your preferred timezone (e.g., `UTC`, `Europe/Berlin`, or `Local`) alongside `NTP` on RouterOS ([Chapter 1](/docs/panel-guide/01-overview-dashboard)). |
-| **`Calendar Type`** | Panel calendar format (`Gregorian (Standard)` or `Jalali`). | Keep **`Gregorian (Standard)`** (or select `Jalali` if preferred). |
+| **`Time Zone`** | Standard `IANA` timezone for scheduled reports, client renewals, and log timestamps (inside RouterOS containers `Local` usually defaults to `UTC`; includes quick presets and `Sync from MikroTik`). | Click **`Sync from MikroTik`** or pick your region (e.g., `UTC`, `Europe/Berlin`, `Asia/Dubai`) and keep `NTP` / `Cloud Time` enabled on RouterOS so `2FA`, `ACME SSL`, and `REALITY` stay accurate ([Chapter 1](/docs/panel-guide/01-overview-dashboard)). |
+| **`Calendar Type`** | Controls how dates and expiry pickers display across the panel and subscription pages (`Gregorian (Standard)` or `Jalali`; scheduled jobs follow `Time Zone` above). | Keep **`Gregorian (Standard)`** (or select `Jalali` if preferred). |
 
 ---
 
 ### Tab 6: `LDAP`
 
-Designed for organizations syncing employee accounts from **`Active Directory`** or **`OpenLDAP`**. Enabling **`Enable LDAP sync`** reveals connection settings (`LDAP host`, `LDAP port` default `389`, `Use TLS (LDAPS)`, `Skip TLS verification`, `Bind DN`, `Password`, `Base DN`), attribute mapping (`User filter`, `User attribute = mail`, `VLESS flag attribute`, `Truthy values`), and sync scheduling (`Sync schedule = @every 1m`, `Inbound tags`, `Auto create/delete clients`, default quota/expiry/`IP limit`). Home users do not need this tab.
+This tab is **optional** and designed for organizations syncing employee accounts from **`Active Directory`** or **`OpenLDAP`** (advanced fields stay hidden while **`Enable LDAP sync`** is OFF so the tab stays clean; home users can leave it OFF).
+
+Enabling it reveals connection settings (`LDAP host`, `LDAP port` default `389` with a one-click `636` hint when `LDAPS` is enabled, `Use TLS`, `Bind DN`, `Password`, `Base DN`), a **`Test LDAP Connection`** button (verifies bind, TLS, and matched user count before saving), attribute mapping (`User filter`, `User attribute = mail`, `VLESS access attribute`, `Enabled values`), and sync scheduling (`@every 5m` or `@every 15m` recommended on MikroTik routers, `Inbound tags`, `Auto create/delete clients` with a safety warning for auto-delete, and default quota/expiry/`IP limit`).
 
 ---
 
@@ -87,11 +100,13 @@ Designed for organizations syncing employee accounts from **`Active Directory`**
 
 ### Tab 1: `Admin credentials`
 
-On `Mikrozia` for `RouterOS Container`, the admin username and password are controlled exclusively by `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` in `/container/envs` on RouterOS. Editing them in the UI is intentionally locked so credentials are never lost across image updates or container restarts (see [First Login](/docs/guide/first-login) for update commands).
+On `Mikrozia` for `RouterOS Container`, the admin username and password are backed by `MIKROZIA_ADMIN_USERNAME` and `MIKROZIA_ADMIN_PASSWORD` in `/container/envs` on RouterOS:
+- **When `RouterOS API` is connected:** you can change the admin username and password **directly from this tab**; the panel updates `/container/envs` on RouterOS first (fail-closed) and then updates the database so credentials always survive restarts and image updates.
+- **When `RouterOS API` is not connected:** UI editing stays safely locked and offers quick buttons to connect the API or copy the `RouterOS` CLI commands ([First Login](/docs/guide/first-login)).
 
 ### Tab 2: `Two-factor authentication`
 
-Enabling **`Enable 2FA`** displays a `QR` code to scan with `Google Authenticator`, `Aegis`, or `Authy`. Future logins require a 6-digit one-time code in addition to your password. *(Note: ensure RouterOS `NTP` is enabled so `2FA` codes stay in sync.)*
+Enabling **`Enable 2FA`** displays a `QR` code to scan with `Google Authenticator`, `Aegis`, or `Authy`. Future logins require a 6-digit one-time code in addition to your password. The tab displays live ON/OFF status and a MikroTik `NTP` / `Cloud Time` reminder with a quick jump to `Date and Time`.
 
 ### Tab 3: `API Token` (`API` Tokens & `MCP` Server)
 
