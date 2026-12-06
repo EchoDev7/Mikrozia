@@ -65,18 +65,18 @@ type RouterOSAPIStatus struct {
 }
 
 type RouterOSAPIService struct {
-	mu               sync.Mutex
-	status           RouterOSAPIStatus
-	samples          []routerOSCPUSample
-	memSamples       []routerOSMemSample
-	lastUptime       *int64
-	lastNATHealth    *RouterOSManagedNATHealth
-	nextNATHealthAt  time.Time
-	next             time.Time
-	checking         bool
-	probe            func(context.Context, string, string, string) routeros.ResourceSnapshot
-	natHealthProbe   func(context.Context, RouterOSAPIConfig) *RouterOSManagedNATHealth
-	now              func() time.Time
+	mu              sync.Mutex
+	status          RouterOSAPIStatus
+	samples         []routerOSCPUSample
+	memSamples      []routerOSMemSample
+	lastUptime      *int64
+	lastNATHealth   *RouterOSManagedNATHealth
+	nextNATHealthAt time.Time
+	next            time.Time
+	checking        bool
+	probe           func(context.Context, string, string, string) routeros.ResourceSnapshot
+	natHealthProbe  func(context.Context, RouterOSAPIConfig) *RouterOSManagedNATHealth
+	now             func() time.Time
 }
 
 func (s *RouterOSAPIService) currentTime() time.Time {

@@ -40,12 +40,12 @@ type NATRuleSpec struct {
 }
 
 type NATTestResult struct {
-	State         string `json:"state"`
-	Identity      string `json:"identity,omitempty"`
-	Version       string `json:"version,omitempty"`
-	BoardName     string `json:"boardName,omitempty"`
-	FreeHddSpace  uint64 `json:"freeHddSpace,omitempty"`
-	TotalHddSpace uint64 `json:"totalHddSpace,omitempty"`
+	State                string `json:"state"`
+	Identity             string `json:"identity,omitempty"`
+	Version              string `json:"version,omitempty"`
+	BoardName            string `json:"boardName,omitempty"`
+	FreeHddSpace         uint64 `json:"freeHddSpace,omitempty"`
+	TotalHddSpace        uint64 `json:"totalHddSpace,omitempty"`
 	HasMasquerade        bool   `json:"hasMasquerade"`
 	NatRules             int    `json:"natRules"`
 	ManagedRules         int    `json:"managedRules"`
@@ -135,7 +135,8 @@ func sanitizeInterfaceList(raw string) (string, bool) {
 		return "", false
 	}
 	for _, r := range s {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.') {
+		valid := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.'
+		if !valid {
 			return "", false
 		}
 	}

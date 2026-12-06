@@ -15541,6 +15541,460 @@
         }
       }
     },
+    "/panel/api/setting/acmeDelete": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Delete an issued ACME certificate directory under /root/cert and clear matching panel or subscription certificate paths if requested.",
+        "operationId": "post_panel_api_setting_acmeDelete",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "domain": "panel.example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Certificate deleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/clockStatus": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Return the panel timezone, current container clock, and live RouterOS /system/clock timezone status for synchronization.",
+        "operationId": "get_panel_api_setting_clockStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "panelTimezone": "UTC",
+                    "routerosTimezone": "Asia/Tehran",
+                    "routerosConnected": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/removeStaleNatRule": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Remove a specific stale Mikrozia-managed RouterOS dst-nat rule by its RouterOS rule ID.",
+        "operationId": "post_panel_api_setting_removeStaleNatRule",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "id": "*1A"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Stale NAT rule removed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/subThemes": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List custom HTML subscription page themes stored under the persistent sub_templates directory.",
+        "operationId": "get_panel_api_setting_subThemes",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "name": "aurora-bento",
+                      "size": 12480
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/subThemes/content": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Read the raw HTML source of a custom subscription page theme by name.",
+        "operationId": "get_panel_api_setting_subThemes_content",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "name": "aurora-bento",
+                    "html": "<!doctype html>..."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/subThemes/save": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Create or overwrite a custom subscription page theme HTML template under sub_templates.",
+        "operationId": "post_panel_api_setting_subThemes_save",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "aurora-bento",
+                "html": "<!doctype html>..."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Theme saved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/subThemes/delete": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Delete a custom subscription page theme directory under sub_templates by name.",
+        "operationId": "post_panel_api_setting_subThemes_delete",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "aurora-bento"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Theme deleted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/subThemes/preview": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Render a custom subscription page HTML template with sample client data for live preview in the Subscription Page Studio.",
+        "operationId": "post_panel_api_setting_subThemes_preview",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "html": "<!doctype html>..."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "html": "<!doctype html>..."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/testExternalTrafficWebhook": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Send a test payload to the configured external traffic webhook URL and report HTTP status and latency.",
+        "operationId": "post_panel_api_setting_testExternalTrafficWebhook",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Webhook reachable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/testLdap": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Test connectivity and bind credentials against the configured LDAP directory server.",
+        "operationId": "post_panel_api_setting_testLdap",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "LDAP connection succeeded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/testPanelOutbound": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Verify outbound HTTP connectivity through the selected panel traffic outbound tag (for example direct or warp).",
+        "operationId": "post_panel_api_setting_testPanelOutbound",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Outbound connection succeeded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/setting/routerosUpdateStage": {
       "post": {
         "tags": [

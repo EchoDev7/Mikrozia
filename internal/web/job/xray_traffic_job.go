@@ -2,6 +2,7 @@ package job
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -285,7 +286,7 @@ func (j *XrayTrafficJob) informTrafficToExternalAPI(inboundTraffics []*xray.Traf
 		return
 	}
 	if j.settingService.PanelEgressProxyURL() != "" {
-		req, err := http.NewRequest(http.MethodPost, informURL, bytes.NewReader(requestBody))
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, informURL, bytes.NewReader(requestBody))
 		if err != nil {
 			logger.Warning("build ExternalTrafficInformURI request failed:", err)
 			return

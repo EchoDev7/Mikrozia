@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	subThemesDirName   = "sub_templates"
-	maxSubThemeBytes   = 512 * 1024 // 512 KB
+	subThemesDirName = "sub_templates"
+	maxSubThemeBytes = 512 * 1024 // 512 KB
 )
 
 var validSubThemeNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
@@ -222,7 +222,7 @@ func (s *SubThemeService) RenderPreview(html, lang string) (*SubThemePreviewResp
 
 	now := time.Now()
 	isEn := strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en")
-	announce := "به سرویس ما خوش آمدید. برای دریافت آخرین سرورها لینک اشتراک را به‌روزرسانی کنید."
+	announce := "به سرویس ما خوش آمدید. برای دریافت آخرین سرورها لینک اشتراک را به\u200cروزرسانی کنید."
 	datepicker := "jalali"
 	subTitle := "اشتراک نمونه — Mikrozia"
 	if isEn {

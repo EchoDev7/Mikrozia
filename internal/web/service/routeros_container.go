@@ -6,10 +6,6 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/routeros"
 )
 
-func resolveRouterOSContainerComment() string {
-	return resolveRouterOSAPIConfig().ContainerComment
-}
-
 type RouterOSContainerService struct {
 	lookup   func(context.Context, string, string, string, string) routeros.ContainerSnapshot
 	readLogs func(context.Context, string, string, string, string, int) routeros.ContainerLogsSnapshot

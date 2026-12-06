@@ -2229,6 +2229,89 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/setting/acmeDelete',
+        summary:
+          'Delete an issued ACME certificate directory under /root/cert and clear matching panel or subscription certificate paths if requested.',
+        body: '{\n  "domain": "panel.example.com"\n}',
+        response: '{\n  "success": true,\n  "msg": "Certificate deleted"\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/setting/clockStatus',
+        summary:
+          'Return the panel timezone, current container clock, and live RouterOS /system/clock timezone status for synchronization.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "panelTimezone": "UTC",\n    "routerosTimezone": "Asia/Tehran",\n    "routerosConnected": true\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/removeStaleNatRule',
+        summary:
+          'Remove a specific stale Mikrozia-managed RouterOS dst-nat rule by its RouterOS rule ID.',
+        body: '{\n  "id": "*1A"\n}',
+        response: '{\n  "success": true,\n  "msg": "Stale NAT rule removed"\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/setting/subThemes',
+        summary:
+          'List custom HTML subscription page themes stored under the persistent sub_templates directory.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    {\n      "name": "aurora-bento",\n      "size": 12480\n    }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/setting/subThemes/content',
+        summary: 'Read the raw HTML source of a custom subscription page theme by name.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "name": "aurora-bento",\n    "html": "<!doctype html>..."\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/subThemes/save',
+        summary:
+          'Create or overwrite a custom subscription page theme HTML template under sub_templates.',
+        body: '{\n  "name": "aurora-bento",\n  "html": "<!doctype html>..."\n}',
+        response: '{\n  "success": true,\n  "msg": "Theme saved"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/subThemes/delete',
+        summary: 'Delete a custom subscription page theme directory under sub_templates by name.',
+        body: '{\n  "name": "aurora-bento"\n}',
+        response: '{\n  "success": true,\n  "msg": "Theme deleted"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/subThemes/preview',
+        summary:
+          'Render a custom subscription page HTML template with sample client data for live preview in the Subscription Page Studio.',
+        body: '{\n  "html": "<!doctype html>..."\n}',
+        response: '{\n  "success": true,\n  "obj": {\n    "html": "<!doctype html>..."\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/testExternalTrafficWebhook',
+        summary:
+          'Send a test payload to the configured external traffic webhook URL and report HTTP status and latency.',
+        response: '{\n  "success": true,\n  "msg": "Webhook reachable"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/testLdap',
+        summary:
+          'Test connectivity and bind credentials against the configured LDAP directory server.',
+        response: '{\n  "success": true,\n  "msg": "LDAP connection succeeded"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/testPanelOutbound',
+        summary:
+          'Verify outbound HTTP connectivity through the selected panel traffic outbound tag (for example direct or warp).',
+        response: '{\n  "success": true,\n  "msg": "Outbound connection succeeded"\n}',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/setting/routerosUpdateStage',
         summary:
           'Stage a new versioned Mikrozia container on RouterOS using the current container mountlists and envlist with a new root-dir.',

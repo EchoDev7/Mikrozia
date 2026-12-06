@@ -8,6 +8,7 @@ export LC_ALL
 
 canonical_file="MIKROZIA_VERSION"
 pattern='^v([0-9]+\.[0-9]+\.[0-9]+-mikrozia(\.[0-9]+)?|[0-9]+-mikrozia)$'
+# shellcheck disable=SC2016
 build_arg_hint='--build-arg MIKROZIA_VERSION="$(cat MIKROZIA_VERSION)"'
 
 read_canonical() {

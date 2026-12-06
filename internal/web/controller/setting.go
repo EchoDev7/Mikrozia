@@ -59,11 +59,11 @@ type validateRegexForm struct {
 
 // SettingController handles settings and user management operations.
 type SettingController struct {
-	settingService     service.SettingService
-	userService        panel.UserService
-	panelService       panel.PanelService
-	apiTokenService    panel.ApiTokenService
-	xrayService        service.XrayService
+	settingService         service.SettingService
+	userService            panel.UserService
+	panelService           panel.PanelService
+	apiTokenService        panel.ApiTokenService
+	xrayService            service.XrayService
 	inboundService         service.InboundService
 	routerOSNATService     service.RouterOSNATService
 	routerOSUpdaterService service.RouterOSUpdaterService

@@ -233,6 +233,7 @@ func TestSnapshotListNotOverlaid_SlimOverlaid(t *testing.T) {
 		t.Errorf("slim list should carry the global overlay, got up=%d", slim[0].ClientStats[0].Up)
 	}
 }
+
 // A node can report tens of thousands of its own clients over quota; one IN list with a
 // bound variable per email overran SQLite's limit and stopped every expiry and quota check.
 func TestDisableInvalidClientsPastTheSQLVariableLimit(t *testing.T) {

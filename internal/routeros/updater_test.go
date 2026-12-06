@@ -9,11 +9,11 @@ import (
 )
 
 type fakeUpdaterServer struct {
-	containers  []map[string]string
-	schedulers  []map[string]string
-	freeHdd     string
-	denySched   bool
-	nextID      int
+	containers []map[string]string
+	schedulers []map[string]string
+	freeHdd    string
+	denySched  bool
+	nextID     int
 }
 
 func (f *fakeUpdaterServer) dial(_ context.Context, _, _ string) (net.Conn, error) {
@@ -101,16 +101,16 @@ func TestContainerUpdaterLifecycle(t *testing.T) {
 	srv := &fakeUpdaterServer{
 		containers: []map[string]string{
 			{
-				".id":           "*1",
-				"name":          "mikrozia-old",
-				"interface":     "veth-mikrozia",
-				"root-dir":      "containers/mikrozia/root-v1.0.9-mikrozia",
-				"mountlists":    "MIKROZIA_DATA,MIKROZIA_CERT",
-				"envlist":       "MIKROZIA_ENV",
-				"memory-high":   "512M",
-				"memory-max":    "1024M",
-				"status":        "running",
-				"comment":       "[Mikrozia:container] Container",
+				".id":         "*1",
+				"name":        "mikrozia-old",
+				"interface":   "veth-mikrozia",
+				"root-dir":    "containers/mikrozia/root-v1.0.9-mikrozia",
+				"mountlists":  "MIKROZIA_DATA,MIKROZIA_CERT",
+				"envlist":     "MIKROZIA_ENV",
+				"memory-high": "512M",
+				"memory-max":  "1024M",
+				"status":      "running",
+				"comment":     "[Mikrozia:container] Container",
 			},
 			{
 				".id":     "*0",

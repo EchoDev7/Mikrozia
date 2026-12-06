@@ -503,10 +503,6 @@ var blockedInfraSubdomainContains = []string{
 	"v2ray", "vpn", "proxy", "tunnel", "chatgpt", "cpanel", "webmail",
 }
 
-func isASCIIAlpha(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-}
-
 func isASCIIDigit(b byte) bool {
 	return b >= '0' && b <= '9'
 }
@@ -674,7 +670,7 @@ func verifyRealWebsiteHTTP(ctx context.Context, domain, targetIP string, port in
 //   - "raw":    no hostname filter, no DNS check (returns first valid domain)
 //   - "clean":  clean website hostnames only (no DNS / HTTP check)
 //   - "strict": clean website hostnames + forward DNS match against subnetNet
-//               (optionally keeping well-known global websites when includeFamous=true)
+//     (optionally keeping well-known global websites when includeFamous=true)
 func selectNeighborDomain(
 	ctx context.Context,
 	r *RealityScanResult,

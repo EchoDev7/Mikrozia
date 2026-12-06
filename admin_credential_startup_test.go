@@ -18,7 +18,7 @@ func TestContainerCredentialRefusalPrecedesDatabaseAccess(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	t.Setenv("XUI_DB_FOLDER", dir)
-	err := updateSetting(0, "ephemeral-request", "", "", "", false)
+	err := updateSetting(0, "ephemeral-request", "", "", false)
 	if err == nil || err.Error() != "administrator credential mutation is disabled in container mode" {
 		t.Fatalf("refusal=%v", err)
 	}

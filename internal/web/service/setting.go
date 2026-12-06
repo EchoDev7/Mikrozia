@@ -695,7 +695,7 @@ func (s *SettingService) TestPanelOutbound(ctx context.Context) (*PanelOutboundT
 			return res, nil
 		}
 	}
-	return res, fmt.Errorf("outbound connectivity test failed: %v", lastErr)
+	return res, fmt.Errorf("outbound connectivity test failed: %w", lastErr)
 }
 
 // ExternalTrafficWebhookTestResult reports the outcome of probing the External Traffic Webhook endpoint.
@@ -758,7 +758,7 @@ func (s *SettingService) TestExternalTrafficWebhook(ctx context.Context, rawURL 
 		OutboundTag: tag,
 	}
 	if err != nil {
-		return res, fmt.Errorf("webhook request failed: %v", err)
+		return res, fmt.Errorf("webhook request failed: %w", err)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	resp.Body.Close()

@@ -1,6 +1,6 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AllSetting } from '@/models/setting';
 import GeneralTab from '@/pages/settings/GeneralTab';
@@ -24,6 +24,12 @@ async function renderGeneralTab(
 }
 
 describe('GeneralTab', () => {
+  afterEach(async () => {
+    cleanup();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
   it('keeps the stored page size when the field is cleared', async () => {
     const updateSetting = vi.fn();
 
@@ -349,6 +355,11 @@ describe('GeneralTab', () => {
 
   it('hides LDAP details when disabled and tests LDAP connection when enabled', async () => {
     const updateSetting = vi.fn();
+    const getSpy = vi.spyOn(HttpUtil, 'get').mockResolvedValue({
+      success: true,
+      msg: '',
+      obj: [],
+    });
     const postSpy = vi.spyOn(HttpUtil, 'post').mockImplementation(async (url) => {
       if (url === '/panel/api/setting/testLdap') {
         return {
@@ -381,6 +392,7 @@ describe('GeneralTab', () => {
       fireEvent.click(screen.getByRole('button', { name: /test ldap connection/i }));
       expect(await screen.findByText(/12 users found · 9 enabled · 34ms/i)).toBeTruthy();
     } finally {
+      getSpy.mockRestore();
       postSpy.mockRestore();
     }
   });

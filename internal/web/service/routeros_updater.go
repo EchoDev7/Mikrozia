@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	dockerHubTagsURL       = "https://hub.docker.com/v2/repositories/echodev7/mikrozia/tags/?page_size=25&ordering=last_updated"
-	dockerHubCacheTTL      = 5 * time.Minute
-	cleanupPreviousMarker  = ".mikrozia-cleanup-previous"
+	dockerHubTagsURL      = "https://hub.docker.com/v2/repositories/echodev7/mikrozia/tags/?page_size=25&ordering=last_updated"
+	dockerHubCacheTTL     = 5 * time.Minute
+	cleanupPreviousMarker = ".mikrozia-cleanup-previous"
 )
 
 var semverTagRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)-mikrozia$`)
@@ -35,21 +35,21 @@ type DockerHubTagInfo struct {
 }
 
 type RouterOSUpdateInfo struct {
-	CurrentVersion   string                            `json:"currentVersion"`
-	LatestVersion    string                            `json:"latestVersion"`
-	LatestUpdatedAt  string                            `json:"latestUpdatedAt,omitempty"`
-	Architectures    []string                          `json:"architectures,omitempty"`
-	UpdateAvailable  bool                              `json:"updateAvailable"`
-	DockerHubError   string                            `json:"dockerHubError,omitempty"`
-	RouterOSState    string                            `json:"routerosState"`
-	FreeHddSpace     uint64                            `json:"freeHddSpace"`
-	TotalHddSpace    uint64                            `json:"totalHddSpace"`
-	CurrentContainer *routeros.ContainerUpdateSpec     `json:"currentContainer,omitempty"`
-	StagedContainer  *routeros.ContainerUpdateSpec     `json:"stagedContainer,omitempty"`
-	Previous         []routeros.ContainerUpdateSpec    `json:"previous,omitempty"`
-	ManualStageCmd   string                            `json:"manualStageCmd,omitempty"`
-	ManualCutoverCmd string                            `json:"manualCutoverCmd,omitempty"`
-	ManualCleanupCmd string                            `json:"manualCleanupCmd,omitempty"`
+	CurrentVersion   string                         `json:"currentVersion"`
+	LatestVersion    string                         `json:"latestVersion"`
+	LatestUpdatedAt  string                         `json:"latestUpdatedAt,omitempty"`
+	Architectures    []string                       `json:"architectures,omitempty"`
+	UpdateAvailable  bool                           `json:"updateAvailable"`
+	DockerHubError   string                         `json:"dockerHubError,omitempty"`
+	RouterOSState    string                         `json:"routerosState"`
+	FreeHddSpace     uint64                         `json:"freeHddSpace"`
+	TotalHddSpace    uint64                         `json:"totalHddSpace"`
+	CurrentContainer *routeros.ContainerUpdateSpec  `json:"currentContainer,omitempty"`
+	StagedContainer  *routeros.ContainerUpdateSpec  `json:"stagedContainer,omitempty"`
+	Previous         []routeros.ContainerUpdateSpec `json:"previous,omitempty"`
+	ManualStageCmd   string                         `json:"manualStageCmd,omitempty"`
+	ManualCutoverCmd string                         `json:"manualCutoverCmd,omitempty"`
+	ManualCleanupCmd string                         `json:"manualCleanupCmd,omitempty"`
 }
 
 type RouterOSUpdaterService struct {

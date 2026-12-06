@@ -122,7 +122,7 @@ jobs:
       - name: PostgreSQL deferred-commit test
         run: |
           set -o pipefail
-          go test ./internal/web/service/outbound -run '^TestAddTrafficReturnsDeferredCommitFailure$' -count=1 -v | tee /tmp/postgres-outbound.log
+          go test ./internal/web/service -run '^TestXrayTrafficBatchRetriesDeferredCommitFailurePostgres$' -count=1 -v | tee /tmp/postgres-outbound.log
           passed=$(grep -c -- '^--- PASS' /tmp/postgres-outbound.log || true)
           if [ "$passed" -lt 1 ]; then
             echo "expected at least 1 passing deferred-commit test, got $passed" >&2

@@ -40,8 +40,8 @@ func TestSubInfoNodeSettingsDefaultsAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.SubInfoNodeEnable {
-		t.Fatal("expected default SubInfoNodeEnable false")
+	if !settings.SubInfoNodeEnable {
+		t.Fatal("expected default SubInfoNodeEnable true")
 	}
 	if settings.SubExpiredTemplate != DefaultSubExpiredTemplate {
 		t.Fatalf("expected default SubExpiredTemplate %q, got %q", DefaultSubExpiredTemplate, settings.SubExpiredTemplate)
@@ -50,7 +50,7 @@ func TestSubInfoNodeSettingsDefaultsAndPersists(t *testing.T) {
 		t.Fatalf("expected default SubTrafficDepletedTemplate %q, got %q", DefaultSubTrafficDepletedTemplate, settings.SubTrafficDepletedTemplate)
 	}
 
-	settings.SubInfoNodeEnable = true
+	settings.SubInfoNodeEnable = false
 	settings.SubExpiredTemplate = "custom expired"
 	settings.SubTrafficDepletedTemplate = "custom depleted"
 	if err := s.UpdateAllSetting(settings, SecretClears{}); err != nil {
@@ -58,8 +58,8 @@ func TestSubInfoNodeSettingsDefaultsAndPersists(t *testing.T) {
 	}
 
 	gotEnabled, err := s.GetSubInfoNodeEnable()
-	if err != nil || !gotEnabled {
-		t.Fatalf("expected true, got %v, err %v", gotEnabled, err)
+	if err != nil || gotEnabled {
+		t.Fatalf("expected false, got %v, err %v", gotEnabled, err)
 	}
 	gotExp, err := s.GetSubExpiredTemplate()
 	if err != nil || gotExp != "custom expired" {
