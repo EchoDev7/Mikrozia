@@ -114,6 +114,49 @@ _openapi:
         reload affected panel/subscription TLS listeners.
       url: '#renew-an-existing-lets-encrypt-tls-certificate-under-rootcert-and-reload-affected-panelsubscription-tls-listeners'
     - depth: 2
+      title: Delete an issued ACME certificate directory under /root/cert and clear
+        matching panel or subscription certificate paths if requested.
+      url: '#delete-an-issued-acme-certificate-directory-under-rootcert-and-clear-matching-panel-or-subscription-certificate-paths-if-requested'
+    - depth: 2
+      title: Return the panel timezone, current container clock, and live RouterOS
+        /system/clock timezone status for synchronization.
+      url: '#return-the-panel-timezone-current-container-clock-and-live-routeros-systemclock-timezone-status-for-synchronization'
+    - depth: 2
+      title: Remove a specific stale Mikrozia-managed RouterOS dst-nat rule by its
+        RouterOS rule ID.
+      url: '#remove-a-specific-stale-mikrozia-managed-routeros-dst-nat-rule-by-its-routeros-rule-id'
+    - depth: 2
+      title: List custom HTML subscription page themes stored under the persistent
+        sub_templates directory.
+      url: '#list-custom-html-subscription-page-themes-stored-under-the-persistent-sub_templates-directory'
+    - depth: 2
+      title: Read the raw HTML source of a custom subscription page theme by name.
+      url: '#read-the-raw-html-source-of-a-custom-subscription-page-theme-by-name'
+    - depth: 2
+      title: Create or overwrite a custom subscription page theme HTML template under
+        sub_templates.
+      url: '#create-or-overwrite-a-custom-subscription-page-theme-html-template-under-sub_templates'
+    - depth: 2
+      title: Delete a custom subscription page theme directory under sub_templates by
+        name.
+      url: '#delete-a-custom-subscription-page-theme-directory-under-sub_templates-by-name'
+    - depth: 2
+      title: Render a custom subscription page HTML template with sample client data
+        for live preview in the Subscription Page Studio.
+      url: '#render-a-custom-subscription-page-html-template-with-sample-client-data-for-live-preview-in-the-subscription-page-studio'
+    - depth: 2
+      title: Send a test payload to the configured external traffic webhook URL and
+        report HTTP status and latency.
+      url: '#send-a-test-payload-to-the-configured-external-traffic-webhook-url-and-report-http-status-and-latency'
+    - depth: 2
+      title: Test connectivity and bind credentials against the configured LDAP
+        directory server.
+      url: '#test-connectivity-and-bind-credentials-against-the-configured-ldap-directory-server'
+    - depth: 2
+      title: Verify outbound HTTP connectivity through the selected panel traffic
+        outbound tag (for example direct or warp).
+      url: '#verify-outbound-http-connectivity-through-the-selected-panel-traffic-outbound-tag-for-example-direct-or-warp'
+    - depth: 2
       title: Stage a new versioned Mikrozia container on RouterOS using the current
         container mountlists and envlist with a new root-dir.
       url: '#stage-a-new-versioned-mikrozia-container-on-routeros-using-the-current-container-mountlists-and-envlist-with-a-new-root-dir'
@@ -220,6 +263,38 @@ _openapi:
       - content: Renew an existing Let's Encrypt TLS certificate under /root/cert and
           reload affected panel/subscription TLS listeners.
         id: renew-an-existing-lets-encrypt-tls-certificate-under-rootcert-and-reload-affected-panelsubscription-tls-listeners
+      - content: Delete an issued ACME certificate directory under /root/cert and clear
+          matching panel or subscription certificate paths if requested.
+        id: delete-an-issued-acme-certificate-directory-under-rootcert-and-clear-matching-panel-or-subscription-certificate-paths-if-requested
+      - content: Return the panel timezone, current container clock, and live RouterOS
+          /system/clock timezone status for synchronization.
+        id: return-the-panel-timezone-current-container-clock-and-live-routeros-systemclock-timezone-status-for-synchronization
+      - content: Remove a specific stale Mikrozia-managed RouterOS dst-nat rule by its
+          RouterOS rule ID.
+        id: remove-a-specific-stale-mikrozia-managed-routeros-dst-nat-rule-by-its-routeros-rule-id
+      - content: List custom HTML subscription page themes stored under the persistent
+          sub_templates directory.
+        id: list-custom-html-subscription-page-themes-stored-under-the-persistent-sub_templates-directory
+      - content: Read the raw HTML source of a custom subscription page theme by name.
+        id: read-the-raw-html-source-of-a-custom-subscription-page-theme-by-name
+      - content: Create or overwrite a custom subscription page theme HTML template
+          under sub_templates.
+        id: create-or-overwrite-a-custom-subscription-page-theme-html-template-under-sub_templates
+      - content: Delete a custom subscription page theme directory under sub_templates
+          by name.
+        id: delete-a-custom-subscription-page-theme-directory-under-sub_templates-by-name
+      - content: Render a custom subscription page HTML template with sample client data
+          for live preview in the Subscription Page Studio.
+        id: render-a-custom-subscription-page-html-template-with-sample-client-data-for-live-preview-in-the-subscription-page-studio
+      - content: Send a test payload to the configured external traffic webhook URL and
+          report HTTP status and latency.
+        id: send-a-test-payload-to-the-configured-external-traffic-webhook-url-and-report-http-status-and-latency
+      - content: Test connectivity and bind credentials against the configured LDAP
+          directory server.
+        id: test-connectivity-and-bind-credentials-against-the-configured-ldap-directory-server
+      - content: Verify outbound HTTP connectivity through the selected panel traffic
+          outbound tag (for example direct or warp).
+        id: verify-outbound-http-connectivity-through-the-selected-panel-traffic-outbound-tag-for-example-direct-or-warp
       - content: Stage a new versioned Mikrozia container on RouterOS using the current
           container mountlists and envlist with a new root-dir.
         id: stage-a-new-versioned-mikrozia-container-on-routeros-using-the-current-container-mountlists-and-envlist-with-a-new-root-dir
@@ -247,7 +322,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/setting/all","method":"post"},{"path":"/panel/api/setting/defaultSettings","method":"post"},{"path":"/panel/api/setting/factoryDefaults","method":"post"},{"path":"/panel/api/setting/update","method":"post"},{"path":"/panel/api/setting/validateRegex","method":"post"},{"path":"/panel/api/setting/updateUser","method":"post"},{"path":"/panel/api/setting/adminCredentialState","method":"post"},{"path":"/panel/api/setting/restartPanel","method":"post"},{"path":"/panel/api/setting/testSmtp","method":"post"},{"path":"/panel/api/setting/testTgBot","method":"post"},{"path":"/panel/api/setting/tgBotCapabilities","method":"post"},{"path":"/panel/api/setting/testDiscord","method":"post"},{"path":"/panel/api/setting/testRouterosNat","method":"post"},{"path":"/panel/api/setting/syncRouterosNat","method":"post"},{"path":"/panel/api/setting/detectRouterosWanInterface","method":"post"},{"path":"/panel/api/setting/routerosNatRules","method":"get"},{"path":"/panel/api/setting/cleanupRouterosNat","method":"post"},{"path":"/panel/api/setting/routerosDiagnostics","method":"get"},{"path":"/panel/api/setting/syncRouterosServices","method":"post"},{"path":"/panel/api/setting/routerosUpdateInfo","method":"get"},{"path":"/panel/api/setting/acmeStatus","method":"get"},{"path":"/panel/api/setting/acmeIssue","method":"post"},{"path":"/panel/api/setting/acmeRenew","method":"post"},{"path":"/panel/api/setting/routerosUpdateStage","method":"post"},{"path":"/panel/api/setting/routerosUpdateCutover","method":"post"},{"path":"/panel/api/setting/routerosUpdateCleanupPrevious","method":"post"},{"path":"/panel/api/setting/detectContainerIp","method":"get"},{"path":"/panel/api/setting/getDefaultJsonConfig","method":"get"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/setting/all","method":"post"},{"path":"/panel/api/setting/defaultSettings","method":"post"},{"path":"/panel/api/setting/factoryDefaults","method":"post"},{"path":"/panel/api/setting/update","method":"post"},{"path":"/panel/api/setting/validateRegex","method":"post"},{"path":"/panel/api/setting/updateUser","method":"post"},{"path":"/panel/api/setting/adminCredentialState","method":"post"},{"path":"/panel/api/setting/restartPanel","method":"post"},{"path":"/panel/api/setting/testSmtp","method":"post"},{"path":"/panel/api/setting/testTgBot","method":"post"},{"path":"/panel/api/setting/tgBotCapabilities","method":"post"},{"path":"/panel/api/setting/testDiscord","method":"post"},{"path":"/panel/api/setting/testRouterosNat","method":"post"},{"path":"/panel/api/setting/syncRouterosNat","method":"post"},{"path":"/panel/api/setting/detectRouterosWanInterface","method":"post"},{"path":"/panel/api/setting/routerosNatRules","method":"get"},{"path":"/panel/api/setting/cleanupRouterosNat","method":"post"},{"path":"/panel/api/setting/routerosDiagnostics","method":"get"},{"path":"/panel/api/setting/syncRouterosServices","method":"post"},{"path":"/panel/api/setting/routerosUpdateInfo","method":"get"},{"path":"/panel/api/setting/acmeStatus","method":"get"},{"path":"/panel/api/setting/acmeIssue","method":"post"},{"path":"/panel/api/setting/acmeRenew","method":"post"},{"path":"/panel/api/setting/acmeDelete","method":"post"},{"path":"/panel/api/setting/clockStatus","method":"get"},{"path":"/panel/api/setting/removeStaleNatRule","method":"post"},{"path":"/panel/api/setting/subThemes","method":"get"},{"path":"/panel/api/setting/subThemes/content","method":"get"},{"path":"/panel/api/setting/subThemes/save","method":"post"},{"path":"/panel/api/setting/subThemes/delete","method":"post"},{"path":"/panel/api/setting/subThemes/preview","method":"post"},{"path":"/panel/api/setting/testExternalTrafficWebhook","method":"post"},{"path":"/panel/api/setting/testLdap","method":"post"},{"path":"/panel/api/setting/testPanelOutbound","method":"post"},{"path":"/panel/api/setting/routerosUpdateStage","method":"post"},{"path":"/panel/api/setting/routerosUpdateCutover","method":"post"},{"path":"/panel/api/setting/routerosUpdateCleanupPrevious","method":"post"},{"path":"/panel/api/setting/detectContainerIp","method":"get"},{"path":"/panel/api/setting/getDefaultJsonConfig","method":"get"}]} showTitle />
     </>
   );
 }
