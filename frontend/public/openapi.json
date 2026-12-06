@@ -29,8 +29,18 @@
       "AdminCredentialView": {
         "description": "AdminCredentialView is the browser-safe state of the administrator account.\nIt never carries the username or the password.",
         "properties": {
+          "canEdit": {
+            "description": "CanEdit reports whether the admin credential form may be submitted from the UI.",
+            "example": true,
+            "type": "boolean"
+          },
           "managed": {
             "description": "Managed reports that the container environment owns the credential.",
+            "example": true,
+            "type": "boolean"
+          },
+          "routerosSyncCap": {
+            "description": "RouterOSSyncCap reports that RouterOS API is configured so the panel can\nsynchronize MIKROZIA_ADMIN_USERNAME/PASSWORD directly to /container/envs.",
             "example": true,
             "type": "boolean"
           },
@@ -41,7 +51,9 @@
           }
         },
         "required": [
+          "canEdit",
           "managed",
+          "routerosSyncCap",
           "source"
         ],
         "type": "object"
@@ -542,9 +554,6 @@
           "subKeyFile": {
             "type": "string"
           },
-          "subListen": {
-            "type": "string"
-          },
           "subPath": {
             "type": "string"
           },
@@ -825,7 +834,6 @@
           "subJsonURI",
           "subJsonUserAgentRegex",
           "subKeyFile",
-          "subListen",
           "subPath",
           "subPort",
           "subProfileMode",
@@ -1388,9 +1396,6 @@
           "subKeyFile": {
             "type": "string"
           },
-          "subListen": {
-            "type": "string"
-          },
           "subPath": {
             "type": "string"
           },
@@ -1680,7 +1685,6 @@
           "subJsonURI",
           "subJsonUserAgentRegex",
           "subKeyFile",
-          "subListen",
           "subPath",
           "subPort",
           "subProfileMode",
@@ -4796,6 +4800,9 @@
             "example": "X25519",
             "type": "string"
           },
+          "famous": {
+            "type": "boolean"
+          },
           "feasible": {
             "example": true,
             "type": "boolean"
@@ -4831,6 +4838,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "sameSubnet": {
+            "type": "boolean"
           },
           "serverNames": {
             "items": {
@@ -8912,6 +8922,7 @@
                     "certSubject": "cloudflare.com",
                     "certValid": true,
                     "curveID": "X25519",
+                    "famous": false,
                     "feasible": true,
                     "h2": true,
                     "host": "www.cloudflare.com",
@@ -8921,6 +8932,7 @@
                     "port": 443,
                     "privateTarget": false,
                     "reason": "",
+                    "sameSubnet": false,
                     "serverNames": [
                       ""
                     ],
@@ -8992,6 +9004,7 @@
                       "certSubject": "cloudflare.com",
                       "certValid": true,
                       "curveID": "X25519",
+                      "famous": false,
                       "feasible": true,
                       "h2": true,
                       "host": "www.cloudflare.com",
@@ -9001,6 +9014,7 @@
                       "port": 443,
                       "privateTarget": false,
                       "reason": "",
+                      "sameSubnet": false,
                       "serverNames": [
                         ""
                       ],
@@ -14493,6 +14507,7 @@
                     "certSubject": "cloudflare.com",
                     "certValid": true,
                     "curveID": "X25519",
+                    "famous": false,
                     "feasible": true,
                     "h2": true,
                     "host": "www.cloudflare.com",
@@ -14502,6 +14517,7 @@
                     "port": 443,
                     "privateTarget": false,
                     "reason": "",
+                    "sameSubnet": false,
                     "serverNames": [
                       ""
                     ],

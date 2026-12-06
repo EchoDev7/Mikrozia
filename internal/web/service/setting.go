@@ -86,7 +86,7 @@ var defaultValueMap = map[string]string{
 	"trafficDiff":                 "0",
 	"remarkTemplate":              DefaultRemarkTemplate,
 	"subShowIdentityOnAllLinks":   "false",
-	"subInfoNodeEnable":           "false",
+	"subInfoNodeEnable":           "true",
 	"subHwidRejectWithConfig":     "false",
 	"mcpEnable":                   "false",
 	"subHostSortMode":             "inbound-first",
@@ -176,7 +176,6 @@ var defaultValueMap = map[string]string{
 	"subIncyResolveEnable":        "",
 	"subIncyResolveDnsDomain":     "",
 	"subIncyResolveDnsIp":         "",
-	"subListen":                   "",
 	"subPort":                     "2096",
 	"subPath":                     "/sub/",
 	"subDomain":                   "",
@@ -784,6 +783,10 @@ type ClockStatus struct {
 	RouterOSTimeZoneValid bool   `json:"routerosTimeZoneValid"`
 }
 
+var queryRouterOSClock = func(ctx context.Context, cfg routeros.NATConnConfig) routeros.ClockSnapshot {
+	return (routeros.Client{}).GetSystemClock(ctx, cfg)
+}
+
 func (s *SettingService) GetClockStatus(ctx context.Context) *ClockStatus {
 	configuredTZ, _ := s.getString("timeLocation")
 	if strings.TrimSpace(configuredTZ) == "" {
@@ -806,13 +809,14 @@ func (s *SettingService) GetClockStatus(ctx context.Context) *ClockStatus {
 	}
 
 	cfg := resolveRouterOSAPIConfig()
-	if cfg.State != "configured" || cfg.Host == "" || cfg.Port <= 0 || cfg.Username == "" || cfg.Password == "" {
+	if cfg.State == "not_configured" || cfg.State == "invalid_configuration" ||
+		cfg.Host == "" || cfg.Port <= 0 || cfg.Username == "" || cfg.Password == "" {
 		return out
 	}
 
 	clockCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	snap := (routeros.Client{}).GetSystemClock(clockCtx, routeros.NATConnConfig{
+	snap := queryRouterOSClock(clockCtx, routeros.NATConnConfig{
 		Host:     cfg.Host,
 		Port:     cfg.Port,
 		Username: cfg.Username,
@@ -1523,10 +1527,6 @@ func (s *SettingService) GetSubIncyResolveDnsDomain() (string, error) {
 
 func (s *SettingService) GetSubIncyResolveDnsIp() (string, error) {
 	return s.getString("subIncyResolveDnsIp")
-}
-
-func (s *SettingService) GetSubListen() (string, error) {
-	return s.getString("subListen")
 }
 
 func (s *SettingService) GetSubPort() (int, error) {

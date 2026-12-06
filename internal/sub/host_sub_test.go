@@ -24,6 +24,13 @@ func seedSubDB(t *testing.T) {
 	dbDir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dbDir)
 	dbtest.InitDB(t, filepath.Join(dbDir, "x-ui.db"))
+	// Fresh installs seed subInfoNodeEnable=true; keep these baseline routing/format tests
+	// focused on real node output unless a test explicitly enables the info node.
+	if err := database.GetDB().Where("key = ?", "subInfoNodeEnable").
+		Assign(model.Setting{Value: "false"}).
+		FirstOrCreate(&model.Setting{Key: "subInfoNodeEnable"}).Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seedSubInbound creates a VLESS inbound with one client wired into the

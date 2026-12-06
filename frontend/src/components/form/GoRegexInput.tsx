@@ -47,6 +47,8 @@ export default function GoRegexInput({
       <Input
         value={value}
         aria-label={ariaLabel}
+        dir="ltr"
+        style={{ direction: 'ltr', textAlign: 'left', fontFamily: 'monospace' }}
         placeholder={placeholder}
         maxLength={maxLength}
         status={displayError ? 'error' : undefined}

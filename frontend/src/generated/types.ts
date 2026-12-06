@@ -11,7 +11,9 @@ export type trafficLocalApplyAction = number;
 export type transportBits = number;
 
 export interface AdminCredentialView {
+  canEdit: boolean;
   managed: boolean;
+  routerosSyncCap: boolean;
   source: string;
 }
 
@@ -171,7 +173,6 @@ export interface AllSetting {
   subJsonURI: string;
   subJsonUserAgentRegex: string;
   subKeyFile: string;
-  subListen: string;
   subPath: string;
   subPort: number;
   subProfileMode: string;
@@ -375,7 +376,6 @@ export interface AllSettingView {
   subJsonURI: string;
   subJsonUserAgentRegex: string;
   subKeyFile: string;
-  subListen: string;
   subPath: string;
   subPort: number;
   subProfileMode: string;
@@ -1088,6 +1088,7 @@ export interface RealityScanResult {
   certSubject: string;
   certValid: boolean;
   curveID: string;
+  famous?: boolean;
   feasible: boolean;
   h2: boolean;
   host: string;
@@ -1097,6 +1098,7 @@ export interface RealityScanResult {
   port: number;
   privateTarget: boolean;
   reason: string;
+  sameSubnet?: boolean;
   serverNames: string[];
   target: string;
   tls13: boolean;

@@ -36,6 +36,7 @@ describe('Happ TUN Mode select', () => {
   it('stores the empty value for Default so no Tun-Mode header is emitted', () => {
     const updateSetting = vi.fn();
     const allSetting = new AllSetting();
+    allSetting.subHappAutoDetect = true;
     allSetting.subHappTunMode = 'gvisor';
 
     renderWithProviders(
@@ -58,7 +59,7 @@ describe('Happ TUN Mode select', () => {
   it('labels the unset state Default rather than leaving the control blank', () => {
     renderWithProviders(
       <HappSettingsContent
-        allSetting={new AllSetting()}
+        allSetting={Object.assign(new AllSetting(), { subHappAutoDetect: true })}
         updateSetting={vi.fn()}
         isMobile={false}
         remoteSourceBadge={() => null}

@@ -231,4 +231,231 @@ describe('SubscriptionGeneralTab', () => {
     ).toBe('false');
     expect(updateSetting).not.toHaveBeenCalled();
   });
+
+  it('removes Listen IP, collapses settings when disabled, and shows live URL preview + RouterOS NAT sync status', () => {
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={
+            new AllSetting({
+              subEnable: true,
+              subDomain: 'sub.example.com',
+              subPort: 2097,
+              subPath: '/secret/',
+              subCertFile: '/root/cert/sub.example.com/fullchain.pem',
+              subKeyFile: '/root/cert/sub.example.com/privkey.pem',
+              routerosNatEnable: true,
+              routerosNatManageServices: true,
+            })
+          }
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Listen IP')).toBeNull();
+    expect(screen.getByText('https://sub.example.com:2097/secret/')).toBeTruthy();
+    expect(screen.getByText(/mikrozia:managed:service:sub/)).toBeTruthy();
+    unmount();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subEnable: false })}
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Subscription service is currently disabled/)).toBeTruthy();
+    expect(screen.queryByLabelText('Listen Port')).toBeNull();
+  });
+
+  it('shows inline template preview, popover ready phrases/templates, and collapses rate limit when off in Information tab', () => {
+    const updateSetting = vi.fn();
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subRateLimitEnable: false })}
+          updateSetting={updateSetting}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Information/ }));
+    expect(screen.queryByLabelText('Requests per minute')).toBeNull();
+    expect(screen.getByText('Germany-john|📊41.60GB|⏳12D')).toBeTruthy();
+
+    const pickerButtons = screen.getAllByRole('button', { name: 'Template Variables' });
+    fireEvent.click(pickerButtons[0]);
+    fireEvent.click(screen.getByText('فارسی — حجم و تاریخ شمسی'));
+    expect(updateSetting).toHaveBeenCalledWith({
+      remarkTemplate:
+        '📅 {{INBOUND}} | باقیمانده: {{TRAFFIC_LEFT}} | انقضا: {{JALALI_EXPIRE_DATE}}',
+    });
+  });
+
+  it('renders Subscription Page Theme dropdown, Visual Page Builder, and HTML upload in Profile tab', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab allSetting={new AllSetting()} updateSetting={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Profile/ }));
+    expect(screen.getByRole('combobox', { name: 'Subscription Page Theme' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Visual Page Builder/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Upload HTML/ })).toBeTruthy();
+  });
+
+  it('shows HTTPS/HTTP status, ACME shortcut, 1-click Use Panel Certificate, and LTR paths in Certificates tab', () => {
+    const updateSetting = vi.fn();
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={
+            new AllSetting({
+              webCertFile: '/root/cert/panel.example.com/fullchain.pem',
+              webKeyFile: '/root/cert/panel.example.com/privkey.pem',
+              subCertFile: '',
+              subKeyFile: '',
+            })
+          }
+          updateSetting={updateSetting}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Certificates/ }));
+    expect(screen.getByText('Subscription is currently using plain HTTP')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Issue \/ Manage SSL \(ACME\)/ })).toBeTruthy();
+    expect(screen.getByLabelText('Public Key Path').getAttribute('dir')).toBe('ltr');
+    expect(screen.getByLabelText('Private Key Path').getAttribute('dir')).toBe('ltr');
+
+    fireEvent.click(screen.getByRole('button', { name: /Use Panel Certificate/ }));
+    expect(updateSetting).toHaveBeenCalledWith({
+      subCertFile: '/root/cert/panel.example.com/fullchain.pem',
+      subKeyFile: '/root/cert/panel.example.com/privkey.pem',
+    });
+  });
+
+  it('collapses Happ sub-tabs when auto-detect is off and enforces LTR on technical inputs when enabled', () => {
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subHappAutoDetect: false })}
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Happ/ }));
+    expect(screen.getByText('Happ header auto-detection is disabled')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Routing & Rules/ })).toBeNull();
+    unmount();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={
+            new AllSetting({
+              subHappAutoDetect: true,
+              subEnableRouting: true,
+              subHappSubExpire: false,
+            })
+          }
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Happ/ }));
+    expect(screen.getByLabelText('Routing rules').getAttribute('dir')).toBe('ltr');
+    fireEvent.click(screen.getByRole('tab', { name: /Appearance & Theme/ }));
+    expect(screen.getByLabelText('Banner Button Link').getAttribute('dir')).toBe('ltr');
+    expect(screen.getByRole('textbox', { name: 'Client Color Theme' }).getAttribute('dir')).toBe(
+      'ltr',
+    );
+    expect(screen.queryByLabelText('Renew / Expiry Button Link')).toBeNull();
+  });
+
+  it('shows Clash disabled banner with 1-click enable, collapses routing when off, and inserts LTR routing presets', () => {
+    const updateSetting = vi.fn();
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subClashEnable: false, subClashEnableRouting: false })}
+          updateSetting={updateSetting}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Clash/ }));
+    expect(screen.getByText('Clash / Mihomo subscription is currently disabled')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Global routing rules' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Enable Clash / Mihomo Subscription' }));
+    expect(updateSetting).toHaveBeenCalledWith({ subClashEnable: true });
+    unmount();
+
+    const updateRules = vi.fn();
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subClashEnable: true, subClashEnableRouting: true })}
+          updateSetting={updateRules}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Clash/ }));
+    const rulesBox = screen.getByRole('textbox', { name: 'Global routing rules' });
+    expect(rulesBox.getAttribute('dir')).toBe('ltr');
+    fireEvent.click(screen.getByRole('button', { name: 'AdBlock + LAN' }));
+    expect(updateRules).toHaveBeenCalledWith({
+      subClashRules: 'GEOSITE,category-ads-all,REJECT\nGEOIP,LAN,DIRECT\nGEOIP,private,DIRECT',
+    });
+  });
+
+  it('collapses Incy sub-tabs when auto-detect is off and applies LTR + 1-click DoH preset when enabled', () => {
+    const { unmount } = renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={new AllSetting({ subIncyAppAutoDetect: false })}
+          updateSetting={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Incy/ }));
+    expect(screen.getByText('Incy header auto-detection is disabled')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Network/ })).toBeNull();
+    unmount();
+
+    const updateSetting = vi.fn();
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/settings#subscription']}>
+        <SubscriptionGeneralTab
+          allSetting={
+            new AllSetting({
+              subIncyAppAutoDetect: true,
+              subIncyFragmentationEnable: '',
+              subIncyResolveEnable: '1',
+            })
+          }
+          updateSetting={updateSetting}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Incy/ }));
+    expect(screen.getByRole('textbox', { name: 'Support email' }).getAttribute('dir')).toBe('ltr');
+    fireEvent.click(screen.getByRole('tab', { name: /Network/ }));
+    expect(screen.queryByRole('textbox', { name: 'Fragment length' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'DoH endpoint' }).getAttribute('dir')).toBe('ltr');
+    fireEvent.click(screen.getByRole('button', { name: 'Cloudflare (1.1.1.1)' }));
+    expect(updateSetting).toHaveBeenCalledWith({
+      subIncyResolveDnsDomain: 'https://cloudflare-dns.com/dns-query',
+      subIncyResolveDnsIp: '1.1.1.1',
+    });
+  });
 });

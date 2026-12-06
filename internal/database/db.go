@@ -1585,6 +1585,7 @@ func seedRandomSubscriptionPaths() error {
 		{Key: "subPath", Value: "/" + random.NumLower(16) + "/"},
 		{Key: "subJsonPath", Value: "/" + random.NumLower(16) + "/"},
 		{Key: "subClashPath", Value: "/" + random.NumLower(16) + "/"},
+		{Key: "subInfoNodeEnable", Value: "true"},
 	}
 	return db.Transaction(func(tx *gorm.DB) error {
 		for i := range settings {
@@ -3328,7 +3329,7 @@ func InitDB(dbPath string) error {
 }
 
 func dropLegacyWebListenSetting() error {
-	return db.Where("key = ?", "webListen").Delete(&model.Setting{}).Error
+	return db.Where("key IN ?", []string{"webListen", "subListen"}).Delete(&model.Setting{}).Error
 }
 
 func normalizeApiTokenCreatedAtSeconds() error {

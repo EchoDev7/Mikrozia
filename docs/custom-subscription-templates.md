@@ -4,14 +4,25 @@ Mikrozia can render your users' subscription pages from your own custom HTML tem
 
 ## How to use a Custom Template
 
-1. Go to the Mikrozia panel settings.
-2. Under **Settings → Subscription → Information**, locate the **Sub Theme Directory** field.
-3. Provide the absolute path to the folder containing your template (e.g. `/etc/mikrozia/sub_templates/my-theme/`).
-4. Save the settings.
+### Option A: Built-in Visual Page Studio & HTML Upload (Recommended for MikroTik RouterOS)
 
-> **Note:** Mikrozia does not ship any templates by default. Create your own template folder anywhere
-> on the server, put an `index.html` (or `sub.html`) inside it, and point **Sub Theme Directory** at
-> that absolute path. Leave the field empty to use the default built-in page.
+1. Go to **Settings → Subscription → Profile** in the Mikrozia panel.
+2. Under **Subscription Page Theme**, click **Visual Page Builder** to open the split-screen studio:
+   - Choose from 4 starter styles (**Aurora Bento**, **Swiss Minimal**, **Cyber Obsidian**, **Compact Mobile**) with live side-by-side Mobile (`390px`) / Desktop preview.
+   - Customize your **Branding & Sales** identity: upload a custom logo image (auto-resized and embedded offline) or pick an icon/URL, brand name, tagline, prominent **Renewal / Sales Bot CTA**, social links (Telegram Channel, Instagram, Website — with or without `https://`), **Custom Contact / Messenger** button (WhatsApp, Discord, helpdesk, etc.), and custom footer copyright.
+   - Configure **Recommended Apps per OS** (`Android`, `iOS`, `Windows`, `macOS`): toggle the **Recommended** badge on any app, set custom install/download links and one-click subscription import deep links (`{{SUB_URL}}`, `{{CLASH_URL}}`, `{{SUB_URL_B64}}`, `{{TITLE}}`), or add your own custom apps.
+   - Toggle and customize end-user VPN info sections: Account ID + Last Seen + Auto-Refresh interval, live online status (`?format=info`), circular SVG traffic gauge with download/upload breakdown, Jalali/Gregorian expiry countdown, Clash/JSON quick-copy buttons, offline QR code, editable announcement banner (or Profile Announce fallback), readable individual server config list, and editable Quick Connection & Troubleshooting Tips.
+   - Or click **Upload HTML** to upload your own `index.html`.
+3. Click **Save & Activate Theme** — Mikrozia validates your Go `html/template` syntax and saves it automatically under the persistent `/etc/x-ui/sub_templates/<theme-name>/index.html` mount so it survives RouterOS container updates.
+4. You can switch between multiple saved themes anytime from the **Subscription Page Theme** dropdown (and re-edit any Studio-built theme visually), then click **Save**.
+
+### Option B: Manual Directory Path (Advanced)
+
+1. Select **Custom directory path (Advanced)** in the **Subscription Page Theme** dropdown under **Settings → Subscription → Profile**.
+2. Provide the absolute path to the folder containing your template inside the persistent `/etc/x-ui` RouterOS container mount (e.g. `/etc/x-ui/sub_templates/my-theme/`) so it survives container updates.
+3. Save the settings.
+
+> **Note:** Leave the dropdown on **Built-in default page** (empty `subThemeDir`) to use the default built-in subscription page.
 
 ## Creating a Template
 
@@ -38,7 +49,7 @@ When rendering the template, the following variables are injected into the templ
 - `{{ .subUrl }}`: The URL of the subscription page.
 - `{{ .subJsonUrl }}`: The URL for the JSON configuration of the subscription.
 - `{{ .subClashUrl }}`: The URL for the Clash/Mihomo configuration.
-- `{{ .subTitle }}`: The subscription title configured in the panel (Subscription → Information). Useful for page branding/headings. May be empty.
+- `{{ .subTitle }}`: The subscription title configured in the panel (Subscription → Profile). Useful for page branding/headings. May be empty.
 - `{{ .subSupportUrl }}`: The support URL configured in the panel. Useful for a "Contact support" link. May be empty.
 - `{{ .links }}`: A list (slice) of string configurations (VMess, VLESS, etc. URLs). You can loop through them using `{{ range .links }} ... {{ end }}`.
 - `{{ .emails }}`: A list (slice) of client emails, parallel to `links` — the email at index _i_ owns the link at index _i_. May contain duplicates when one client has several links.

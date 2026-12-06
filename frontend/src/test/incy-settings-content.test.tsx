@@ -40,7 +40,7 @@ function selectOption(title: string, option: string) {
 
 function render(subIncy: Partial<AllSetting> = {}) {
   const updateSetting = vi.fn();
-  const allSetting = Object.assign(new AllSetting(), subIncy);
+  const allSetting = Object.assign(new AllSetting(), { subIncyAppAutoDetect: true }, subIncy);
   renderWithProviders(
     <IncySettingsContent
       allSetting={allSetting}
@@ -74,7 +74,7 @@ describe('Incy app-management settings', () => {
   });
 
   it('offers bypass and proxy for the per-app mode', () => {
-    const updateSetting = render();
+    const updateSetting = render({ subIncyPerAppEnable: '1' });
 
     openTab('Privacy');
     selectOption('Per-app mode type', 'Listed apps bypass');

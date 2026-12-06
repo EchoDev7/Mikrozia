@@ -68,6 +68,7 @@ type SettingController struct {
 	routerOSNATService     service.RouterOSNATService
 	routerOSUpdaterService service.RouterOSUpdaterService
 	acmePanelService       service.ACMEPanelService
+	subThemeService        service.SubThemeService
 }
 
 // NewSettingController creates a new SettingController and initializes its routes.
@@ -119,6 +120,11 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/testExternalTrafficWebhook", a.testExternalTrafficWebhook)
 	g.GET("/clockStatus", a.clockStatus)
 	g.POST("/testLdap", a.testLdap)
+	g.GET("/subThemes", a.listSubThemes)
+	g.GET("/subThemes/content", a.getSubThemeContent)
+	g.POST("/subThemes/save", a.saveSubTheme)
+	g.POST("/subThemes/delete", a.deleteSubTheme)
+	g.POST("/subThemes/preview", a.previewSubTheme)
 }
 
 func (a *SettingController) testPanelOutbound(c *gin.Context) {
@@ -882,4 +888,73 @@ func (a *SettingController) acmeDelete(c *gin.Context) {
 		return
 	}
 	jsonMsgObj(c, I18nWeb(c, "pages.settings.acmeDeleteSuccess"), resp, nil)
+}
+
+func (a *SettingController) listSubThemes(c *gin.Context) {
+	res, err := a.subThemeService.List()
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *SettingController) getSubThemeContent(c *gin.Context) {
+	name := c.Query("name")
+	res, err := a.subThemeService.GetContent(name)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *SettingController) saveSubTheme(c *gin.Context) {
+	var body struct {
+		Name string `json:"name" form:"name"`
+		HTML string `json:"html" form:"html"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	res, err := a.subThemeService.Save(body.Name, body.HTML)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *SettingController) deleteSubTheme(c *gin.Context) {
+	var body struct {
+		Name string `json:"name" form:"name"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	deletedPath, err := a.subThemeService.Delete(body.Name)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, map[string]string{"deletedPath": deletedPath}, nil)
+}
+
+func (a *SettingController) previewSubTheme(c *gin.Context) {
+	var body struct {
+		HTML string `json:"html" form:"html"`
+		Lang string `json:"lang" form:"lang"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	res, err := a.subThemeService.RenderPreview(body.HTML, body.Lang)
+	if err != nil {
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, res, nil)
 }

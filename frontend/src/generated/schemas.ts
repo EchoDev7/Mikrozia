@@ -3,8 +3,18 @@ export const SCHEMAS: Record<string, unknown> = {
   "AdminCredentialView": {
     "description": "AdminCredentialView is the browser-safe state of the administrator account.\nIt never carries the username or the password.",
     "properties": {
+      "canEdit": {
+        "description": "CanEdit reports whether the admin credential form may be submitted from the UI.",
+        "example": true,
+        "type": "boolean"
+      },
       "managed": {
         "description": "Managed reports that the container environment owns the credential.",
+        "example": true,
+        "type": "boolean"
+      },
+      "routerosSyncCap": {
+        "description": "RouterOSSyncCap reports that RouterOS API is configured so the panel can\nsynchronize MIKROZIA_ADMIN_USERNAME/PASSWORD directly to /container/envs.",
         "example": true,
         "type": "boolean"
       },
@@ -15,7 +25,9 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "canEdit",
       "managed",
+      "routerosSyncCap",
       "source"
     ],
     "type": "object"
@@ -516,9 +528,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subKeyFile": {
         "type": "string"
       },
-      "subListen": {
-        "type": "string"
-      },
       "subPath": {
         "type": "string"
       },
@@ -799,7 +808,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subJsonURI",
       "subJsonUserAgentRegex",
       "subKeyFile",
-      "subListen",
       "subPath",
       "subPort",
       "subProfileMode",
@@ -1362,9 +1370,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subKeyFile": {
         "type": "string"
       },
-      "subListen": {
-        "type": "string"
-      },
       "subPath": {
         "type": "string"
       },
@@ -1654,7 +1659,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "subJsonURI",
       "subJsonUserAgentRegex",
       "subKeyFile",
-      "subListen",
       "subPath",
       "subPort",
       "subProfileMode",
@@ -4770,6 +4774,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "example": "X25519",
         "type": "string"
       },
+      "famous": {
+        "type": "boolean"
+      },
       "feasible": {
         "example": true,
         "type": "boolean"
@@ -4805,6 +4812,9 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "reason": {
         "type": "string"
+      },
+      "sameSubnet": {
+        "type": "boolean"
       },
       "serverNames": {
         "items": {

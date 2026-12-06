@@ -435,16 +435,12 @@ func (s *Server) Start() (err error) {
 	if err != nil {
 		return err
 	}
-	listen, err := s.settingService.GetSubListen()
-	if err != nil {
-		return err
-	}
 	port, err := s.settingService.GetSubPort()
 	if err != nil {
 		return err
 	}
 
-	listenAddr := net.JoinHostPort(listen, strconv.Itoa(port))
+	listenAddr := net.JoinHostPort("", strconv.Itoa(port))
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", listenAddr)
 	if err != nil {
 		return err

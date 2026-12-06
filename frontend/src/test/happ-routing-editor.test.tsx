@@ -51,7 +51,11 @@ function renderSettings(input = routingLink(profile)) {
 
   function SettingsHarness() {
     const [allSetting, setAllSetting] = useState(() =>
-      Object.assign(new AllSetting(), { subRoutingRules: input }),
+      Object.assign(new AllSetting(), {
+        subHappAutoDetect: true,
+        subEnableRouting: true,
+        subRoutingRules: input,
+      }),
     );
 
     return (

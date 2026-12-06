@@ -16,8 +16,7 @@ panel's subscription settings:
 
 | Setting       | Default | Meaning                                                         |
 | ------------- | ------- | --------------------------------------------------------------- |
-| `subPort`     | `2096`  | Listen port (separate from the panel).                          |
-| `subListen`   | _(all)_ | Bind address.                                                   |
+| `subPort`     | `2096`  | Listen port (separate from the panel; auto-synced to MikroTik `mikrozia:managed:service:sub` when Managed NAT is active). |
 | `subPath`     | _(random per panel)_ | Base path for raw subscription URLs.                 |
 | `subDomain`   | _(none)_| Public host; if set, the server only answers for that Host.     |
 | `subCertFile` / `subKeyFile` | _(none)_ | TLS cert + key — when set, the server serves **HTTPS**. |

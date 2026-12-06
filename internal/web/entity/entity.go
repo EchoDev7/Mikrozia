@@ -105,7 +105,6 @@ type AllSetting struct {
 	SubRoutingRules             string `json:"subRoutingRules" form:"subRoutingRules"`
 	SubIncyEnableRouting        bool   `json:"subIncyEnableRouting" form:"subIncyEnableRouting"`
 	SubIncyRoutingRules         string `json:"subIncyRoutingRules" form:"subIncyRoutingRules"`
-	SubListen                   string `json:"subListen" form:"subListen"`
 	SubPort                     int    `json:"subPort" form:"subPort" validate:"gte=1,lte=65535"`
 	SubPath                     string `json:"subPath" form:"subPath"`
 	SubDomain                   string `json:"subDomain" form:"subDomain"`
@@ -297,13 +296,6 @@ func (s *AllSetting) CheckValid() error {
 			return err
 		}
 		*d.value = domain
-	}
-
-	if s.SubListen != "" {
-		ip := net.ParseIP(s.SubListen)
-		if ip == nil {
-			return common.NewError("Sub listen is not valid ip:", s.SubListen)
-		}
 	}
 
 	if s.WebPort <= 0 || s.WebPort > math.MaxUint16 {

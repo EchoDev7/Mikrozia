@@ -17,7 +17,7 @@ export class AllSetting {
   trafficDiff = 0;
   remarkTemplate = '{{INBOUND}}-{{EMAIL}}|📊{{TRAFFIC_LEFT}}|⏳{{DAYS_LEFT}}D';
   subShowIdentityOnAllLinks = false;
-  subInfoNodeEnable = false;
+  subInfoNodeEnable = true;
   subHwidRejectWithConfig = false;
   subHostSortMode: SubHostSortMode = 'inbound-first';
   subCalendarExpireInclusive = false;
@@ -54,7 +54,6 @@ export class AllSetting {
   subRoutingRules = '';
   subIncyEnableRouting = false;
   subIncyRoutingRules = '';
-  subListen = '';
   subPort = 2096;
   subPath = '/sub/';
   subJsonPath = '/json/';

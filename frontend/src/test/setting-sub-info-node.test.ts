@@ -5,7 +5,7 @@ import { AllSetting } from '@/models/setting';
 describe('subInfoNode settings', () => {
   it('defaults on AllSetting', () => {
     const s = new AllSetting();
-    expect(s.subInfoNodeEnable).toBe(false);
+    expect(s.subInfoNodeEnable).toBe(true);
     expect(s.subExpiredTemplate).toBe('⛔ {{EMAIL}} | Expired: {{EXPIRE_DATE}}');
     expect(s.subTrafficDepletedTemplate).toBe(
       '🚫 {{EMAIL}} | Traffic Depleted | {{TRAFFIC_USED}}/{{TRAFFIC_TOTAL}}',

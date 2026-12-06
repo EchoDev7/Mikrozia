@@ -31,7 +31,9 @@ export const transportBitsSchema = z.number().int();
 export type transportBits = z.infer<typeof transportBitsSchema>;
 
 export const AdminCredentialViewSchema = z.object({
+  canEdit: z.boolean(),
   managed: z.boolean(),
+  routerosSyncCap: z.boolean(),
   source: z.string(),
 });
 export type AdminCredentialView = z.infer<typeof AdminCredentialViewSchema>;
@@ -192,7 +194,6 @@ export const AllSettingSchema = z.object({
   subJsonURI: z.string(),
   subJsonUserAgentRegex: z.string(),
   subKeyFile: z.string(),
-  subListen: z.string(),
   subPath: z.string(),
   subPort: z.number().int().min(1).max(65535),
   subProfileMode: z.string(),
@@ -397,7 +398,6 @@ export const AllSettingViewSchema = z.object({
   subJsonURI: z.string(),
   subJsonUserAgentRegex: z.string(),
   subKeyFile: z.string(),
-  subListen: z.string(),
   subPath: z.string(),
   subPort: z.number().int().min(1).max(65535),
   subProfileMode: z.string(),
@@ -1163,6 +1163,7 @@ export const RealityScanResultSchema = z.object({
   certSubject: z.string(),
   certValid: z.boolean(),
   curveID: z.string(),
+  famous: z.boolean().optional(),
   feasible: z.boolean(),
   h2: z.boolean(),
   host: z.string(),
@@ -1172,6 +1173,7 @@ export const RealityScanResultSchema = z.object({
   port: z.number().int(),
   privateTarget: z.boolean(),
   reason: z.string(),
+  sameSubnet: z.boolean().optional(),
   serverNames: z.array(z.string()),
   target: z.string(),
   tls13: z.boolean(),

@@ -1481,6 +1481,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                     aria-label={t('pages.settings.expireTimeDiff')}
                     value={allSetting.expireDiff}
                     min={0}
+                    max={365}
                     suffix={t('day')}
                     style={{ width: '100%' }}
                     onChange={onNumber((v) => updateSetting({ expireDiff: v }))}

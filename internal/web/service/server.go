@@ -1871,7 +1871,7 @@ func (s *ServerService) PrepareMigration(ctx context.Context) (*DatabaseArtifact
 // destination unreachable on its own address, or impersonating the source.
 var hostBoundSettingKeys = []string{
 	"webDomain", "webPort", "webCertFile", "webKeyFile", "webBasePath",
-	"subListen", "subDomain", "subPort", "subCertFile", "subKeyFile", "subURI", "subJsonURI",
+	"subDomain", "subPort", "subCertFile", "subKeyFile", "subURI", "subJsonURI",
 	"secret", "panelGuid",
 	"nodeMtlsCaCertPem", "nodeMtlsCaKeyPem", "nodeMtlsClientCertPem",
 	"nodeMtlsClientKeyPem", "nodeMtlsClientCertSha256", "nodeMtlsClientCAPem",

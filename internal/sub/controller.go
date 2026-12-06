@@ -1039,4 +1039,21 @@ func (a *SUBController) ApplyCommonHeaders(
 
 	ApplyHappHeaders(c, a.happConfig, happManaged)
 	ApplyIncyHeaders(c, a.incyConfig, a.incyConfig.AutoDetect && incyClient)
+
+	if c.Request != nil && IsKaringClient(c.GetHeader("User-Agent")) {
+		if profileTitle != "" {
+			c.Writer.Header().Set("isp-name", url.PathEscape(profileTitle))
+		}
+		if profileUrl != "" {
+			c.Writer.Header().Set("isp-url", profileUrl)
+		}
+		if profileSupportUrl != "" {
+			c.Writer.Header().Set("isp-faq", profileSupportUrl)
+		}
+	}
+}
+
+// IsKaringClient reports whether the subscription User-Agent belongs to the Karing client app.
+func IsKaringClient(userAgent string) bool {
+	return strings.Contains(strings.ToLower(userAgent), "karing")
 }

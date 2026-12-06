@@ -32,17 +32,12 @@ func TestCheckValidSmtpFrom(t *testing.T) {
 }
 
 func TestCheckValidWildcardListenPortConflict(t *testing.T) {
-	s := &AllSetting{WebPort: 2053, SubPort: 2053, SubListen: ""}
+	s := &AllSetting{WebPort: 2053, SubPort: 2053}
 	if err := s.CheckValid(); err == nil {
-		t.Error("CheckValid must reject SubPort equal to WebPort since panel binds all interfaces")
+		t.Error("CheckValid must reject SubPort equal to WebPort since panel and subscription bind all interfaces")
 	}
 
-	samePortSpecificSub := &AllSetting{WebPort: 2053, SubPort: 2053, SubListen: "192.168.1.1"}
-	if err := samePortSpecificSub.CheckValid(); err == nil {
-		t.Error("CheckValid must reject SubPort equal to WebPort even with specific SubListen")
-	}
-
-	ok := &AllSetting{WebPort: 2053, SubPort: 2096, SubListen: "192.168.1.1"}
+	ok := &AllSetting{WebPort: 2053, SubPort: 2096}
 	if err := ok.CheckValid(); err != nil {
 		t.Errorf("distinct WebPort and SubPort should be allowed: %v", err)
 	}

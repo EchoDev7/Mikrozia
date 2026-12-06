@@ -48,6 +48,8 @@ function renderSettings(isMobile = false) {
   function SettingsHarness() {
     const [allSetting, setAllSetting] = useState(() => {
       const settings = new AllSetting();
+      settings.subHappAutoDetect = true;
+      settings.subEnableRouting = true;
       settings.subRoutingRules = 'https://example.com/existing-routing';
       return settings;
     });

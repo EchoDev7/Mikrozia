@@ -145,6 +145,11 @@ func initHwidSubRouter(t *testing.T, limit int, options ...SUBControllerOption) 
 
 	t.Setenv("XUI_DB_FOLDER", tmp)
 	dbtest.InitDB(t, filepath.Join(tmp, "x-ui.db"))
+	if err := database.GetDB().Where("key = ?", "subInfoNodeEnable").
+		Assign(model.Setting{Value: "false"}).
+		FirstOrCreate(&model.Setting{Key: "subInfoNodeEnable"}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	const subID = "sub-hwid-route"
 	const email = "route@example.com"

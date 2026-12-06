@@ -132,7 +132,6 @@ export default function AppSidebar() {
   const navigate = useNavigate();
   const { pathname, hash } = useLocation();
   const { allSetting } = useAllSettings();
-  const showSubFormats = !!(allSetting.subJsonEnable || allSetting.subClashEnable);
   const showSubBalancers = !!allSetting.subJsonEnable;
 
   const [hovered, setHovered] = useState(() => hoveredAcrossRemounts);
@@ -194,14 +193,12 @@ export default function AppSidebar() {
         icon: <CloudServerOutlined aria-hidden />,
         label: t('pages.settings.subSettings'),
       },
-    ];
-    if (showSubFormats) {
-      children.push({
+      {
         key: '/settings#subscription-formats',
         icon: <CodeOutlined aria-hidden />,
         label: t('menu.subFormats'),
-      });
-    }
+      },
+    ];
     if (showSubBalancers) {
       children.push({
         key: '/settings#subscription-balancers',
@@ -237,7 +234,7 @@ export default function AppSidebar() {
       },
     );
     return children;
-  }, [t, showSubFormats, showSubBalancers]);
+  }, [t, showSubBalancers]);
 
   const xrayChildren = useMemo<NonNullable<MenuProps['items']>>(
     () => [

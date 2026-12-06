@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, Input, InputNumber, Select, Switch, Tabs } from 'antd';
+import { Alert, Button, Card, Input, InputNumber, Select, Space, Switch, Tabs, Tag } from 'antd';
 import {
   FileTextOutlined,
   NodeIndexOutlined,
@@ -84,6 +84,15 @@ function readRules(raw: string): SubJsonRule[] {
   return Array.isArray(parsed) ? (parsed as SubJsonRule[]) : [];
 }
 
+const LTR_MONO_STYLE = {
+  direction: 'ltr' as const,
+  textAlign: 'left' as const,
+  fontFamily: 'monospace',
+};
+
+const JSON_COMPAT_APPS = ['v2rayNG', 'V2Box', 'Streisand', 'Happ', 'Hiddify', 'Incy'] as const;
+const CLASH_COMPAT_APPS = ['Clash Verge', 'FLClash', 'Mihomo', 'Karing', 'Stash'] as const;
+
 export default function SubscriptionFormatsTab({
   allSetting,
   updateSetting,
@@ -152,6 +161,46 @@ export default function SubscriptionFormatsTab({
     writeRules(rules);
   }
 
+  const jsonScopeBanner = !allSetting.subJsonEnable ? (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ marginBottom: 12 }}
+      title={t('pages.settings.subFormatsJsonDisabledTitle')}
+      description={
+        <Space orientation="vertical" size={6}>
+          <span>{t('pages.settings.subFormatsJsonScopeDesc')}</span>
+          <Button
+            size="small"
+            type="primary"
+            onClick={() => updateSetting({ subJsonEnable: true })}
+          >
+            {t('pages.settings.subFormatsEnableJsonBtn')}
+          </Button>
+        </Space>
+      }
+    />
+  ) : (
+    <Alert
+      type="info"
+      showIcon
+      style={{ marginBottom: 12 }}
+      title={t('pages.settings.subFormatsJsonScopeTitle')}
+      description={
+        <Space orientation="vertical" size={6}>
+          <span>{t('pages.settings.subFormatsJsonScopeDesc')}</span>
+          <Space wrap size={4}>
+            {JSON_COMPAT_APPS.map((app) => (
+              <Tag key={app} color="blue">
+                {app}
+              </Tag>
+            ))}
+          </Space>
+        </Space>
+      }
+    />
+  );
+
   return (
     <Tabs
       defaultActiveKey="1"
@@ -165,6 +214,33 @@ export default function SubscriptionFormatsTab({
           ),
           children: (
             <div className="subscription-format-sections">
+              {!allSetting.subJsonEnable && !allSetting.subClashEnable && (
+                <Alert
+                  type="info"
+                  showIcon
+                  title={t('pages.settings.subFormatsNoneEnabledTitle')}
+                  description={
+                    <Space orientation="vertical" size={8}>
+                      <span>{t('pages.settings.subFormatsNoneEnabledDesc')}</span>
+                      <Space wrap size={8}>
+                        <Button
+                          size="small"
+                          type="primary"
+                          onClick={() => updateSetting({ subJsonEnable: true })}
+                        >
+                          {t('pages.settings.subFormatsEnableJsonBtn')}
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => updateSetting({ subClashEnable: true })}
+                        >
+                          {t('pages.settings.subClashEnableNowBtn')}
+                        </Button>
+                      </Space>
+                    </Space>
+                  }
+                />
+              )}
               {allSetting.subJsonEnable && (
                 <Card
                   size="small"
@@ -175,13 +251,31 @@ export default function SubscriptionFormatsTab({
                       {t('pages.settings.subJsonEnableTitle')}
                     </span>
                   }
+                  extra={
+                    <Space wrap size={4}>
+                      {JSON_COMPAT_APPS.map((app) => (
+                        <Tag key={app} color="blue">
+                          {app}
+                        </Tag>
+                      ))}
+                    </Space>
+                  }
                 >
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 10 }}
+                    description={t('pages.settings.subFormatsJsonCardTip')}
+                  />
                   <SettingListItem
                     paddings="small"
-                    title={<>JSON {t('pages.settings.subPath')}</>}
+                    title={t('pages.settings.subJsonPathTitle')}
                     description={t('pages.settings.subPathDesc')}
                   >
                     <Input
+                      aria-label={t('pages.settings.subJsonPathTitle')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subJsonPath}
                       placeholder="/json/"
                       onChange={(e) => updateSetting({ subJsonPath: sanitizePath(e.target.value) })}
@@ -192,10 +286,13 @@ export default function SubscriptionFormatsTab({
                   </SettingListItem>
                   <SettingListItem
                     paddings="small"
-                    title={<>JSON {t('pages.settings.subURI')}</>}
+                    title={t('pages.settings.subJsonURITitle')}
                     description={t('pages.settings.subURIDesc')}
                   >
                     <Input
+                      aria-label={t('pages.settings.subJsonURITitle')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subJsonURI}
                       placeholder="(http|https)://domain[:port]/path/"
                       onChange={(e) => updateSetting({ subJsonURI: e.target.value })}
@@ -221,17 +318,20 @@ export default function SubscriptionFormatsTab({
                       onChange={(v) => updateSetting({ subJsonAutoDetect: v })}
                     />
                   </SettingListItem>
-                  <SettingListItem
-                    paddings="small"
-                    title={t('pages.settings.subJsonUserAgentRegex')}
-                    description={t('pages.settings.subJsonUserAgentRegexDesc')}
-                  >
-                    <GoRegexInput
-                      value={allSetting.subJsonUserAgentRegex}
-                      placeholder="(?i)^myclient([ /]|$)"
-                      onChange={(value) => updateSetting({ subJsonUserAgentRegex: value })}
-                    />
-                  </SettingListItem>
+                  {allSetting.subJsonAutoDetect && (
+                    <SettingListItem
+                      paddings="small"
+                      title={t('pages.settings.subJsonUserAgentRegex')}
+                      description={t('pages.settings.subJsonUserAgentRegexDesc')}
+                    >
+                      <GoRegexInput
+                        ariaLabel={t('pages.settings.subJsonUserAgentRegex')}
+                        value={allSetting.subJsonUserAgentRegex}
+                        placeholder="(?i)^myclient([ /]|$)"
+                        onChange={(value) => updateSetting({ subJsonUserAgentRegex: value })}
+                      />
+                    </SettingListItem>
+                  )}
                   <SettingListItem
                     paddings="small"
                     title={t('pages.settings.subJsonRoutingRules')}
@@ -239,6 +339,9 @@ export default function SubscriptionFormatsTab({
                     description={t('pages.settings.subJsonRoutingRulesDesc')}
                   >
                     <Input.TextArea
+                      aria-label={t('pages.settings.subJsonRoutingRules')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subJsonRoutingRules}
                       placeholder="happ://routing/onadd/... , routing JSON, or https://.../DEFAULT.JSON"
                       onChange={(e) => updateSetting({ subJsonRoutingRules: e.target.value })}
@@ -251,6 +354,9 @@ export default function SubscriptionFormatsTab({
                     description={t('pages.settings.subJsonDnsDesc')}
                   >
                     <Input.TextArea
+                      aria-label={t('pages.settings.subJsonDns')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subJsonDns}
                       placeholder='{"servers": ["https://dns.google/dns-query", "tls://1.1.1.1"]}'
                       onChange={(e) => updateSetting({ subJsonDns: e.target.value })}
@@ -269,13 +375,31 @@ export default function SubscriptionFormatsTab({
                       {t('pages.settings.subClashEnableTitle')}
                     </span>
                   }
+                  extra={
+                    <Space wrap size={4}>
+                      {CLASH_COMPAT_APPS.map((app) => (
+                        <Tag key={app} color="purple">
+                          {app}
+                        </Tag>
+                      ))}
+                    </Space>
+                  }
                 >
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 10 }}
+                    description={t('pages.settings.subFormatsClashCardTip')}
+                  />
                   <SettingListItem
                     paddings="small"
-                    title={<>Clash {t('pages.settings.subPath')}</>}
+                    title={t('pages.settings.subClashPathTitle')}
                     description={t('pages.settings.subPathDesc')}
                   >
                     <Input
+                      aria-label={t('pages.settings.subClashPathTitle')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subClashPath}
                       placeholder="/clash/"
                       onChange={(e) =>
@@ -288,10 +412,13 @@ export default function SubscriptionFormatsTab({
                   </SettingListItem>
                   <SettingListItem
                     paddings="small"
-                    title={<>Clash {t('pages.settings.subURI')}</>}
+                    title={t('pages.settings.subClashURITitle')}
                     description={t('pages.settings.subURIDesc')}
                   >
                     <Input
+                      aria-label={t('pages.settings.subClashURITitle')}
+                      dir="ltr"
+                      style={LTR_MONO_STYLE}
                       value={allSetting.subClashURI}
                       placeholder="(http|https)://domain[:port]/path/"
                       onChange={(e) => updateSetting({ subClashURI: e.target.value })}
@@ -307,17 +434,20 @@ export default function SubscriptionFormatsTab({
                       onChange={(v) => updateSetting({ subClashAutoDetect: v })}
                     />
                   </SettingListItem>
-                  <SettingListItem
-                    paddings="small"
-                    title={t('pages.settings.subClashUserAgentRegex')}
-                    description={t('pages.settings.subClashUserAgentRegexDesc')}
-                  >
-                    <GoRegexInput
-                      value={allSetting.subClashUserAgentRegex}
-                      placeholder="(?i)(clash|mihomo)"
-                      onChange={(value) => updateSetting({ subClashUserAgentRegex: value })}
-                    />
-                  </SettingListItem>
+                  {allSetting.subClashAutoDetect && (
+                    <SettingListItem
+                      paddings="small"
+                      title={t('pages.settings.subClashUserAgentRegex')}
+                      description={t('pages.settings.subClashUserAgentRegexDesc')}
+                    >
+                      <GoRegexInput
+                        ariaLabel={t('pages.settings.subClashUserAgentRegex')}
+                        value={allSetting.subClashUserAgentRegex}
+                        placeholder="(?i)(clash|mihomo|karing)"
+                        onChange={(value) => updateSetting({ subClashUserAgentRegex: value })}
+                      />
+                    </SettingListItem>
+                  )}
                 </Card>
               )}
             </div>
@@ -332,6 +462,7 @@ export default function SubscriptionFormatsTab({
           ),
           children: (
             <>
+              {jsonScopeBanner}
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subFormats.finalMask')}
@@ -349,6 +480,7 @@ export default function SubscriptionFormatsTab({
           label: catTabLabel(<PartitionOutlined aria-hidden />, t('pages.settings.mux'), isMobile),
           children: (
             <>
+              {jsonScopeBanner}
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.mux')}
@@ -403,6 +535,7 @@ export default function SubscriptionFormatsTab({
           label: catTabLabel(<SendOutlined aria-hidden />, t('pages.settings.direct'), isMobile),
           children: (
             <>
+              {jsonScopeBanner}
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.direct')}
@@ -452,6 +585,7 @@ export default function SubscriptionFormatsTab({
           label: catTabLabel(<StopOutlined aria-hidden />, t('pages.settings.block'), isMobile),
           children: (
             <>
+              {jsonScopeBanner}
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.block')}

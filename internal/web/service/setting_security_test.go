@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/dbtest"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
+	"github.com/echodev7/mikrozia/v3/internal/routeros"
 )
 
 func TestResetSettingsRegeneratesSubscriptionPaths(t *testing.T) {
@@ -318,5 +320,46 @@ func TestGetSecret_FallbacksOnEmptyDatabaseSetting(t *testing.T) {
 	}
 	if persisted != secret {
 		t.Fatalf("persisted secret = %q, want %q", persisted, secret)
+	}
+}
+
+func TestGetClockStatusAcceptsConnectingConfigState(t *testing.T) {
+	setupSettingTestDB(t)
+	origCfg := routerOSConfigOverride
+	origClock := queryRouterOSClock
+	t.Cleanup(func() {
+		routerOSConfigOverride = origCfg
+		queryRouterOSClock = origClock
+	})
+
+	routerOSConfigOverride = func() RouterOSAPIConfig {
+		return RouterOSAPIConfig{
+			State:    "connecting",
+			Host:     "172.16.10.1",
+			Port:     8728,
+			Username: "mikrozia-nat",
+			Password: "secret",
+		}
+	}
+	queryRouterOSClock = func(_ context.Context, cfg routeros.NATConnConfig) routeros.ClockSnapshot {
+		if cfg.Host != "172.16.10.1" || cfg.Port != 8728 || cfg.Username != "mikrozia-nat" {
+			t.Fatalf("unexpected NATConnConfig: %+v", cfg)
+		}
+		return routeros.ClockSnapshot{
+			State:        "ok",
+			Date:         "2026-12-05",
+			Time:         "23:55:00",
+			TimeZoneName: "Asia/Tehran",
+			GmtOffset:    "+03:30",
+		}
+	}
+
+	s := &SettingService{}
+	status := s.GetClockStatus(context.Background())
+	if !status.RouterOSReady {
+		t.Fatalf("RouterOSReady = false, want true (status=%+v)", status)
+	}
+	if status.RouterOSTimeZone != "Asia/Tehran" || !status.RouterOSTimeZoneValid {
+		t.Fatalf("unexpected routeros timezone: %+v", status)
 	}
 }

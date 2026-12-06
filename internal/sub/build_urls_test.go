@@ -13,6 +13,11 @@ import (
 func initSubDB(t *testing.T) {
 	t.Helper()
 	dbtest.InitDB(t, filepath.Join(t.TempDir(), "x-ui.db"))
+	if err := database.GetDB().Where("key = ?", "subInfoNodeEnable").
+		Assign(model.Setting{Value: "false"}).
+		FirstOrCreate(&model.Setting{Key: "subInfoNodeEnable"}).Error; err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The subscription page's Copy URL must be built from the same host the

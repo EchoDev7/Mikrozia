@@ -64,7 +64,6 @@ export const AllSettingSchema = z
     subRoutingRules: z.string().optional(),
     subIncyEnableRouting: z.boolean().optional(),
     subIncyRoutingRules: z.string().optional(),
-    subListen: z.string().optional(),
     subPort: port.optional(),
     subPath: absolutePath.optional(),
     subJsonPath: absolutePath.optional(),

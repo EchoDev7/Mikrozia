@@ -53,6 +53,39 @@ maintained code while preserving GPL-3.0 obligations and honest attribution.
 - The beginner installation and troubleshooting path is a product feature, not
   an afterthought.
 
+## Panel UX & MikroTik Audit Contract
+
+Whenever auditing, designing, or modifying any panel page, tab, or setting:
+
+1. **MikroTik RouterOS synchronization first:** Always wire settings and status
+   to live RouterOS Container / RouterOS API behavior where safe and supported
+   (e.g., `/container/envs`, `mikrozia:managed:*` NAT rules, `/system/clock`,
+   live host CPU/RAM metrics, `Panel Traffic Outbound`), and show live sync
+   status or clear manual fallback guidance.
+2. **Propose removal of non-RouterOS items:** If a field, toggle, or feature
+   does not apply to or can break a RouterOS Container (e.g., host-level IP
+   binding like `webListen`/`subListen`, kernel-mode options, in-place
+   self-update), proactively propose removing its full vertical slice.
+3. **Beginner-friendly documentation:** Keep the matching Persian (`fa/`) and
+   globalized English (`en/`) guides complete, practical, and easy for a
+   beginner to follow (without Iran-specific examples in `en/`).
+4. **Clear, beginner-friendly field labels & descriptions:** Write concise,
+   plain-language labels, descriptions, placeholders, unit suffixes, and
+   in-panel tips in both `en-US` and `fa-IR` (proper RTL/bidi isolation with
+   `dir="ltr"` on technical inputs and `\u2066...\u2069` around `@`/`/`/`-`
+   tokens in Persian prose; never leave legacy Vue-i18n `{'@'}` tokens).
+5. **Proactive expert UX suggestions:** Proactively propose missing high-value
+   helpers, presets, live previews, test buttons, and safety guards (e.g.,
+   `Use Current Host`, random port/path generators, live URL preview + Copy,
+   save-before-test hints, destructive confirmation modals, collapsible
+   sections when disabled) before implementing.
+6. **Honor all repository contracts & verification standards:** Inspect the UI
+   visually (and cross-check against MikroTik when relevant), maintain
+   `en-US`/`fa-IR`-only locales, use `/settings#...` for in-app navigation
+   (React Router `basename` already includes `/panel`), preserve `M .gitignore`,
+   update `docs/MIKROZIA_PROJECT_LEDGER.md`, and run complete relevant tests
+   before reporting done.
+
 ## Documentation localization contract
 
 - The documentation site (`docs/content/docs/`) maintains **English (`en`)**
