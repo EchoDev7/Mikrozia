@@ -739,7 +739,7 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
         expired: 'منقضی شده',
         copySub: 'کپی لینک اشتراک',
         copyClash: 'لینک Clash',
-        copyJson: 'لینک JSON',
+        copyJson: 'لینک JSON (شامل MASQUE)',
         copied: 'کپی شد ✓',
         qrBtn: 'نمایش QR Code',
         qrHint: 'با دوربین گوشی یا داخل اپ VPN اسکن کنید',
@@ -790,7 +790,7 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
         expired: 'Expired',
         copySub: 'Copy Subscription Link',
         copyClash: 'Clash Link',
-        copyJson: 'JSON Link',
+        copyJson: 'Xray JSON (incl. MASQUE)',
         copied: 'Copied ✓',
         qrBtn: 'Show QR Code',
         qrHint: 'Scan inside your VPN app to import automatically',
@@ -1407,16 +1407,35 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
         var protoEl = row.querySelector('.cfg-proto');
         var nameEl = row.querySelector('.cfg-name');
         var protoIdx = raw.indexOf('://');
-        if (protoEl && protoIdx > 0 && protoIdx < 16) {
-          protoEl.textContent = raw.slice(0, protoIdx).toUpperCase();
+        var scheme = protoIdx > 0 && protoIdx < 16 ? raw.slice(0, protoIdx).toLowerCase() : '';
+        if (protoEl && scheme) {
+          protoEl.textContent = scheme === 'vpn' ? 'AMNEZIAWG' : scheme.toUpperCase();
         }
         if (nameEl) {
-          var hashIdx = raw.indexOf('#');
-          if (hashIdx > -1 && hashIdx < raw.length - 1) {
+          if (scheme === 'vpn') {
+            var awgLabel = 'AmneziaWG';
             try {
-              nameEl.textContent = decodeURIComponent(raw.slice(hashIdx + 1));
-            } catch (_) {
-              nameEl.textContent = raw.slice(hashIdx + 1);
+              var b64 = raw.slice(6).replace(/-/g, '+').replace(/_/g, '/');
+              while (b64.length % 4) b64 += '=';
+              var bin = atob(b64);
+              var decoded = bin;
+              if (typeof TextDecoder === 'function') {
+                var bytes = new Uint8Array(bin.length);
+                for (var bi = 0; bi < bin.length; bi++) bytes[bi] = bin.charCodeAt(bi);
+                decoded = new TextDecoder('utf-8').decode(bytes);
+              }
+              var m = decoded.match(/^#\\s*(.+)$/m);
+              if (m && m[1] && m[1].trim()) awgLabel = m[1].trim();
+            } catch (_) {}
+            nameEl.textContent = awgLabel;
+          } else {
+            var hashIdx = raw.indexOf('#');
+            if (hashIdx > -1 && hashIdx < raw.length - 1) {
+              try {
+                nameEl.textContent = decodeURIComponent(raw.slice(hashIdx + 1));
+              } catch (_) {
+                nameEl.textContent = raw.slice(hashIdx + 1);
+              }
             }
           }
         }

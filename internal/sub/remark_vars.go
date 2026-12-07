@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/util/common"
@@ -39,6 +40,46 @@ func (ctx remarkContext) configName() string {
 // remarkVarRe matches a {{TOKEN}} placeholder. Tokens are uppercase letters and
 // underscores only, so ordinary braces in a remark are left untouched.
 var remarkVarRe = regexp.MustCompile(`\{\{([A-Z_]+)\}\}`)
+
+// ltrRunRe matches contiguous Latin/numeric tokens (e.g. "48.37GB", "23",
+// "1405/06/10", "VLESS-WS-TLS-2053", "75%") inside RTL remarks so they can be
+// wrapped in Unicode LRI...PDI isolates without leaking LTR directionality
+// across "|" separators (UBA Rule W7).
+var ltrRunRe = regexp.MustCompile(`[A-Za-z0-9](?:[A-Za-z0-9._/:@+-]*[A-Za-z0-9%])?`)
+
+const (
+	bidiRLM = "\u200F" // Right-to-Left Mark
+	bidiLRI = "\u2066" // Left-to-Right Isolate
+	bidiRLI = "\u2067" // Right-to-Left Isolate
+	bidiPDI = "\u2069" // Pop Directional Isolate
+)
+
+func containsRTLRune(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unicode.Arabic, unicode.Hebrew) {
+			return true
+		}
+	}
+	return false
+}
+
+// isolateRTLRemark ensures remarks containing Persian/Arabic/Hebrew text render
+// in proper right-to-left order inside LTR VPN clients (V2Box, Streisand, Happ,
+// v2rayNG, Shadowrocket, Clash). Pure LTR/English remarks are returned untouched.
+func isolateRTLRemark(s string) string {
+	if s == "" || !containsRTLRune(s) {
+		return s
+	}
+	if strings.HasPrefix(s, bidiRLI) && strings.HasSuffix(s, bidiPDI) {
+		return s
+	}
+	isolated := ltrRunRe.ReplaceAllStringFunc(s, func(tok string) string {
+		return bidiLRI + tok + bidiPDI
+	})
+	isolated = strings.ReplaceAll(isolated, "|", bidiRLM+"|")
+	isolated = strings.ReplaceAll(isolated, bidiRLM+bidiRLM+"|", bidiRLM+"|")
+	return bidiRLI + isolated + bidiPDI
+}
 
 // remarkToken is one {{TOKEN}} occurrence: its name and the byte range it spans
 // in the segment it was found in.
@@ -133,7 +174,7 @@ func translateUISingleBrackets(template string) string {
 func expandRemarkVars(template string, ctx remarkContext) string {
 	template = translateUISingleBrackets(template)
 	if !strings.Contains(template, "{{") {
-		return template
+		return isolateRTLRemark(template)
 	}
 	segments := strings.Split(template, "|")
 	kept := make([]string, 0, len(segments))
@@ -142,7 +183,7 @@ func expandRemarkVars(template string, ctx remarkContext) string {
 			kept = append(kept, out)
 		}
 	}
-	return strings.Join(kept, "|")
+	return isolateRTLRemark(strings.Join(kept, "|"))
 }
 
 // expandSegment expands one "|" segment and reports whether it should be dropped.

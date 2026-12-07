@@ -9,6 +9,8 @@ export const CurTotalInputSchema = z.object({
 export const NetIOSchema = z.object({
   up: z.number(),
   down: z.number(),
+  peakUp: z.number().optional(),
+  peakDown: z.number().optional(),
 });
 
 export const NetTrafficSchema = z.object({

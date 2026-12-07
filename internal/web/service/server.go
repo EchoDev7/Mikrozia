@@ -111,10 +111,12 @@ type Status struct {
 	TcpCount     int       `json:"tcpCount"`
 	UdpCount     int       `json:"udpCount"`
 	NetIO        struct {
-		Up      uint64 `json:"up"`
-		Down    uint64 `json:"down"`
-		PktUp   uint64 `json:"pktUp"`
-		PktDown uint64 `json:"pktDown"`
+		Up       uint64 `json:"up"`
+		Down     uint64 `json:"down"`
+		PeakUp   uint64 `json:"peakUp"`
+		PeakDown uint64 `json:"peakDown"`
+		PktUp    uint64 `json:"pktUp"`
+		PktDown  uint64 `json:"pktDown"`
 	} `json:"netIO"`
 	NetTraffic struct {
 		Sent    uint64 `json:"sent"`
@@ -203,6 +205,65 @@ type ServerService struct {
 	wanNetSummary  routeros.WANNetworkSummary
 	wanNetAt       time.Time
 	wanNetChecking bool
+
+	netPeakMu      sync.Mutex
+	netPeakBuckets []netIOPeakBucket
+}
+
+type netIOPeakBucket struct {
+	minute int64
+	up     uint64
+	down   uint64
+}
+
+const netIOPeakWindowMinutes = 24 * 60
+
+// recordNetIOPeak updates the rolling 24-hour minute-bucketed high-water mark
+// for network upload/download throughput (bytes/sec) and returns the current
+// 24h peak values so the Overview Throughput card persists peaks across page
+// refreshes.
+func (s *ServerService) recordNetIOPeak(now time.Time, up, down uint64) (uint64, uint64) {
+	curMin := now.Unix() / 60
+	cutoff := curMin - netIOPeakWindowMinutes
+
+	s.netPeakMu.Lock()
+	defer s.netPeakMu.Unlock()
+
+	if len(s.netPeakBuckets) > 0 {
+		keep := s.netPeakBuckets[:0]
+		for _, b := range s.netPeakBuckets {
+			if b.minute > cutoff {
+				keep = append(keep, b)
+			}
+		}
+		s.netPeakBuckets = keep
+	}
+
+	if n := len(s.netPeakBuckets); n > 0 && s.netPeakBuckets[n-1].minute == curMin {
+		if up > s.netPeakBuckets[n-1].up {
+			s.netPeakBuckets[n-1].up = up
+		}
+		if down > s.netPeakBuckets[n-1].down {
+			s.netPeakBuckets[n-1].down = down
+		}
+	} else {
+		s.netPeakBuckets = append(s.netPeakBuckets, netIOPeakBucket{
+			minute: curMin,
+			up:     up,
+			down:   down,
+		})
+	}
+
+	var peakUp, peakDown uint64
+	for _, b := range s.netPeakBuckets {
+		if b.up > peakUp {
+			peakUp = b.up
+		}
+		if b.down > peakDown {
+			peakDown = b.down
+		}
+	}
+	return peakUp, peakDown
 }
 
 // allowedHistoryBuckets is the bucket-second whitelist for time-series
@@ -685,6 +746,9 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 		}
 		ioStats, err := readNet(true)
 		collectNetIO(ioStats, err, status, lastStatus, now)
+	}
+	if status.MetricAvailable("netIO") {
+		status.NetIO.PeakUp, status.NetIO.PeakDown = s.recordNetIOPeak(now, status.NetIO.Up, status.NetIO.Down)
 	}
 
 	// TCP/UDP connections

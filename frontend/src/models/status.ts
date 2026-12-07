@@ -38,6 +38,8 @@ const XRAY_STATE_COLORS: Record<string, string> = {
 export interface NetIO {
   up: number;
   down: number;
+  peakUp?: number;
+  peakDown?: number;
 }
 
 export interface NetTraffic {
@@ -126,7 +128,7 @@ export class Status {
   loads: number[] = [0, 0, 0];
   mem: CurTotal = new CurTotal(0, 0);
   containerMem: ContainerMemory | null = null;
-  netIO: NetIO = { up: 0, down: 0 };
+  netIO: NetIO = { up: 0, down: 0, peakUp: 0, peakDown: 0 };
   netTraffic: NetTraffic = { sent: 0, recv: 0 };
   publicIP: PublicIP = { ipv4: 0, ipv6: 0 };
   swap: CurTotal = new CurTotal(0, 0);

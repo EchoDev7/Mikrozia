@@ -246,7 +246,6 @@
       "migrationDownloadPgDesc": "Click to download a .db SQLite database built from your PostgreSQL data, ready to run this panel on SQLite.",
       "avg": "Avg",
       "avg15m": "Avg (15m)",
-      "peak": "Peak",
       "peak24h": "Peak (24h)",
       "free": "free",
       "throughputSub": "Interface total",

@@ -13,6 +13,20 @@ import {
 } from '@/lib/remark/remarkVariables';
 import RemarkVarPicker, { type RemarkTemplateOption } from './RemarkVarPicker';
 
+const RTL_CHAR_RE =
+  /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const LTR_RUN_RE = /[A-Za-z0-9](?:[A-Za-z0-9._/:@+-]*[A-Za-z0-9%])?/g;
+
+function isolateRtlPreview(text: string): string {
+  if (!text || !RTL_CHAR_RE.test(text)) return text;
+  if (text.startsWith('\u2067') && text.endsWith('\u2069')) return text;
+  const isolated = text
+    .replace(LTR_RUN_RE, (tok) => `\u2066${tok}\u2069`)
+    .replace(/\|/g, '\u200F|')
+    .replace(/\u200F\u200F\|/g, '\u200F|');
+  return `\u2067${isolated}\u2069`;
+}
+
 interface RemarkTemplateFieldProps {
   // Injected by antd Form.Item:
   value?: string;
@@ -117,9 +131,10 @@ export default function RemarkTemplateField({
     </Popover>
   );
 
-  const previewText = hasRemarkTokens(value)
+  const rawPreviewText = hasRemarkTokens(value)
     ? previewRemark(value, variables, metadataOnly) || '—'
     : value.trim() || '';
+  const previewText = isolateRtlPreview(rawPreviewText);
 
   return (
     <div>

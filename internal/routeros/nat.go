@@ -360,56 +360,62 @@ func parseManagedInboundID(comment string) (int, bool) {
 
 // ListManagedNATRules returns only Mikrozia-owned NAT rules from RouterOS with live byte/packet counters.
 func (c Client) ListManagedNATRules(parent context.Context, cfg NATConnConfig) ([]ManagedNATRule, string) {
-	conn, r, state := c.dialAndLoginNAT(parent, cfg)
-	if state != "ok" {
-		return nil, state
-	}
-	defer conn.Close()
-
-	if writeSentence(conn, []string{
-		"/ip/firewall/nat/print",
-		"=.proplist=.id,chain,action,protocol,dst-port,to-addresses,to-ports,in-interface,dst-address-type,disabled,bytes,packets,comment",
-	}) != nil {
-		return nil, "unreachable"
-	}
-	state, rows := readNATRecords(r)
-	if state != "ok" {
-		return nil, state
-	}
-	out := make([]ManagedNATRule, 0)
-	for _, row := range rows {
-		comment := row["comment"]
-		id, ok := parseManagedInboundID(comment)
-		serviceName := ""
-		if !ok {
-			if strings.HasPrefix(comment, ManagedServiceCommentPrefix) {
-				serviceName = strings.TrimPrefix(comment, ManagedServiceCommentPrefix)
-				if serviceName == "" {
+	var out []ManagedNATRule
+	resState := "unreachable"
+	state := c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
+		if writeSentence(conn, []string{
+			"/ip/firewall/nat/print",
+			"=.proplist=.id,chain,action,protocol,dst-port,to-addresses,to-ports,in-interface,dst-address-type,disabled,bytes,packets,comment",
+		}) != nil {
+			resState = "unreachable"
+			return false
+		}
+		st, rows := readNATRecords(r)
+		if st != "ok" {
+			resState = st
+			return false
+		}
+		rules := make([]ManagedNATRule, 0)
+		for _, row := range rows {
+			comment := row["comment"]
+			id, ok := parseManagedInboundID(comment)
+			serviceName := ""
+			if !ok {
+				if strings.HasPrefix(comment, ManagedServiceCommentPrefix) {
+					serviceName = strings.TrimPrefix(comment, ManagedServiceCommentPrefix)
+					if serviceName == "" {
+						continue
+					}
+				} else {
 					continue
 				}
-			} else {
-				continue
 			}
+			bytesVal, _ := strconv.ParseUint(strings.TrimSpace(row["bytes"]), 10, 64)
+			pktsVal, _ := strconv.ParseUint(strings.TrimSpace(row["packets"]), 10, 64)
+			rules = append(rules, ManagedNATRule{
+				ID:             row[".id"],
+				InboundID:      id,
+				Service:        serviceName,
+				Protocol:       row["protocol"],
+				DstPort:        row["dst-port"],
+				ToAddress:      row["to-addresses"],
+				ToPort:         row["to-ports"],
+				InInterface:    row["in-interface"],
+				DstAddressType: row["dst-address-type"],
+				Disabled:       row["disabled"] == "true" || row["disabled"] == "yes",
+				Bytes:          bytesVal,
+				Packets:        pktsVal,
+				Comment:        comment,
+			})
 		}
-		bytesVal, _ := strconv.ParseUint(strings.TrimSpace(row["bytes"]), 10, 64)
-		pktsVal, _ := strconv.ParseUint(strings.TrimSpace(row["packets"]), 10, 64)
-		out = append(out, ManagedNATRule{
-			ID:             row[".id"],
-			InboundID:      id,
-			Service:        serviceName,
-			Protocol:       row["protocol"],
-			DstPort:        row["dst-port"],
-			ToAddress:      row["to-addresses"],
-			ToPort:         row["to-ports"],
-			InInterface:    row["in-interface"],
-			DstAddressType: row["dst-address-type"],
-			Disabled:       row["disabled"] == "true" || row["disabled"] == "yes",
-			Bytes:          bytesVal,
-			Packets:        pktsVal,
-			Comment:        comment,
-		})
+		out = rules
+		resState = "ok"
+		return true
+	})
+	if state != "ok" {
+		return nil, state
 	}
-	return out, "ok"
+	return out, resState
 }
 
 // StaleNATRule describes an unmarked RouterOS dst-nat rule still forwarding a port
@@ -944,70 +950,76 @@ func dstPortIncludes(raw string, target int) bool {
 // RouterOS services (such as www:80 or www-ssl:443) are enabled on ports 80/443.
 func (c Client) CheckPort80AndServices(parent context.Context, cfg NATConnConfig) Port80Snapshot {
 	out := Port80Snapshot{Port80Status: "unknown"}
-	conn, r, state := c.dialAndLoginNAT(parent, cfg)
-	if state != "ok" {
-		return out
-	}
-	defer conn.Close()
-
-	if writeSentence(conn, []string{
-		"/ip/firewall/nat/print",
-		"=.proplist=chain,action,protocol,dst-port,disabled",
-	}) != nil {
-		return out
-	}
-	state, rows := readNATRecords(r)
-	if state != "ok" {
-		return out
-	}
-	out.Port80Status = "closed"
-	for _, row := range rows {
-		if row["disabled"] == "true" || row["disabled"] == "yes" {
-			continue
+	c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
+		snap := Port80Snapshot{Port80Status: "unknown"}
+		if writeSentence(conn, []string{
+			"/ip/firewall/nat/print",
+			"=.proplist=chain,action,protocol,dst-port,disabled",
+		}) != nil {
+			out = snap
+			return false
 		}
-		if row["chain"] != "dstnat" || row["action"] != "dst-nat" {
-			continue
+		state, rows := readNATRecords(r)
+		if state != "ok" {
+			out = snap
+			return false
 		}
-		proto := strings.ToLower(strings.TrimSpace(row["protocol"]))
-		if proto != "" && proto != "tcp" {
-			continue
-		}
-		if dstPortIncludes(row["dst-port"], 80) {
-			out.Port80Status = "open"
-			break
-		}
-	}
-
-	if writeSentence(conn, []string{
-		"/ip/service/print",
-		"=.proplist=name,port,disabled,dynamic",
-	}) == nil {
-		if st, svcRows := readNATRecords(r); st == "ok" {
-			var conflicts []string
-			for _, row := range svcRows {
-				if row["disabled"] == "true" || row["disabled"] == "yes" {
-					continue
-				}
-				if row["dynamic"] == "true" || row["dynamic"] == "yes" {
-					continue
-				}
-				name := strings.TrimSpace(row["name"])
-				lowerName := strings.ToLower(name)
-				if strings.HasPrefix(lowerName, "xray") || lowerName == "x-ui" {
-					continue
-				}
-				portNum, err := strconv.Atoi(strings.TrimSpace(row["port"]))
-				if err != nil || (portNum != 80 && portNum != 443) {
-					continue
-				}
-				if name == "" {
-					name = "service"
-				}
-				conflicts = append(conflicts, fmt.Sprintf("%s:%d", name, portNum))
+		snap.Port80Status = "closed"
+		for _, row := range rows {
+			if row["disabled"] == "true" || row["disabled"] == "yes" {
+				continue
 			}
-			out.ServiceConflict = strings.Join(conflicts, ", ")
+			if row["chain"] != "dstnat" || row["action"] != "dst-nat" {
+				continue
+			}
+			proto := strings.ToLower(strings.TrimSpace(row["protocol"]))
+			if proto != "" && proto != "tcp" {
+				continue
+			}
+			if dstPortIncludes(row["dst-port"], 80) {
+				snap.Port80Status = "open"
+				break
+			}
 		}
-	}
+
+		if writeSentence(conn, []string{
+			"/ip/service/print",
+			"=.proplist=name,port,disabled,dynamic",
+		}) != nil {
+			out = snap
+			return false
+		}
+		st, svcRows := readNATRecords(r)
+		if st != "ok" {
+			out = snap
+			return false
+		}
+		var conflicts []string
+		for _, row := range svcRows {
+			if row["disabled"] == "true" || row["disabled"] == "yes" {
+				continue
+			}
+			if row["dynamic"] == "true" || row["dynamic"] == "yes" {
+				continue
+			}
+			name := strings.TrimSpace(row["name"])
+			lowerName := strings.ToLower(name)
+			if strings.HasPrefix(lowerName, "xray") || lowerName == "x-ui" {
+				continue
+			}
+			portNum, err := strconv.Atoi(strings.TrimSpace(row["port"]))
+			if err != nil || (portNum != 80 && portNum != 443) {
+				continue
+			}
+			if name == "" {
+				name = "service"
+			}
+			conflicts = append(conflicts, fmt.Sprintf("%s:%d", name, portNum))
+		}
+		snap.ServiceConflict = strings.Join(conflicts, ", ")
+		out = snap
+		return true
+	})
 	return out
 }
 
@@ -1039,83 +1051,103 @@ type InterfaceTrafficSnapshot struct {
 // /interface/print stats for the container VETH interface so Overall Speed matches
 // MikroTik WinBox/WebFig exactly.
 func (c Client) ReadInterfaceTraffic(parent context.Context, cfg NATConnConfig, ifaceName, containerComment string) InterfaceTrafficSnapshot {
-	out := InterfaceTrafficSnapshot{Interface: strings.TrimSpace(ifaceName)}
-	conn, r, state := c.dialAndLoginNAT(parent, cfg)
-	if state != "ok" {
-		return out
-	}
-	defer conn.Close()
+	initialIface := strings.TrimSpace(ifaceName)
+	out := InterfaceTrafficSnapshot{Interface: initialIface}
+	c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
+		snap := InterfaceTrafficSnapshot{Interface: initialIface}
 
-	// Discover the container's veth interface name once if not yet cached.
-	if out.Interface == "" {
-		if writeSentence(conn, []string{
-			"/container/print",
-			"=.proplist=interface,comment,status,running,tag,remote-image,name",
-		}) == nil {
-			if st, rows := readNATRecords(r); st == "ok" {
-				commentTarget := strings.TrimSpace(containerComment)
-				if commentTarget == "" {
-					commentTarget = "[Mikrozia:container] Container"
+		// Discover the container's veth interface name once if not yet cached.
+		if snap.Interface == "" {
+			if writeSentence(conn, []string{
+				"/container/print",
+				"=.proplist=interface,comment,status,running,tag,remote-image,name",
+			}) != nil {
+				out = snap
+				return false
+			}
+			st, rows := readNATRecords(r)
+			if st != "ok" {
+				out = snap
+				return false
+			}
+			commentTarget := strings.TrimSpace(containerComment)
+			if commentTarget == "" {
+				commentTarget = "[Mikrozia:container] Container"
+			}
+			for _, row := range rows {
+				if strings.TrimSpace(row["comment"]) == commentTarget && strings.TrimSpace(row["interface"]) != "" {
+					snap.Interface = strings.TrimSpace(row["interface"])
+					break
 				}
+			}
+			if snap.Interface == "" {
 				for _, row := range rows {
-					if strings.TrimSpace(row["comment"]) == commentTarget && strings.TrimSpace(row["interface"]) != "" {
-						out.Interface = strings.TrimSpace(row["interface"])
+					if (strings.EqualFold(row["status"], "running") || routerOSBool(row["running"])) &&
+						strings.Contains(strings.ToLower(row["tag"]+row["remote-image"]+row["name"]), "mikrozia") &&
+						strings.TrimSpace(row["interface"]) != "" {
+						snap.Interface = strings.TrimSpace(row["interface"])
 						break
-					}
-				}
-				if out.Interface == "" {
-					for _, row := range rows {
-						if (strings.EqualFold(row["status"], "running") || routerOSBool(row["running"])) &&
-							strings.Contains(strings.ToLower(row["tag"]+row["remote-image"]+row["name"]), "mikrozia") &&
-							strings.TrimSpace(row["interface"]) != "" {
-							out.Interface = strings.TrimSpace(row["interface"])
-							break
-						}
 					}
 				}
 			}
 		}
-	}
-	if out.Interface == "" {
-		return out
-	}
-
-	// 1. Live 1-second instantaneous rates from /interface/monitor-traffic once
-	if writeSentence(conn, []string{
-		"/interface/monitor-traffic",
-		"=interface=" + out.Interface,
-		"=once=",
-	}) != nil {
-		return out
-	}
-	if st, rows := readNATRecords(r); st == "ok" && len(rows) > 0 {
-		row := rows[0]
-		rxBps, _ := strconv.ParseUint(strings.TrimSpace(row["rx-bits-per-second"]), 10, 64)
-		txBps, _ := strconv.ParseUint(strings.TrimSpace(row["tx-bits-per-second"]), 10, 64)
-		rxPps, _ := strconv.ParseUint(strings.TrimSpace(row["rx-packets-per-second"]), 10, 64)
-		txPps, _ := strconv.ParseUint(strings.TrimSpace(row["tx-packets-per-second"]), 10, 64)
-		out.UpBytesPS = rxBps / 8
-		out.DownBytesPS = txBps / 8
-		out.PktUpPS = rxPps
-		out.PktDownPS = txPps
-		out.OK = true
-	}
-
-	// 2. Cumulative persistent byte/packet totals from /interface/print
-	if writeSentence(conn, []string{
-		"/interface/print",
-		"?name=" + out.Interface,
-		"=.proplist=rx-byte,tx-byte,rx-packet,tx-packet",
-	}) == nil {
-		if st, rows := readNATRecords(r); st == "ok" && len(rows) > 0 {
-			row := rows[0]
-			out.SentBytes, _ = strconv.ParseUint(strings.TrimSpace(row["rx-byte"]), 10, 64)
-			out.RecvBytes, _ = strconv.ParseUint(strings.TrimSpace(row["tx-byte"]), 10, 64)
-			out.PktSent, _ = strconv.ParseUint(strings.TrimSpace(row["rx-packet"]), 10, 64)
-			out.PktRecv, _ = strconv.ParseUint(strings.TrimSpace(row["tx-packet"]), 10, 64)
+		if snap.Interface == "" {
+			out = snap
+			return true
 		}
-	}
 
+		// 1. Live 1-second instantaneous rates from /interface/monitor-traffic once
+		if writeSentence(conn, []string{
+			"/interface/monitor-traffic",
+			"=interface=" + snap.Interface,
+			"=once=",
+		}) != nil {
+			out = snap
+			return false
+		}
+		st, rows := readNATRecords(r)
+		if st != "ok" {
+			out = snap
+			return false
+		}
+		if len(rows) > 0 {
+			row := rows[0]
+			rxBps, _ := strconv.ParseUint(strings.TrimSpace(row["rx-bits-per-second"]), 10, 64)
+			txBps, _ := strconv.ParseUint(strings.TrimSpace(row["tx-bits-per-second"]), 10, 64)
+			rxPps, _ := strconv.ParseUint(strings.TrimSpace(row["rx-packets-per-second"]), 10, 64)
+			txPps, _ := strconv.ParseUint(strings.TrimSpace(row["tx-packets-per-second"]), 10, 64)
+			snap.UpBytesPS = rxBps / 8
+			snap.DownBytesPS = txBps / 8
+			snap.PktUpPS = rxPps
+			snap.PktDownPS = txPps
+			snap.OK = true
+		}
+
+		// 2. Cumulative persistent byte/packet totals from /interface/print
+		if writeSentence(conn, []string{
+			"/interface/print",
+			"?name=" + snap.Interface,
+			"=.proplist=rx-byte,tx-byte,rx-packet,tx-packet",
+		}) != nil {
+			out = snap
+			return false
+		}
+		st, rows = readNATRecords(r)
+		if st != "ok" {
+			out = snap
+			return false
+		}
+		if len(rows) > 0 {
+			row := rows[0]
+			snap.SentBytes, _ = strconv.ParseUint(strings.TrimSpace(row["rx-byte"]), 10, 64)
+			snap.RecvBytes, _ = strconv.ParseUint(strings.TrimSpace(row["tx-byte"]), 10, 64)
+			snap.PktSent, _ = strconv.ParseUint(strings.TrimSpace(row["rx-packet"]), 10, 64)
+			snap.PktRecv, _ = strconv.ParseUint(strings.TrimSpace(row["tx-packet"]), 10, 64)
+		}
+
+		out = snap
+		return true
+	})
 	return out
 }
 
@@ -1220,43 +1252,45 @@ type WANNetworkSummary struct {
 // ReadWANNetworkSummary queries RouterOS active default IPv4 routes to return
 // both the router's upstream gateway address and its WAN interface name.
 func (c Client) ReadWANNetworkSummary(parent context.Context, cfg NATConnConfig) WANNetworkSummary {
-	conn, r, state := c.dialAndLoginNAT(parent, cfg)
-	if state != "ok" {
-		return WANNetworkSummary{}
-	}
-	defer conn.Close()
-
-	if writeSentence(conn, []string{
-		"/ip/route/print",
-		"?dst-address=0.0.0.0/0",
-		"=.proplist=active,immediate-gw,gateway",
-	}) != nil {
-		return WANNetworkSummary{}
-	}
-	state, rows := readNATRecords(r)
-	if state != "ok" {
-		return WANNetworkSummary{}
-	}
-	for _, row := range rows {
-		active := row["active"] == "true" || row["active"] == "yes"
-		if !active {
-			continue
+	var out WANNetworkSummary
+	c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
+		if writeSentence(conn, []string{
+			"/ip/route/print",
+			"?dst-address=0.0.0.0/0",
+			"=.proplist=active,immediate-gw,gateway",
+		}) != nil {
+			out = WANNetworkSummary{}
+			return false
 		}
-		rawGW := strings.TrimSpace(row["immediate-gw"])
-		if rawGW == "" {
-			rawGW = strings.TrimSpace(row["gateway"])
+		state, rows := readNATRecords(r)
+		if state != "ok" {
+			out = WANNetworkSummary{}
+			return false
 		}
-		gwAddr := rawGW
-		if before, _, ok := strings.Cut(rawGW, "%"); ok {
-			gwAddr = strings.TrimSpace(before)
+		for _, row := range rows {
+			active := row["active"] == "true" || row["active"] == "yes"
+			if !active {
+				continue
+			}
+			rawGW := strings.TrimSpace(row["immediate-gw"])
+			if rawGW == "" {
+				rawGW = strings.TrimSpace(row["gateway"])
+			}
+			gwAddr := rawGW
+			if before, _, ok := strings.Cut(rawGW, "%"); ok {
+				gwAddr = strings.TrimSpace(before)
+			}
+			iface := ExtractWANInterfaceFromGateway(row["immediate-gw"])
+			if iface == "" {
+				iface = ExtractWANInterfaceFromGateway(row["gateway"])
+			}
+			out = WANNetworkSummary{Gateway: gwAddr, Interface: iface}
+			return true
 		}
-		iface := ExtractWANInterfaceFromGateway(row["immediate-gw"])
-		if iface == "" {
-			iface = ExtractWANInterfaceFromGateway(row["gateway"])
-		}
-		return WANNetworkSummary{Gateway: gwAddr, Interface: iface}
-	}
-	return WANNetworkSummary{}
+		out = WANNetworkSummary{}
+		return true
+	})
+	return out
 }
 
 func validateNATSpec(spec NATRuleSpec) (NATRuleSpec, bool) {

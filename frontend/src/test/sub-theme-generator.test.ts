@@ -36,6 +36,12 @@ describe('subThemeGenerator', () => {
     expect(html).toContain('{{ .upload }}');
     expect(html).toContain('btn-copy-clash');
     expect(html).toContain('btn-copy-json');
+    expect(html).toContain('لینک JSON (شامل MASQUE)');
+    expect(html).toContain("scheme === 'vpn' ? 'AMNEZIAWG'");
+    expect(html).toContain('decoded.match(/^#\\s*(.+)$/m)');
+
+    const enHtml = buildSubThemeHtml({ ...cfg, dir: 'ltr' });
+    expect(enHtml).toContain('Xray JSON (incl. MASQUE)');
     expect(html).toContain('guide-card');
     expect(html).toContain('سرورهای جدید اضافه شدند!');
     expect(html).toContain('<li>نکته اول تستی</li>');

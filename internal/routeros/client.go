@@ -43,67 +43,51 @@ func (c Client) Health(parent context.Context, host, username, password string) 
 // ResourceSnapshot executes one read-only /system/resource/print query over TCP/8728
 // and strictly validates uptime, cpu-load, cpu-count, and cpu-frequency.
 func (c Client) ResourceSnapshot(parent context.Context, host, username, password string) ResourceSnapshot {
-	if parent.Err() != nil {
-		return ResourceSnapshot{State: "unreachable"}
-	}
-	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
-	defer cancel()
-	dial := c.Dial
-	if dial == nil {
-		dial = (&net.Dialer{}).DialContext
-	}
-	conn, err := dial(ctx, "tcp", net.JoinHostPort(host, "8728"))
-	if err != nil {
-		return ResourceSnapshot{State: "unreachable"}
-	}
-	defer conn.Close()
-	deadline, _ := ctx.Deadline()
-	if conn.SetDeadline(deadline) != nil {
-		return ResourceSnapshot{State: "unreachable"}
-	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-	r := bufio.NewReader(conn)
-	if writeSentence(conn, []string{"/login", "=name=" + username, "=password=" + password}) != nil {
-		return ResourceSnapshot{State: "unreachable"}
-	}
-	state, _, _ := readReply(r, true)
+	snap := ResourceSnapshot{State: "unreachable"}
+	state := c.withPooledSession(parent, host, DefaultAPIPort, username, password, 4*time.Second, func(conn net.Conn, r *bufio.Reader) bool {
+		if writeSentence(conn, []string{"/system/resource/print", "=.proplist=uptime,cpu-load,cpu-count,cpu-frequency,total-memory,free-memory,version,board-name,architecture-name"}) != nil {
+			snap = ResourceSnapshot{State: "unreachable"}
+			return false
+		}
+		st, records, attrs := readReply(r, false)
+		if st != "ok" {
+			snap = ResourceSnapshot{State: st}
+			return false
+		}
+		if records != 1 {
+			snap = ResourceSnapshot{State: "invalid_reply"}
+			return true
+		}
+		loadVal, ok := parseBoundedInt(attrs["cpu-load"], 0, 100)
+		if !ok {
+			snap = ResourceSnapshot{State: "invalid_reply"}
+			return true
+		}
+		res := ResourceSnapshot{
+			State:            "connected",
+			CPULoad:          &loadVal,
+			Version:          strings.TrimSpace(attrs["version"]),
+			BoardName:        strings.TrimSpace(attrs["board-name"]),
+			ArchitectureName: strings.TrimSpace(attrs["architecture-name"]),
+		}
+		if upSec, ok := parseRouterOSUptime(attrs["uptime"]); ok {
+			res.UptimeSeconds = &upSec
+		}
+		if cnt, ok := parsePositiveInt(attrs["cpu-count"]); ok {
+			res.CPUCount = &cnt
+		}
+		if freq, ok := parsePositiveInt(attrs["cpu-frequency"]); ok {
+			res.CPUFrequencyMhz = &freq
+		}
+		if used, total, ok := parseRouterOSMemory(attrs["total-memory"], attrs["free-memory"]); ok {
+			res.MemUsed = &used
+			res.MemTotal = &total
+		}
+		snap = res
+		return true
+	})
 	if state != "ok" {
 		return ResourceSnapshot{State: state}
-	}
-	if writeSentence(conn, []string{"/system/resource/print", "=.proplist=uptime,cpu-load,cpu-count,cpu-frequency,total-memory,free-memory,version,board-name,architecture-name"}) != nil {
-		return ResourceSnapshot{State: "unreachable"}
-	}
-	state, records, attrs := readReply(r, false)
-	if state != "ok" {
-		return ResourceSnapshot{State: state}
-	}
-	if records != 1 {
-		return ResourceSnapshot{State: "invalid_reply"}
-	}
-	loadVal, ok := parseBoundedInt(attrs["cpu-load"], 0, 100)
-	if !ok {
-		return ResourceSnapshot{State: "invalid_reply"}
-	}
-	snap := ResourceSnapshot{
-		State:            "connected",
-		CPULoad:          &loadVal,
-		Version:          strings.TrimSpace(attrs["version"]),
-		BoardName:        strings.TrimSpace(attrs["board-name"]),
-		ArchitectureName: strings.TrimSpace(attrs["architecture-name"]),
-	}
-	if upSec, ok := parseRouterOSUptime(attrs["uptime"]); ok {
-		snap.UptimeSeconds = &upSec
-	}
-	if cnt, ok := parsePositiveInt(attrs["cpu-count"]); ok {
-		snap.CPUCount = &cnt
-	}
-	if freq, ok := parsePositiveInt(attrs["cpu-frequency"]); ok {
-		snap.CPUFrequencyMhz = &freq
-	}
-	if used, total, ok := parseRouterOSMemory(attrs["total-memory"], attrs["free-memory"]); ok {
-		snap.MemUsed = &used
-		snap.MemTotal = &total
 	}
 	return snap
 }

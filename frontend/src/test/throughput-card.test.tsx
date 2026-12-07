@@ -57,7 +57,7 @@ describe('ThroughputCard', () => {
 
     expect(screen.getAllByText('Unavailable').length).toBe(2);
     expect(screen.queryByText('0.00 Mb/s')).toBeNull();
-    expect(screen.getByText(/peak —/i)).toBeDefined();
+    expect(screen.getByText(/peak \(24h\) —/i)).toBeDefined();
   });
 
   it('renders normal traffic rates, totals, window averages, and scope hint', async () => {
@@ -82,7 +82,7 @@ describe('ThroughputCard', () => {
     expect(screen.getByText('8.00 KB')).toBeDefined();
     expect(screen.getByText('↑ 0.01 Mb/s')).toBeDefined();
     expect(screen.getByText('↓ 0.02 Mb/s')).toBeDefined();
-    expect(screen.getByText(/peak ↓ 0\.03 Mb\/s · ↑ 0\.02 Mb\/s/i)).toBeDefined();
+    expect(screen.getByText(/peak \(24h\) ↓ 0\.03 Mb\/s · ↑ 0\.02 Mb\/s/i)).toBeDefined();
 
     const hintBtn = screen.getByRole('button', {
       name: /traffic visible from the container network interface/i,
@@ -93,5 +93,24 @@ describe('ThroughputCard', () => {
         name: /traffic visible from the container network interface/i,
       }),
     ).toBeDefined();
+  });
+
+  it('persists backend 24h peak even when current live traffic is idle', () => {
+    renderWithProviders(
+      <ThroughputCard
+        status={
+          new Status({
+            netIO: { up: 0, down: 0, peakUp: 1_000_000, peakDown: 3_000_000 },
+            netTraffic: { sent: 0, recv: 0 },
+          })
+        }
+        up={[0, 0]}
+        down={[0, 0]}
+        labels={['12:00:00', '12:00:02']}
+        isMobile={false}
+      />,
+    );
+
+    expect(screen.getByText(/peak \(24h\) ↓ 24\.00 Mb\/s · ↑ 8\.00 Mb\/s/i)).toBeDefined();
   });
 });

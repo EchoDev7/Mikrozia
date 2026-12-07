@@ -34,10 +34,14 @@ export default function ThroughputCard({
   const liveDown = useMemo(() => down.slice(-LIVE_WINDOW_POINTS), [down]);
   const liveLabels = useMemo(() => labels.slice(-LIVE_WINDOW_POINTS), [labels]);
 
-  // Maintain persistent session high-water marks so Peak never drops off when
-  // the 60s live sparkline window scrolls forward.
-  const currentDownPeak = available ? Math.max(peak(down), status.netIO.down) : 0;
-  const currentUpPeak = available ? Math.max(peak(up), status.netIO.up) : 0;
+  // Combine the backend's 24-hour rolling peak with the live session high-water
+  // mark so Peak (24h) survives page refreshes and immediately reflects live bursts.
+  const currentDownPeak = available
+    ? Math.max(peak(down), status.netIO.down, status.netIO.peakDown ?? 0)
+    : 0;
+  const currentUpPeak = available
+    ? Math.max(peak(up), status.netIO.up, status.netIO.peakUp ?? 0)
+    : 0;
   const [highWater, setHighWater] = useState({ down: 0, up: 0 });
   const peakDown = Math.max(highWater.down, currentDownPeak);
   const peakUp = Math.max(highWater.up, currentUpPeak);
@@ -85,7 +89,7 @@ export default function ThroughputCard({
             <span>{t('pages.index.throughputSub')}</span>
             {' · '}
             <span className="ov-peak-badge">
-              {`${t('pages.index.peak')} ${
+              {`${t('pages.index.peak24h')} ${
                 available
                   ? `↓ ${SizeFormatter.speedMbpsFormat(peakDown)} · ↑ ${SizeFormatter.speedMbpsFormat(peakUp)}`
                   : '—'
