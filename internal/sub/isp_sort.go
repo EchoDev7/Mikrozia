@@ -1,0 +1,178 @@
+package sub
+
+import (
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/echodev7/mikrozia/v3/internal/database"
+	"github.com/echodev7/mikrozia/v3/internal/database/model"
+	"github.com/echodev7/mikrozia/v3/internal/insight"
+)
+
+const (
+	ispSortWindowHours     = 24
+	ispRecommendMinScore   = 65
+	ispRecommendMinSamples = 3
+)
+
+// SetClientIP attaches the requesting subscriber's IP address to this
+// per-request SubService so ISP-Aware sorting and Subscription Page badges
+// can tailor config ordering to the subscriber's real operator.
+func (s *SubService) SetClientIP(ip string) {
+	s.clientIP = strings.TrimSpace(ip)
+}
+
+// applyIspHealthSort resolves the subscriber's ISP from s.clientIP, computes
+// 24h composite health scores from isp_health_buckets for that operator, sets
+// s.detectedISP and s.ispBestRemark for the Subscription Page, and — when
+// subHostSortMode == "isp-health" — stably reorders inbounds so the healthiest
+// configs for this operator appear first (never removing any config).
+func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) {
+	s.detectedISP = insight.ISPInfo{}
+	s.ispBestRemark = ""
+	if s.clientIP == "" || len(inbounds) == 0 {
+		return
+	}
+
+	isp := insight.DefaultResolver().Lookup(s.clientIP)
+	if isp.LineType == "private" || (isp.ASN == 0 && isp.Name == "") {
+		return
+	}
+	s.detectedISP = isp
+
+	db := database.GetDB()
+	if db == nil {
+		return
+	}
+	cutoff := ((time.Now().Unix() / 3600) - ispSortWindowHours) * 3600
+	var buckets []model.IspHealthBucket
+	query := db.Where("bucket_hour >= ?", cutoff)
+	if isp.ASN > 0 {
+		query = query.Where("asn = ? OR isp_name = ?", isp.ASN, isp.Name)
+	} else {
+		query = query.Where("isp_name = ?", isp.Name)
+	}
+	if err := query.Find(&buckets).Error; err != nil || len(buckets) == 0 {
+		return
+	}
+
+	type aggKey struct {
+		nodeID    int
+		inboundID int
+		proto     string
+		port      int
+	}
+	type aggCounters struct {
+		samples    int
+		healthy    int
+		unreplied  int
+		earlyDrop  int
+		switchAway int
+		rttSum     float64
+		rttCount   int
+	}
+	byLocalID := make(map[int]*aggCounters)
+	byNodeProtoPort := make(map[aggKey]*aggCounters)
+
+	addTo := func(c *aggCounters, b model.IspHealthBucket) {
+		c.samples += b.Samples
+		c.healthy += b.HealthySamples
+		c.unreplied += b.UnrepliedSamples
+		c.earlyDrop += b.EarlyDropSamples
+		c.switchAway += b.SwitchAwayCount
+		if b.AvgRttMs > 0 && b.Samples > 0 {
+			c.rttSum += b.AvgRttMs * float64(b.Samples)
+			c.rttCount += b.Samples
+		}
+	}
+
+	for _, b := range buckets {
+		if b.NodeId == 0 {
+			c := byLocalID[b.InboundId]
+			if c == nil {
+				c = &aggCounters{}
+				byLocalID[b.InboundId] = c
+			}
+			addTo(c, b)
+		} else {
+			k := aggKey{
+				nodeID: b.NodeId,
+				proto:  strings.ToLower(strings.TrimSpace(b.Protocol)),
+				port:   b.Port,
+			}
+			c := byNodeProtoPort[k]
+			if c == nil {
+				c = &aggCounters{}
+				byNodeProtoPort[k] = c
+			}
+			addTo(c, b)
+		}
+	}
+
+	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, bool) {
+		var c *aggCounters
+		if ib.NodeID == nil || *ib.NodeID == 0 {
+			c = byLocalID[ib.Id]
+		} else {
+			k := aggKey{
+				nodeID: *ib.NodeID,
+				proto:  strings.ToLower(string(ib.Protocol)),
+				port:   ib.Port,
+			}
+			c = byNodeProtoPort[k]
+		}
+		if c == nil || c.samples < ispRecommendMinSamples {
+			return insight.ScoreResult{Status: insight.StatusInsufficient}, false
+		}
+		avgRtt := 0.0
+		if c.rttCount > 0 {
+			avgRtt = c.rttSum / float64(c.rttCount)
+		}
+		sc := insight.ComputeScore(insight.MetricsInput{
+			Samples:          c.samples,
+			HealthySamples:   c.healthy,
+			UnrepliedSamples: c.unreplied,
+			EarlyDropSamples: c.earlyDrop,
+			SwitchAwayCount:  c.switchAway,
+			AvgRttMs:         avgRtt,
+		})
+		return sc, sc.Status != insight.StatusInsufficient
+	}
+
+	scores := make(map[int]insight.ScoreResult, len(inbounds))
+	hasScore := make(map[int]bool, len(inbounds))
+	bestScore := -1
+	bestRemark := ""
+	for _, ib := range inbounds {
+		if sc, ok := scoreForInbound(ib); ok {
+			scores[ib.Id] = sc
+			hasScore[ib.Id] = true
+			if sc.Score >= ispRecommendMinScore && sc.Score > bestScore {
+				bestScore = sc.Score
+				remark := strings.TrimSpace(ib.Remark)
+				if remark == "" {
+					remark = ib.Tag
+				}
+				bestRemark = remark
+			}
+		}
+	}
+	s.ispBestRemark = bestRemark
+
+	if !s.ispHealthSort || len(hasScore) == 0 {
+		return
+	}
+
+	sort.SliceStable(inbounds, func(i, j int) bool {
+		idI, idJ := inbounds[i].Id, inbounds[j].Id
+		okI, okJ := hasScore[idI], hasScore[idJ]
+		if okI != okJ {
+			return okI
+		}
+		if !okI {
+			return false
+		}
+		return scores[idI].Score > scores[idJ].Score
+	})
+}

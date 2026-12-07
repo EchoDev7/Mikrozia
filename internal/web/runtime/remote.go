@@ -396,6 +396,24 @@ func (r *Remote) ListInboundOptions(ctx context.Context) ([]RemoteInboundOption,
 	return list, nil
 }
 
+// ExportIspHealthBuckets fetches hourly ISP health telemetry rollups collected
+// locally by this remote node so the Master panel can build a unified multi-node
+// ISP Health Matrix.
+func (r *Remote) ExportIspHealthBuckets(ctx context.Context, hours int) ([]model.IspHealthBucket, error) {
+	if hours <= 0 {
+		hours = 24
+	}
+	env, err := r.do(ctx, http.MethodGet, fmt.Sprintf("panel/api/insight/node-export?hours=%d", hours), nil)
+	if err != nil {
+		return nil, err
+	}
+	var buckets []model.IspHealthBucket
+	if err := json.Unmarshal(env.Obj, &buckets); err != nil {
+		return nil, fmt.Errorf("decode isp health buckets: %w", err)
+	}
+	return buckets, nil
+}
+
 func (r *Remote) refreshRemoteIDs(ctx context.Context) error {
 	env, err := r.do(ctx, http.MethodGet, "panel/api/inbounds/list", nil)
 	if err != nil {

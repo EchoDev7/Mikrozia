@@ -21,6 +21,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/amneziawg"
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
+	"github.com/echodev7/mikrozia/v3/internal/insight"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/tuic"
 	"github.com/echodev7/mikrozia/v3/internal/util/common"
@@ -53,6 +54,10 @@ type SubService struct {
 	calendarExpireLocation     *time.Location
 	subExpiredTemplate         string
 	subTrafficDepletedTemplate string
+	ispHealthSort              bool
+	clientIP                   string
+	detectedISP                insight.ISPInfo
+	ispBestRemark              string
 	inboundService             service.InboundService
 	settingService             service.SettingService
 	// nodesByID is populated per request from the Node table so
@@ -131,6 +136,10 @@ func (s *SubService) PrepareForRequest(host string) {
 	s.sharedGroupSni = nil
 	mode, _ := s.settingService.GetSubHostSortMode()
 	s.hostsFirst = mode == "hosts-first"
+	s.ispHealthSort = mode == "isp-health"
+	s.clientIP = ""
+	s.detectedISP = insight.ISPInfo{}
+	s.ispBestRemark = ""
 	s.loadNodes()
 	s.loadRemarkSettings()
 	s.subCalendarExpireInclusive, _ = s.settingService.GetSubCalendarExpireInclusive()
@@ -745,6 +754,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 	if err != nil {
 		return nil, err
 	}
+	s.applyIspHealthSort(inbounds)
 	if err := s.loadSubscriptionHosts(inbounds); err != nil {
 		return nil, err
 	}
@@ -3278,6 +3288,9 @@ type PageData struct {
 	SubAnnounce   string
 	Result        []string
 	Emails        []string
+	DetectedIsp   string
+	DetectedIspFa string
+	IspBestRemark string
 }
 
 // ResolveRequest extracts scheme, host, and header information from an HTTP request.

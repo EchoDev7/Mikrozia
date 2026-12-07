@@ -37,6 +37,7 @@ describe('subThemeGenerator', () => {
     expect(html).toContain('btn-copy-clash');
     expect(html).toContain('btn-copy-json');
     expect(html).toContain('لینک JSON (شامل MASQUE)');
+    expect(html).toContain('data-isp-best="{{ .ispBestRemark }}"');
     expect(html).toContain("scheme === 'vpn' ? 'AMNEZIAWG'");
     expect(html).toContain('decoded.match(/^#\\s*(.+)$/m)');
 

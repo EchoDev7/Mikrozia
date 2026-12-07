@@ -463,6 +463,7 @@ func (a *SUBController) buildSubPageData(c *gin.Context) (PageData, bool) {
 	subId := c.Param("subid")
 	_, host, _, hostHeader := a.subService.ResolveRequest(c)
 	subReq := a.subService.ForRequest(host)
+	subReq.SetClientIP(c.ClientIP())
 	subReq.subscriptionBody = false
 	subs, emails, lastOnline, traffic, err := subReq.getSubs(subId)
 	if err != nil || subs == nil {
@@ -484,6 +485,9 @@ func (a *SUBController) buildSubPageData(c *gin.Context) (PageData, bool) {
 	metadata := a.metadataForSubRequest(func() *SubService { return subReq }, subId, "")
 	page := subReq.BuildPageData(subId, hostHeader, traffic, lastOnline, subs, emails, subURL, subJsonURL, subClashURL, basePathStr, metadata.Title, metadata.SupportURL)
 	page.SubAnnounce = metadata.Announce
+	page.DetectedIsp = subReq.detectedISP.Name
+	page.DetectedIspFa = subReq.detectedISP.LabelFa
+	page.IspBestRemark = subReq.ispBestRemark
 	return page, true
 }
 
@@ -591,6 +595,7 @@ func (a *SUBController) subs(c *gin.Context) {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
 	subReq := a.subService.ForRequest(host)
+	subReq.SetClientIP(c.ClientIP())
 	subReq.subscriptionBody = true
 	subs, _, _, traffic, err := subReq.getSubs(subId)
 	if err != nil || subs == nil {
@@ -801,6 +806,9 @@ func (a *SUBController) subPageContext(page PageData) map[string]any {
 		"emails":        page.Emails,
 		"datepicker":    datepicker,
 		"announce":      page.SubAnnounce,
+		"detectedIsp":   page.DetectedIsp,
+		"detectedIspFa": page.DetectedIspFa,
+		"ispBestRemark": page.IspBestRemark,
 	}
 }
 
@@ -940,7 +948,7 @@ func (a *SUBController) serveJson(c *gin.Context, alwaysReturnArray bool, conten
 func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, contentType string, rawDownload bool) bool {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	jsonSub, header, err := a.subJsonService.GetJson(subId, host, alwaysReturnArray)
+	jsonSub, header, err := a.subJsonService.GetJsonForIP(subId, host, c.ClientIP(), alwaysReturnArray)
 	if err != nil {
 		writeSubError(c, err)
 		return true
@@ -1005,9 +1013,9 @@ func (a *SUBController) serveClashBody(c *gin.Context, rawDownload bool, legacy 
 	var clashSub, header string
 	var err error
 	if legacy {
-		clashSub, header, err = a.subClashService.GetClashLegacy(subId, host)
+		clashSub, header, err = a.subClashService.GetClashLegacyForIP(subId, host, c.ClientIP())
 	} else {
-		clashSub, header, err = a.subClashService.GetClash(subId, host)
+		clashSub, header, err = a.subClashService.GetClashForIP(subId, host, c.ClientIP())
 	}
 	if err != nil {
 		if errors.Is(err, errNoLegacyClashProxies) {

@@ -116,7 +116,14 @@ func (s *SubJsonService) bakedTemplate() map[string]any {
 
 // GetJson generates a JSON subscription configuration for the given subscription ID and host.
 func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bool) (string, string, error) {
+	return s.GetJsonForIP(subId, host, "", alwaysReturnArray)
+}
+
+// GetJsonForIP generates a JSON subscription configuration with optional
+// ISP-Aware ordering based on the requesting subscriber's IP address.
+func (s *SubJsonService) GetJsonForIP(subId string, host string, clientIP string, alwaysReturnArray bool) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
+	subReq.SetClientIP(clientIP)
 	subReq.subscriptionBody = true
 	inbounds, err := subReq.getInboundsBySubId(subId)
 	if err != nil {

@@ -383,6 +383,10 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 	// check client ips from log file every 10 sec
 	_, _ = s.cron.AddJob(cadenceClientIPScan, job.NewCheckClientIpJob())
 
+	// Mikrozia Insight — ISP health telemetry (RouterOS Conntrack + Xray + remote nodes)
+	ispHealthJob := job.NewIspHealthJob()
+	_, _ = s.cron.AddJob("@every 30s", ispHealthJob)
+
 	_, _ = s.cron.AddJob(cadenceNodeHeartbeat, job.NewNodeHeartbeatJob())
 
 	_, _ = s.cron.AddJob(cadenceNodeTraffic, job.NewNodeTrafficSyncJob())

@@ -100,6 +100,9 @@ var monitorScopeAllow = map[string]struct{}{
 	"/server/xrayObservatoryHistory/:tag/:bucket": {},
 	"/server/getPanelUpdateInfo":                  {},
 	"/nodes/history/:id/:metric/:bucket":          {},
+	"/insight/matrix":                             {},
+	"/insight/blueprints":                         {},
+	"/insight/alerts":                             {},
 }
 
 // nodeSyncScopeAllow is the node-sync route/method allowlist relative to
@@ -130,6 +133,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/server/clientIps":            {http.MethodGet: {}, http.MethodPost: {}},
 	"/clients/clientIpsByGuid":     {http.MethodPost: {}},
 	"/hosts/list":                  {http.MethodGet: {}},
+	"/insight/node-export":         {http.MethodGet: {}},
 }
 
 func scopeAllows(allow map[string]map[string]struct{}, path, method string) bool {
@@ -232,6 +236,9 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	// REALITY watch — spare targets and automatic replacement per REALITY inbound
 	NewRealityWatchController(api.Group("/realityWatch"))
+
+	// Mikrozia Insight — ISP × Inbound health matrix & multi-node rollup export
+	NewInsightController(api.Group("/insight"))
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)

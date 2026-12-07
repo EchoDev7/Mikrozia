@@ -2023,9 +2023,9 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	switch allSetting.SubHostSortMode {
 	case "":
 		allSetting.SubHostSortMode = "inbound-first"
-	case "inbound-first", "hosts-first":
+	case "inbound-first", "hosts-first", "isp-health":
 	default:
-		return errors.New("subscription host sort mode must be inbound-first or hosts-first")
+		return errors.New("subscription host sort mode must be inbound-first, hosts-first, or isp-health")
 	}
 	switch allSetting.SubProfileMode {
 	case "", SubProfileModeNone, SubProfileModeBuiltin, SubProfileModeCustom:

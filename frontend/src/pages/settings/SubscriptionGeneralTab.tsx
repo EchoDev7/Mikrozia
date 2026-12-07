@@ -361,6 +361,10 @@ export default function SubscriptionGeneralTab({
                         options={[
                           { value: 'inbound-first', label: t('pages.settings.subHostSortInbound') },
                           { value: 'hosts-first', label: t('pages.settings.subHostSortHosts') },
+                          {
+                            value: 'isp-health',
+                            label: t('pages.settings.subHostSortIspHealth'),
+                          },
                         ]}
                       />
                     </SettingListItem>

@@ -1244,7 +1244,7 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
 
     ${
       cfg.showConfigList
-        ? `{{ if .links }}<section class="card">
+        ? `{{ if .links }}<section class="card" id="cfg-section" data-isp-en="{{ .detectedIsp }}" data-isp-fa="{{ .detectedIspFa }}" data-isp-best="{{ .ispBestRemark }}">
       <div class="sec-head">
         <div class="sec-title">${labels.configsTitle}</div>
         <div class="sec-sub">${labels.configsSub}</div>
@@ -1401,11 +1401,16 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
         }
       }
 
-      // 4. Readable Protocol & Remark Labels on Individual Config Rows
+      // 4. Readable Protocol, Remark Labels & ISP Recommended Badge on Individual Config Rows
+      var isFaPage = ${isFa ? 'true' : 'false'};
+      var cfgSec = document.getElementById('cfg-section');
+      var ispBest = (cfgSec && cfgSec.getAttribute('data-isp-best')) || '';
+      var ispLabel = (cfgSec && (isFaPage ? cfgSec.getAttribute('data-isp-fa') : cfgSec.getAttribute('data-isp-en'))) || '';
       document.querySelectorAll('.cfg-row').forEach(function (row) {
         var raw = row.getAttribute('data-raw-link') || '';
         var protoEl = row.querySelector('.cfg-proto');
         var nameEl = row.querySelector('.cfg-name');
+        var metaEl = row.querySelector('.cfg-meta');
         var protoIdx = raw.indexOf('://');
         var scheme = protoIdx > 0 && protoIdx < 16 ? raw.slice(0, protoIdx).toLowerCase() : '';
         if (protoEl && scheme) {
@@ -1437,6 +1442,16 @@ export function buildSubThemeHtml(cfg: BuilderConfig): string {
                 nameEl.textContent = raw.slice(hashIdx + 1);
               }
             }
+          }
+          if (metaEl && ispBest && nameEl.textContent && nameEl.textContent.indexOf(ispBest) !== -1) {
+            var badge = document.createElement('span');
+            badge.className = 'cfg-proto';
+            badge.style.background = 'rgba(16,185,129,.18)';
+            badge.style.color = '#10b981';
+            badge.textContent = isFaPage
+              ? ('★ پیشنهادی' + (ispLabel ? ' برای ' + ispLabel : ''))
+              : ('★ Best' + (ispLabel ? ' for ' + ispLabel : ''));
+            metaEl.appendChild(badge);
           }
         }
       });

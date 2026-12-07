@@ -23,7 +23,7 @@ func TestSubHostSortModePersistsAndRejectsInvalidValues(t *testing.T) {
 		t.Fatalf("reloaded mode = %+v, err=%v", reloaded, err)
 	}
 	settings.SubHostSortMode = "invalid"
-	if err := s.UpdateAllSetting(settings, SecretClears{}); err == nil || err.Error() != "subscription host sort mode must be inbound-first or hosts-first" {
+	if err := s.UpdateAllSetting(settings, SecretClears{}); err == nil || err.Error() != "subscription host sort mode must be inbound-first, hosts-first, or isp-health" {
 		t.Fatalf("invalid mode error = %v", err)
 	}
 	mode, err := s.GetSubHostSortMode()

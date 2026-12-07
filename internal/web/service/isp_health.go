@@ -1,0 +1,890 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/echodev7/mikrozia/v3/internal/database"
+	"github.com/echodev7/mikrozia/v3/internal/database/model"
+	"github.com/echodev7/mikrozia/v3/internal/insight"
+	"github.com/echodev7/mikrozia/v3/internal/logger"
+	"github.com/echodev7/mikrozia/v3/internal/routeros"
+	"github.com/echodev7/mikrozia/v3/internal/web/runtime"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+const ispHealthRetentionHours = 14 * 24 // keep 14 days of hourly rollups
+
+// IspHealthColumn describes one (Node, Inbound) column in the ISP Health Matrix.
+type IspHealthColumn struct {
+	Key       string `json:"key"`
+	NodeId    int    `json:"nodeId"`
+	NodeName  string `json:"nodeName"`
+	InboundId int    `json:"inboundId"`
+	Tag       string `json:"tag"`
+	Remark    string `json:"remark"`
+	Protocol  string `json:"protocol"`
+	Transport string `json:"transport"`
+	Security  string `json:"security"`
+	Port      int    `json:"port"`
+	Sni       string `json:"sni"`
+	NetProto  string `json:"netProto"` // "tcp" or "udp"
+}
+
+// IspHealthCell holds aggregated metrics and composite health score for one
+// (ISP, Node+Inbound) intersection.
+type IspHealthCell struct {
+	Score            int                  `json:"score"`
+	Confidence       int                  `json:"confidence"`
+	Status           insight.HealthStatus `json:"status"`
+	PassRate         float64              `json:"passRate"`
+	UnrepliedRate    float64              `json:"unrepliedRate"`
+	EarlyDropRate    float64              `json:"earlyDropRate"`
+	Samples          int                  `json:"samples"`
+	HealthySamples   int                  `json:"healthySamples"`
+	UnrepliedSamples int                  `json:"unrepliedSamples"`
+	EarlyDropSamples int                  `json:"earlyDropSamples"`
+	SwitchAwayCount  int                  `json:"switchAwayCount"`
+	UniqueUsers      int                  `json:"uniqueUsers"`
+	BytesTotal       int64                `json:"bytesTotal"`
+	AvgRttMs         float64              `json:"avgRttMs"`
+	SourceMask       int                  `json:"sourceMask"`
+}
+
+// IspHealthRow holds one ISP/operator row across all monitored columns.
+type IspHealthRow struct {
+	Key           string                   `json:"key"`
+	Asn           int                      `json:"asn"`
+	IspName       string                   `json:"ispName"`
+	IspLabelFa    string                   `json:"ispLabelFa"`
+	Country       string                   `json:"country"`
+	LineType      string                   `json:"lineType"`
+	TotalSamples  int                      `json:"totalSamples"`
+	BestColumnKey string                   `json:"bestColumnKey"`
+	BestScore     int                      `json:"bestScore"`
+	Cells         map[string]IspHealthCell `json:"cells"`
+}
+
+// IspHealthSummary summarizes matrix-wide counts and active telemetry sources.
+type IspHealthSummary struct {
+	Hours             int   `json:"hours"`
+	TotalIsps         int   `json:"totalIsps"`
+	TotalPaths        int   `json:"totalPaths"`
+	HealthyPaths      int   `json:"healthyPaths"`
+	DegradedPaths     int   `json:"degradedPaths"`
+	BlockedPaths      int   `json:"blockedPaths"`
+	InsufficientPaths int   `json:"insufficientPaths"`
+	XrayActive        bool  `json:"xrayActive"`
+	ConntrackActive   bool  `json:"conntrackActive"`
+	MultiNodeActive   bool  `json:"multiNodeActive"`
+	LastCollectedAt   int64 `json:"lastCollectedAt"`
+}
+
+// IspHealthMatrixResponse is returned by GET /panel/api/insight/matrix.
+type IspHealthMatrixResponse struct {
+	Summary IspHealthSummary  `json:"summary"`
+	Columns []IspHealthColumn `json:"columns"`
+	Rows    []IspHealthRow    `json:"rows"`
+}
+
+// IspHealthCollectResult is returned by POST /panel/api/insight/collect.
+type IspHealthCollectResult struct {
+	XraySamples      int   `json:"xraySamples"`
+	ConntrackSamples int   `json:"conntrackSamples"`
+	SwitchAways      int   `json:"switchAways"`
+	NodesSynced      int   `json:"nodesSynced"`
+	CollectedAt      int64 `json:"collectedAt"`
+}
+
+var (
+	ispHealthSwitchTracker = insight.NewSwitchAwayTracker(35 * time.Second)
+	ispHealthStateMu       sync.RWMutex
+	ispHealthLastCollected int64
+	ispHealthLastConntrack bool
+	ispHealthLastXray      bool
+)
+
+// IspHealthService collects passive Xray + RouterOS Conntrack + remote Node
+// connection telemetry and aggregates it into an ISP × Inbound health matrix.
+type IspHealthService struct {
+	xrayService    XrayService
+	nodeService    NodeService
+	routerosClient routeros.Client
+}
+
+type bucketDelta struct {
+	nodeId        int
+	nodeName      string
+	inboundId     int
+	inboundTag    string
+	inboundRemark string
+	protocol      string
+	transport     string
+	security      string
+	port          int
+	sni           string
+	isp           insight.ISPInfo
+	samples       int
+	healthy       int
+	unreplied     int
+	earlyDrop     int
+	switchAway    int
+	uniqueSet     map[string]struct{}
+	bytes         int64
+	sourceMask    int
+}
+
+type bucketDeltaKey struct {
+	nodeId    int
+	inboundId int
+	protocol  string
+	port      int
+	asn       int
+	ispName   string
+}
+
+type inboundMeta struct {
+	id        int
+	tag       string
+	remark    string
+	protocol  string
+	transport string
+	security  string
+	port      int
+	sni       string
+	netProto  string // "tcp" or "udp"
+}
+
+// CollectLocal samples local MikroTik RouterOS Conntrack + local Xray online
+// users, updates the current hour's IspHealthBucket rollups, and prunes
+// buckets older than 14 days.
+func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectResult {
+	now := time.Now()
+	bucketHour := (now.Unix() / 3600) * 3600
+	res := IspHealthCollectResult{CollectedAt: now.Unix()}
+
+	db := database.GetDB()
+	var localInbounds []model.Inbound
+	if err := db.Where("enable = ? AND (node_id IS NULL OR node_id = 0)", true).Find(&localInbounds).Error; err != nil {
+		logger.Debug("[IspHealth] failed to load local inbounds:", err)
+		return res
+	}
+	if len(localInbounds) == 0 {
+		return res
+	}
+
+	metaByID := make(map[int]inboundMeta, len(localInbounds))
+	metaByProtoPort := make(map[string]inboundMeta, len(localInbounds))
+	trackedPorts := make(map[string]bool, len(localInbounds))
+	for _, ib := range localInbounds {
+		m := extractInboundMeta(ib)
+		metaByID[m.id] = m
+		key := m.netProto + ":" + strconv.Itoa(m.port)
+		metaByProtoPort[key] = m
+		trackedPorts[key] = true
+	}
+
+	resolver := insight.DefaultResolver()
+	deltas := make(map[bucketDeltaKey]*bucketDelta)
+	getDelta := func(m inboundMeta, isp insight.ISPInfo) *bucketDelta {
+		k := bucketDeltaKey{
+			nodeId:    0,
+			inboundId: m.id,
+			protocol:  m.protocol,
+			port:      m.port,
+			asn:       isp.ASN,
+			ispName:   isp.Name,
+		}
+		d, ok := deltas[k]
+		if !ok {
+			d = &bucketDelta{
+				nodeId:        0,
+				nodeName:      "Local",
+				inboundId:     m.id,
+				inboundTag:    m.tag,
+				inboundRemark: m.remark,
+				protocol:      m.protocol,
+				transport:     m.transport,
+				security:      m.security,
+				port:          m.port,
+				sni:           m.sni,
+				isp:           isp,
+				uniqueSet:     make(map[string]struct{}),
+			}
+			deltas[k] = d
+		}
+		return d
+	}
+
+	// 1. MikroTik RouterOS Conntrack (read-only over persistent API session).
+	conntrackOK := false
+	rosCfg := resolveRouterOSAPIConfig()
+	if rosCfg.State == "connecting" {
+		targetIP := ""
+		if configuredIP, err := (&SettingService{}).getString("routerosNatTargetIP"); err == nil && strings.TrimSpace(configuredIP) != "" {
+			targetIP = strings.TrimSpace(configuredIP)
+		} else {
+			targetIP = DetectContainerIPv4()
+		}
+		cctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		entries, state := s.routerosClient.ReadConntrackSummary(cctx, routeros.NATConnConfig{
+			Host:     rosCfg.Host,
+			Port:     rosCfg.Port,
+			Username: rosCfg.Username,
+			Password: rosCfg.Password,
+		}, targetIP, trackedPorts)
+		cancel()
+		if state == "ok" {
+			conntrackOK = true
+			for _, e := range entries {
+				m, ok := metaByProtoPort[e.Protocol+":"+strconv.Itoa(e.DstPort)]
+				if !ok {
+					continue
+				}
+				isp := resolver.Lookup(e.SrcIP)
+				if isp.LineType == "private" {
+					continue
+				}
+				d := getDelta(m, isp)
+				d.samples++
+				healthy, unreplied, earlyDrop := e.Classify()
+				if healthy {
+					d.healthy++
+				}
+				if unreplied {
+					d.unreplied++
+				}
+				if earlyDrop {
+					d.earlyDrop++
+				}
+				d.bytes += int64(e.OrigBytes + e.ReplBytes)
+				d.uniqueSet[e.SrcIP] = struct{}{}
+				d.sourceMask |= insight.SourceConntrack
+				res.ConntrackSamples++
+
+				// Track rapid IP-based switch-away across ports when healthy.
+				if healthy {
+					if sw := ispHealthSwitchTracker.Observe("ip:"+e.SrcIP, m.id, m.port, isp, now); sw != nil {
+						if prevMeta, ok := metaByID[sw.AbandonedInboundID]; ok {
+							pd := getDelta(prevMeta, sw.ISP)
+							pd.switchAway++
+							pd.sourceMask |= insight.SourceConntrack
+							res.SwitchAways++
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 2. Local Xray Online Users (access-log-free gRPC online-stats API).
+	xrayOK := false
+	if onlineUsers, ok, err := s.xrayService.GetOnlineUsers(); err == nil && ok {
+		xrayOK = true
+		emailInbounds := loadEmailInboundMap(db, metaByID)
+		for _, u := range onlineUsers {
+			ibIDs := emailInbounds[u.Email]
+			if len(ibIDs) == 0 {
+				continue
+			}
+			// Attribute to the client's primary local inbound when Xray reports online IPs.
+			m, ok := metaByID[ibIDs[0]]
+			if !ok {
+				continue
+			}
+			for _, entry := range u.IPs {
+				isp := resolver.Lookup(entry.IP)
+				if isp.LineType == "private" {
+					continue
+				}
+				d := getDelta(m, isp)
+				d.samples++
+				d.healthy++
+				d.uniqueSet[u.Email] = struct{}{}
+				d.sourceMask |= insight.SourceXray
+				res.XraySamples++
+			}
+		}
+	}
+
+	if len(deltas) > 0 {
+		if err := upsertIspHealthDeltas(db, bucketHour, now.Unix(), deltas); err != nil {
+			logger.Warning("[IspHealth] upsert local buckets failed:", err)
+		}
+	}
+
+	// Prune rollups older than 14 days.
+	cutoff := bucketHour - int64(ispHealthRetentionHours)*3600
+	_ = db.Where("bucket_hour < ?", cutoff).Delete(&model.IspHealthBucket{}).Error
+
+	ispHealthStateMu.Lock()
+	ispHealthLastCollected = now.Unix()
+	ispHealthLastConntrack = conntrackOK
+	ispHealthLastXray = xrayOK
+	ispHealthStateMu.Unlock()
+
+	return res
+}
+
+// SyncRemoteNodes pulls hourly ISP health rollups from every enabled online
+// remote node and merges them into the Master's isp_health_buckets table.
+func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
+	if hours <= 0 {
+		hours = 24
+	}
+	nodes, err := s.nodeService.GetAll()
+	if err != nil || len(nodes) == 0 {
+		return 0
+	}
+
+	db := database.GetDB()
+	now := time.Now().Unix()
+	synced := 0
+	for _, n := range nodes {
+		if !n.Enable || n.Status == "offline" {
+			continue
+		}
+		nctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		var remoteBuckets []model.IspHealthBucket
+		var fetchErr error
+		if n.OutboundTag == "" {
+			remoteBuckets, fetchErr = runtime.NewRemote(n, nil).ExportIspHealthBuckets(nctx, hours)
+		} else {
+			s.nodeService.withOutboundBridge(n.Id, n.OutboundTag, func(proxyURL string) {
+				remoteBuckets, fetchErr = runtime.NewRemote(n, staticEgressResolver(proxyURL)).ExportIspHealthBuckets(nctx, hours)
+			})
+		}
+		cancel()
+		if fetchErr != nil {
+			logger.Debug("[IspHealth] node export skipped for", n.Name, ":", fetchErr)
+			continue
+		}
+		synced++
+		// Map remote (protocol, port) to Master's matching inbound ID so multi-node
+		// buckets align seamlessly with Master's inbounds table.
+		masterIBByProtoPort := map[string]model.Inbound{}
+		var nodeInbounds []model.Inbound
+		_ = db.Where("node_id = ?", n.Id).Find(&nodeInbounds).Error
+		for _, mib := range nodeInbounds {
+			k := strings.ToLower(string(mib.Protocol)) + ":" + strconv.Itoa(mib.Port)
+			masterIBByProtoPort[k] = mib
+		}
+		for _, b := range remoteBuckets {
+			inboundID := b.InboundId
+			inboundTag := b.InboundTag
+			inboundRemark := b.InboundRemark
+			if mib, ok := masterIBByProtoPort[strings.ToLower(b.Protocol)+":"+strconv.Itoa(b.Port)]; ok {
+				inboundID = mib.Id
+				if mib.Tag != "" {
+					inboundTag = mib.Tag
+				}
+				if mib.Remark != "" {
+					inboundRemark = mib.Remark
+				}
+			}
+			row := model.IspHealthBucket{
+				BucketHour:       b.BucketHour,
+				NodeId:           n.Id,
+				NodeName:         n.Name,
+				InboundId:        inboundID,
+				InboundTag:       inboundTag,
+				InboundRemark:    inboundRemark,
+				Protocol:         b.Protocol,
+				Transport:        b.Transport,
+				Security:         b.Security,
+				Port:             b.Port,
+				Sni:              b.Sni,
+				Asn:              b.Asn,
+				IspName:          b.IspName,
+				IspLabelFa:       b.IspLabelFa,
+				Country:          b.Country,
+				LineType:         b.LineType,
+				Samples:          b.Samples,
+				HealthySamples:   b.HealthySamples,
+				UnrepliedSamples: b.UnrepliedSamples,
+				EarlyDropSamples: b.EarlyDropSamples,
+				SwitchAwayCount:  b.SwitchAwayCount,
+				UniqueUsers:      b.UniqueUsers,
+				BytesTotal:       b.BytesTotal,
+				AvgRttMs:         b.AvgRttMs,
+				SourceMask:       b.SourceMask | insight.SourceNodeSync,
+				UpdatedAt:        now,
+			}
+			_ = db.Clauses(clause.OnConflict{
+				Columns: []clause.Column{
+					{Name: "bucket_hour"},
+					{Name: "node_id"},
+					{Name: "inbound_id"},
+					{Name: "protocol"},
+					{Name: "port"},
+					{Name: "asn"},
+					{Name: "isp_name"},
+				},
+				DoUpdates: clause.AssignmentColumns([]string{
+					"node_name", "inbound_tag", "inbound_remark", "transport", "security", "sni",
+					"isp_label_fa", "country", "line_type",
+					"samples", "healthy_samples", "unreplied_samples", "early_drop_samples",
+					"switch_away_count", "unique_users", "bytes_total", "avg_rtt_ms", "source_mask", "updated_at",
+				}),
+			}).Create(&row).Error
+		}
+	}
+	return synced
+}
+
+// ExportLocalBuckets returns local-only (NodeId == 0) hourly buckets for the
+// requested time window so a Master panel can aggregate this node's telemetry.
+func (s *IspHealthService) ExportLocalBuckets(hours int) ([]model.IspHealthBucket, error) {
+	if hours <= 0 || hours > 168 {
+		hours = 24
+	}
+	cutoff := ((time.Now().Unix() / 3600) - int64(hours)) * 3600
+	var rows []model.IspHealthBucket
+	err := database.GetDB().
+		Where("node_id = 0 AND bucket_hour >= ?", cutoff).
+		Order("bucket_hour DESC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// GetMatrix aggregates isp_health_buckets over the requested window and returns
+// the complete ISP × (Node + Inbound) health heatmap matrix.
+func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter string) (*IspHealthMatrixResponse, error) {
+	if hours <= 0 || hours > 168 {
+		hours = 24
+	}
+	transportFilter = strings.ToLower(strings.TrimSpace(transportFilter))
+	countryFilter = strings.ToUpper(strings.TrimSpace(countryFilter))
+
+	cutoff := ((time.Now().Unix() / 3600) - int64(hours)) * 3600
+	db := database.GetDB()
+
+	var buckets []model.IspHealthBucket
+	if err := db.Where("bucket_hour >= ?", cutoff).Find(&buckets).Error; err != nil {
+		return nil, err
+	}
+
+	// Load current enabled inbounds (local + remote) so columns always show
+	// all active paths even before traffic arrives.
+	colMap := make(map[string]IspHealthColumn)
+	nodeNameByID := map[int]string{0: "Local"}
+	var nodes []model.Node
+	_ = db.Find(&nodes).Error
+	for _, n := range nodes {
+		nodeNameByID[n.Id] = n.Name
+	}
+
+	var inbounds []model.Inbound
+	_ = db.Where("enable = ?", true).Find(&inbounds).Error
+	for _, ib := range inbounds {
+		nodeID := 0
+		if ib.NodeID != nil {
+			nodeID = *ib.NodeID
+		}
+		m := extractInboundMeta(ib)
+		if !matchesTransportFilter(m.netProto, transportFilter) {
+			continue
+		}
+		colKey := fmt.Sprintf("%d:%s:%d", nodeID, m.protocol, m.port)
+		colMap[colKey] = IspHealthColumn{
+			Key:       colKey,
+			NodeId:    nodeID,
+			NodeName:  nodeNameByID[nodeID],
+			InboundId: m.id,
+			Tag:       m.tag,
+			Remark:    m.remark,
+			Protocol:  m.protocol,
+			Transport: m.transport,
+			Security:  m.security,
+			Port:      m.port,
+			Sni:       m.sni,
+			NetProto:  m.netProto,
+		}
+	}
+
+	type cellAgg struct {
+		samples     int
+		healthy     int
+		unreplied   int
+		earlyDrop   int
+		switchAway  int
+		uniqueUsers int
+		bytesTotal  int64
+		rttWeighted float64
+		rttCount    int
+		sourceMask  int
+	}
+	type rowAgg struct {
+		asn          int
+		ispName      string
+		ispLabelFa   string
+		country      string
+		lineType     string
+		totalSamples int
+		cells        map[string]*cellAgg
+	}
+
+	rowMap := make(map[string]*rowAgg)
+	hasMultiNode := false
+	hasConntrack := false
+	hasXray := false
+
+	for _, b := range buckets {
+		netProto := protocolNetKind(b.Protocol)
+		if !matchesTransportFilter(netProto, transportFilter) {
+			continue
+		}
+		if countryFilter == "IR" && !strings.EqualFold(b.Country, "IR") {
+			continue
+		}
+		if countryFilter == "OTHER" && strings.EqualFold(b.Country, "IR") {
+			continue
+		}
+
+		if b.NodeId > 0 || (b.SourceMask&insight.SourceNodeSync) != 0 {
+			hasMultiNode = true
+		}
+		if (b.SourceMask & insight.SourceConntrack) != 0 {
+			hasConntrack = true
+		}
+		if (b.SourceMask & insight.SourceXray) != 0 {
+			hasXray = true
+		}
+
+		colKey := fmt.Sprintf("%d:%s:%d", b.NodeId, strings.ToLower(b.Protocol), b.Port)
+		if _, exists := colMap[colKey]; !exists {
+			nodeName := b.NodeName
+			if nodeName == "" {
+				nodeName = nodeNameByID[b.NodeId]
+			}
+			if nodeName == "" {
+				nodeName = "Local"
+			}
+			colMap[colKey] = IspHealthColumn{
+				Key:       colKey,
+				NodeId:    b.NodeId,
+				NodeName:  nodeName,
+				InboundId: b.InboundId,
+				Tag:       b.InboundTag,
+				Remark:    b.InboundRemark,
+				Protocol:  b.Protocol,
+				Transport: b.Transport,
+				Security:  b.Security,
+				Port:      b.Port,
+				Sni:       b.Sni,
+				NetProto:  netProto,
+			}
+		}
+
+		rowKey := fmt.Sprintf("%d:%s", b.Asn, b.IspName)
+		ra, ok := rowMap[rowKey]
+		if !ok {
+			labelFa := b.IspLabelFa
+			if labelFa == "" {
+				labelFa = b.IspName
+			}
+			ra = &rowAgg{
+				asn:        b.Asn,
+				ispName:    b.IspName,
+				ispLabelFa: labelFa,
+				country:    b.Country,
+				lineType:   b.LineType,
+				cells:      make(map[string]*cellAgg),
+			}
+			rowMap[rowKey] = ra
+		}
+		ra.totalSamples += b.Samples
+
+		ca, ok := ra.cells[colKey]
+		if !ok {
+			ca = &cellAgg{}
+			ra.cells[colKey] = ca
+		}
+		ca.samples += b.Samples
+		ca.healthy += b.HealthySamples
+		ca.unreplied += b.UnrepliedSamples
+		ca.earlyDrop += b.EarlyDropSamples
+		ca.switchAway += b.SwitchAwayCount
+		if b.UniqueUsers > ca.uniqueUsers {
+			ca.uniqueUsers = b.UniqueUsers
+		}
+		ca.bytesTotal += b.BytesTotal
+		if b.AvgRttMs > 0 && b.Samples > 0 {
+			ca.rttWeighted += b.AvgRttMs * float64(b.Samples)
+			ca.rttCount += b.Samples
+		}
+		ca.sourceMask |= b.SourceMask
+	}
+
+	columns := make([]IspHealthColumn, 0, len(colMap))
+	for _, col := range colMap {
+		columns = append(columns, col)
+	}
+	sort.Slice(columns, func(i, j int) bool {
+		if columns[i].NodeId != columns[j].NodeId {
+			return columns[i].NodeId < columns[j].NodeId
+		}
+		if columns[i].Port != columns[j].Port {
+			return columns[i].Port < columns[j].Port
+		}
+		return columns[i].Remark < columns[j].Remark
+	})
+
+	ispHealthStateMu.RLock()
+	lastCol := ispHealthLastCollected
+	lastCT := ispHealthLastConntrack
+	lastXR := ispHealthLastXray
+	ispHealthStateMu.RUnlock()
+
+	summary := IspHealthSummary{
+		Hours:           hours,
+		XrayActive:      hasXray || lastXR,
+		ConntrackActive: hasConntrack || lastCT,
+		MultiNodeActive: hasMultiNode || len(nodes) > 0,
+		LastCollectedAt: lastCol,
+	}
+
+	rows := make([]IspHealthRow, 0, len(rowMap))
+	for rowKey, ra := range rowMap {
+		cells := make(map[string]IspHealthCell, len(ra.cells))
+		bestKey := ""
+		bestScore := -1
+
+		for colKey, ca := range ra.cells {
+			avgRtt := 0.0
+			if ca.rttCount > 0 {
+				avgRtt = ca.rttWeighted / float64(ca.rttCount)
+			}
+			sc := insight.ComputeScore(insight.MetricsInput{
+				Samples:          ca.samples,
+				HealthySamples:   ca.healthy,
+				UnrepliedSamples: ca.unreplied,
+				EarlyDropSamples: ca.earlyDrop,
+				SwitchAwayCount:  ca.switchAway,
+				AvgRttMs:         avgRtt,
+			})
+			cells[colKey] = IspHealthCell{
+				Score:            sc.Score,
+				Confidence:       sc.Confidence,
+				Status:           sc.Status,
+				PassRate:         sc.PassRate,
+				UnrepliedRate:    sc.UnrepliedRate,
+				EarlyDropRate:    sc.EarlyDropRate,
+				Samples:          ca.samples,
+				HealthySamples:   ca.healthy,
+				UnrepliedSamples: ca.unreplied,
+				EarlyDropSamples: ca.earlyDrop,
+				SwitchAwayCount:  ca.switchAway,
+				UniqueUsers:      ca.uniqueUsers,
+				BytesTotal:       ca.bytesTotal,
+				AvgRttMs:         avgRtt,
+				SourceMask:       ca.sourceMask,
+			}
+
+			summary.TotalPaths++
+			switch sc.Status {
+			case insight.StatusHealthy:
+				summary.HealthyPaths++
+			case insight.StatusDegraded:
+				summary.DegradedPaths++
+			case insight.StatusBlocked:
+				summary.BlockedPaths++
+			default:
+				summary.InsufficientPaths++
+			}
+
+			if sc.Status != insight.StatusInsufficient && sc.Score > bestScore {
+				bestScore = sc.Score
+				bestKey = colKey
+			}
+		}
+
+		if bestScore < 0 {
+			bestScore = 0
+		}
+		rows = append(rows, IspHealthRow{
+			Key:           rowKey,
+			Asn:           ra.asn,
+			IspName:       ra.ispName,
+			IspLabelFa:    ra.ispLabelFa,
+			Country:       ra.country,
+			LineType:      ra.lineType,
+			TotalSamples:  ra.totalSamples,
+			BestColumnKey: bestKey,
+			BestScore:     bestScore,
+			Cells:         cells,
+		})
+	}
+
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].TotalSamples != rows[j].TotalSamples {
+			return rows[i].TotalSamples > rows[j].TotalSamples
+		}
+		return rows[i].IspName < rows[j].IspName
+	})
+	summary.TotalIsps = len(rows)
+
+	return &IspHealthMatrixResponse{
+		Summary: summary,
+		Columns: columns,
+		Rows:    rows,
+	}, nil
+}
+
+func upsertIspHealthDeltas(db *gorm.DB, bucketHour, now int64, deltas map[bucketDeltaKey]*bucketDelta) error {
+	for _, d := range deltas {
+		row := model.IspHealthBucket{
+			BucketHour:       bucketHour,
+			NodeId:           d.nodeId,
+			NodeName:         d.nodeName,
+			InboundId:        d.inboundId,
+			InboundTag:       d.inboundTag,
+			InboundRemark:    d.inboundRemark,
+			Protocol:         d.protocol,
+			Transport:        d.transport,
+			Security:         d.security,
+			Port:             d.port,
+			Sni:              d.sni,
+			Asn:              d.isp.ASN,
+			IspName:          d.isp.Name,
+			IspLabelFa:       d.isp.LabelFa,
+			Country:          d.isp.Country,
+			LineType:         d.isp.LineType,
+			Samples:          d.samples,
+			HealthySamples:   d.healthy,
+			UnrepliedSamples: d.unreplied,
+			EarlyDropSamples: d.earlyDrop,
+			SwitchAwayCount:  d.switchAway,
+			UniqueUsers:      len(d.uniqueSet),
+			BytesTotal:       d.bytes,
+			SourceMask:       d.sourceMask,
+			UpdatedAt:        now,
+		}
+		if err := db.Clauses(clause.OnConflict{
+			Columns: []clause.Column{
+				{Name: "bucket_hour"},
+				{Name: "node_id"},
+				{Name: "inbound_id"},
+				{Name: "protocol"},
+				{Name: "port"},
+				{Name: "asn"},
+				{Name: "isp_name"},
+			},
+			DoUpdates: clause.Assignments(map[string]any{
+				"node_name":          d.nodeName,
+				"inbound_tag":        d.inboundTag,
+				"inbound_remark":     d.inboundRemark,
+				"transport":          d.transport,
+				"security":           d.security,
+				"sni":                d.sni,
+				"isp_label_fa":       d.isp.LabelFa,
+				"country":            d.isp.Country,
+				"line_type":          d.isp.LineType,
+				"samples":            gorm.Expr("isp_health_buckets.samples + ?", d.samples),
+				"healthy_samples":    gorm.Expr("isp_health_buckets.healthy_samples + ?", d.healthy),
+				"unreplied_samples":  gorm.Expr("isp_health_buckets.unreplied_samples + ?", d.unreplied),
+				"early_drop_samples": gorm.Expr("isp_health_buckets.early_drop_samples + ?", d.earlyDrop),
+				"switch_away_count":  gorm.Expr("isp_health_buckets.switch_away_count + ?", d.switchAway),
+				"unique_users":       gorm.Expr("CASE WHEN isp_health_buckets.unique_users < ? THEN ? ELSE isp_health_buckets.unique_users END", len(d.uniqueSet), len(d.uniqueSet)),
+				"bytes_total":        gorm.Expr("isp_health_buckets.bytes_total + ?", d.bytes),
+				"source_mask":        gorm.Expr("isp_health_buckets.source_mask | ?", d.sourceMask),
+				"updated_at":         now,
+			}),
+		}).Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadEmailInboundMap(db *gorm.DB, localMeta map[int]inboundMeta) map[string][]int {
+	var pairs []struct {
+		Email     string
+		InboundId int
+	}
+	_ = db.Table("client_inbounds").
+		Select("clients.email AS email, client_inbounds.inbound_id AS inbound_id").
+		Joins("JOIN clients ON clients.id = client_inbounds.client_id").
+		Scan(&pairs).Error
+	out := make(map[string][]int, len(pairs))
+	for _, p := range pairs {
+		if _, ok := localMeta[p.InboundId]; ok {
+			out[p.Email] = append(out[p.Email], p.InboundId)
+		}
+	}
+	return out
+}
+
+func protocolNetKind(proto string) string {
+	switch strings.ToLower(strings.TrimSpace(proto)) {
+	case "hysteria", "hysteria2", "masque", "amneziawg", "wireguard", "tuic":
+		return "udp"
+	default:
+		return "tcp"
+	}
+}
+
+func matchesTransportFilter(netProto, filter string) bool {
+	if filter == "" || filter == "all" {
+		return true
+	}
+	return netProto == filter
+}
+
+func extractInboundMeta(ib model.Inbound) inboundMeta {
+	proto := strings.ToLower(string(ib.Protocol))
+	m := inboundMeta{
+		id:       ib.Id,
+		tag:      ib.Tag,
+		remark:   ib.Remark,
+		protocol: proto,
+		port:     ib.Port,
+		netProto: protocolNetKind(proto),
+	}
+	if m.remark == "" {
+		m.remark = m.tag
+	}
+	if m.netProto == "udp" {
+		m.transport = "udp"
+	} else {
+		m.transport = "tcp"
+	}
+	if strings.TrimSpace(ib.StreamSettings) == "" {
+		return m
+	}
+	var ss struct {
+		Network     string `json:"network"`
+		Security    string `json:"security"`
+		TlsSettings struct {
+			ServerName string `json:"serverName"`
+		} `json:"tlsSettings"`
+		RealitySettings struct {
+			ServerNames []string `json:"serverNames"`
+			Target      string   `json:"target"`
+		} `json:"realitySettings"`
+	}
+	if err := json.Unmarshal([]byte(ib.StreamSettings), &ss); err == nil {
+		if ss.Network != "" {
+			m.transport = strings.ToLower(ss.Network)
+		}
+		if ss.Security != "" {
+			m.security = strings.ToLower(ss.Security)
+		}
+		if ss.TlsSettings.ServerName != "" {
+			m.sni = ss.TlsSettings.ServerName
+		} else if len(ss.RealitySettings.ServerNames) > 0 && ss.RealitySettings.ServerNames[0] != "" {
+			m.sni = ss.RealitySettings.ServerNames[0]
+		} else if ss.RealitySettings.Target != "" {
+			m.sni = ss.RealitySettings.Target
+		}
+	}
+	return m
+}

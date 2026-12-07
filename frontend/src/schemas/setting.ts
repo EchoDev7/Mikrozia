@@ -7,7 +7,7 @@ const absolutePath = z.string().regex(/^\//, 'pages.settings.validation.pathLead
 export const SubProfileModeSchema = z.enum(['none', 'builtin', 'custom']);
 export type SubProfileMode = z.infer<typeof SubProfileModeSchema>;
 
-export const SubHostSortModeSchema = z.enum(['inbound-first', 'hosts-first']);
+export const SubHostSortModeSchema = z.enum(['inbound-first', 'hosts-first', 'isp-health']);
 export type SubHostSortMode = z.infer<typeof SubHostSortModeSchema>;
 
 export const AllSettingSchema = z

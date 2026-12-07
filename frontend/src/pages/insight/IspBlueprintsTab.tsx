@@ -1,0 +1,372 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Empty,
+  Input,
+  InputNumber,
+  Modal,
+  Progress,
+  Space,
+  Spin,
+  Tag,
+  message,
+} from 'antd';
+import {
+  BulbOutlined,
+  CheckCircleOutlined,
+  PlusOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+
+import { HttpUtil } from '@/utils';
+
+export interface ParameterRank {
+  value: string;
+  avgScore: number;
+  samples: number;
+  passRate: number;
+  unrepliedRate: number;
+}
+
+export interface BlueprintSpec {
+  nodeId: number;
+  nodeName: string;
+  sourceInboundId: number;
+  remark: string;
+  protocol: string;
+  port: number;
+  netProto: string;
+  transport: string;
+  security: string;
+  flow?: string;
+  sni?: string;
+  target?: string;
+  fingerprint?: string;
+  alpn?: string;
+  path?: string;
+  xhttpMode?: string;
+  xmuxEnabled?: boolean;
+  salamander?: boolean;
+}
+
+export interface ConfigBlueprint {
+  id: string;
+  scope: 'global' | 'isp';
+  asn: number;
+  ispName: string;
+  ispLabelFa: string;
+  expectedScore: number;
+  confidence: number;
+  totalSamples: number;
+  spec: BlueprintSpec;
+  reasonsEn: string[];
+  reasonsFa: string[];
+  warningsEn?: string[];
+  warningsFa?: string[];
+}
+
+export interface IspBlueprintResponse {
+  hours: number;
+  blueprints: ConfigBlueprint[];
+  dimensions: {
+    protocols: ParameterRank[];
+    ports: ParameterRank[];
+    transports: ParameterRank[];
+    securities: ParameterRank[];
+    nodes: ParameterRank[];
+  };
+}
+
+interface ApplyBlueprintResult {
+  inboundId: number;
+  remark: string;
+  port: number;
+  protocol: string;
+  nodeId: number;
+}
+
+interface IspBlueprintsTabProps {
+  hours: number;
+}
+
+export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
+  const { t, i18n } = useTranslation();
+  const isFa = i18n.language.startsWith('fa');
+  const queryClient = useQueryClient();
+
+  const [applyDraft, setApplyDraft] = useState<BlueprintSpec | null>(null);
+
+  const { data, isLoading } = useQuery<IspBlueprintResponse>({
+    queryKey: ['insight-blueprints', hours],
+    queryFn: async () => {
+      const res = await HttpUtil.get<IspBlueprintResponse>(
+        `/panel/api/insight/blueprints?hours=${hours}`,
+      );
+      if (!res.success || !res.obj) {
+        throw new Error(res.msg || 'Failed to load blueprints');
+      }
+      return res.obj;
+    },
+    refetchInterval: 60_000,
+  });
+
+  const applyMutation = useMutation({
+    mutationFn: async (spec: BlueprintSpec) => {
+      const res = await HttpUtil.post<ApplyBlueprintResult>('/panel/api/insight/apply-blueprint', {
+        spec,
+      });
+      if (!res.success || !res.obj) {
+        throw new Error(res.msg || 'Failed to apply blueprint');
+      }
+      return res.obj;
+    },
+    onSuccess: (created) => {
+      void message.success(
+        t('pages.insight.applySuccess', { remark: created.remark, port: created.port }),
+      );
+      setApplyDraft(null);
+      void queryClient.invalidateQueries({ queryKey: ['inbounds'] });
+      void queryClient.invalidateQueries({ queryKey: ['insight-matrix'] });
+    },
+    onError: (err) => {
+      const detail = err instanceof Error && err.message ? err.message : '';
+      void message.error(detail || t('pages.insight.applyFailed'));
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div style={{ padding: 48, textAlign: 'center' }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  const blueprints = data?.blueprints ?? [];
+  const dims = data?.dimensions;
+
+  if (blueprints.length === 0) {
+    return <Empty description={t('pages.insight.emptyBlueprints')} style={{ padding: 48 }} />;
+  }
+
+  const renderDimCard = (title: string, items: ParameterRank[]) => {
+    if (!items || items.length === 0) return null;
+    return (
+      <Card size="small" title={title}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {items.slice(0, 5).map((item) => (
+            <div key={item.value}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: 12.5,
+                  marginBottom: 2,
+                }}
+              >
+                <span dir="ltr" style={{ fontWeight: 600 }}>
+                  {item.value}
+                </span>
+                <span style={{ opacity: 0.78 }}>
+                  {item.avgScore}/100 · {item.samples} {t('pages.insight.samplesUnit')}
+                </span>
+              </div>
+              <Progress
+                percent={item.avgScore}
+                showInfo={false}
+                size="small"
+                strokeColor={
+                  item.avgScore >= 75 ? '#10b981' : item.avgScore >= 45 ? '#f59e0b' : '#ef4444'
+                }
+              />
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Alert
+        type="info"
+        showIcon
+        icon={<BulbOutlined aria-hidden />}
+        title={t('pages.insight.blueprintHint')}
+      />
+
+      {dims && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {renderDimCard(t('pages.insight.dimPorts'), dims.ports)}
+          {renderDimCard(t('pages.insight.dimProtocols'), dims.protocols)}
+          {renderDimCard(t('pages.insight.dimTransports'), dims.transports)}
+          {renderDimCard(t('pages.insight.dimSecurities'), dims.securities)}
+          {renderDimCard(t('pages.insight.dimNodes'), dims.nodes)}
+        </div>
+      )}
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+          gap: 14,
+        }}
+      >
+        {blueprints.map((bp) => {
+          const title =
+            bp.scope === 'global'
+              ? t('pages.insight.globalBlueprint')
+              : isFa && bp.ispLabelFa
+                ? bp.ispLabelFa
+                : bp.ispName;
+          const reasons = isFa ? bp.reasonsFa : bp.reasonsEn;
+          const warnings = isFa ? (bp.warningsFa ?? []) : (bp.warningsEn ?? []);
+
+          return (
+            <Card
+              key={bp.id}
+              title={
+                <Space wrap>
+                  <CheckCircleOutlined aria-hidden style={{ color: '#10b981' }} />
+                  <span>{title}</span>
+                  {bp.asn > 0 && <Tag dir="ltr">AS{bp.asn}</Tag>}
+                </Space>
+              }
+              extra={
+                <Tag color="green" style={{ fontWeight: 700 }}>
+                  {bp.expectedScore}/100 ({bp.confidence}%)
+                </Tag>
+              }
+              actions={[
+                <Button
+                  key="apply"
+                  type="primary"
+                  icon={<PlusOutlined aria-hidden />}
+                  onClick={() => setApplyDraft({ ...bp.spec })}
+                >
+                  {t('pages.insight.createFromBlueprint')}
+                </Button>,
+              ]}
+            >
+              <Descriptions size="small" column={2} bordered>
+                <Descriptions.Item label={t('pages.insight.specNode')}>
+                  {bp.spec.nodeName}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('pages.insight.specProtocol')}>
+                  <span dir="ltr">{bp.spec.protocol.toUpperCase()}</span>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('pages.insight.specPort')}>
+                  <span dir="ltr">
+                    {bp.spec.port}/{bp.spec.netProto.toUpperCase()}
+                  </span>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('pages.insight.specTransport')}>
+                  <span dir="ltr">
+                    {bp.spec.transport.toUpperCase()}
+                    {bp.spec.xhttpMode ? ` (${bp.spec.xhttpMode})` : ''}
+                    {bp.spec.xmuxEnabled ? ' + XMUX' : ''}
+                  </span>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('pages.insight.specSecurity')}>
+                  <span dir="ltr">
+                    {(bp.spec.security || 'none').toUpperCase()}
+                    {bp.spec.salamander ? ' + Salamander' : ''}
+                  </span>
+                </Descriptions.Item>
+                {bp.spec.flow && (
+                  <Descriptions.Item label="Flow">
+                    <span dir="ltr">{bp.spec.flow}</span>
+                  </Descriptions.Item>
+                )}
+                {bp.spec.sni && (
+                  <Descriptions.Item label="SNI" span={2}>
+                    <span dir="ltr">{bp.spec.sni}</span>
+                  </Descriptions.Item>
+                )}
+                {bp.spec.fingerprint && (
+                  <Descriptions.Item label="uTLS Fingerprint">
+                    <span dir="ltr">{bp.spec.fingerprint}</span>
+                  </Descriptions.Item>
+                )}
+                {bp.spec.alpn && (
+                  <Descriptions.Item label="ALPN">
+                    <span dir="ltr">{bp.spec.alpn}</span>
+                  </Descriptions.Item>
+                )}
+              </Descriptions>
+
+              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {reasons.map((r) => (
+                  <div key={r} style={{ fontSize: 12.5 }}>
+                    • {r}
+                  </div>
+                ))}
+              </div>
+
+              {warnings.length > 0 && (
+                <Alert
+                  style={{ marginTop: 10 }}
+                  type="warning"
+                  showIcon
+                  icon={<WarningOutlined aria-hidden />}
+                  title={warnings.join(' · ')}
+                />
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      <Modal
+        open={applyDraft !== null}
+        onCancel={() => setApplyDraft(null)}
+        title={t('pages.insight.createFromBlueprint')}
+        okText={t('pages.insight.confirmCreate')}
+        confirmLoading={applyMutation.isPending}
+        onOk={() => {
+          if (applyDraft) {
+            applyMutation.mutate(applyDraft);
+          }
+        }}
+      >
+        {applyDraft && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 4 }}>{t('pages.insight.specRemark')}</div>
+              <Input
+                aria-label={t('pages.insight.specRemark')}
+                value={applyDraft.remark}
+                onChange={(e) => setApplyDraft({ ...applyDraft, remark: e.target.value })}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 4 }}>
+                {t('pages.insight.specPort')} ({applyDraft.netProto.toUpperCase()})
+              </div>
+              <InputNumber
+                aria-label={t('pages.insight.specPort')}
+                min={1}
+                max={65535}
+                style={{ width: '100%' }}
+                value={applyDraft.port}
+                onChange={(v) => setApplyDraft({ ...applyDraft, port: Number(v) || 443 })}
+              />
+            </div>
+            <Alert type="info" showIcon title={t('pages.insight.applyPortHint')} />
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
