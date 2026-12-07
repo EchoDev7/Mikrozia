@@ -263,7 +263,8 @@ describe('Dashboard CPU card RouterOS wiring', () => {
       }),
     );
     const zeroView = renderIndex();
-    expect((await screen.findAllByText('Container')).length).toBe(2);
+    await screen.findAllByText('Container');
+    expect(zeroView.container.querySelectorAll('.ov-vitals .ov-tile-sub-label')).toHaveLength(2);
     let cpuCard = zeroView.container.querySelectorAll('.ov-vitals > *')[0];
     expect(cpuCard.querySelector('.ov-tile-sub-val')?.textContent).toBe('0.0%');
     // Placed between primary value (.ov-tile-value) and hardware line (.ov-tile-detail)
@@ -305,7 +306,8 @@ describe('Dashboard CPU card RouterOS wiring', () => {
       }),
     );
     const unavailView = renderIndex();
-    expect((await screen.findAllByText('Container')).length).toBe(2);
+    await screen.findAllByText('Container');
+    expect(unavailView.container.querySelectorAll('.ov-vitals .ov-tile-sub-label')).toHaveLength(2);
     cpuCard = unavailView.container.querySelectorAll('.ov-vitals > *')[0];
     expect(cpuCard.querySelector('.ov-tile-sub-val')?.textContent).toBe('—');
     expect(cpuCard.textContent).not.toContain('55.0%');
@@ -323,7 +325,8 @@ describe('Dashboard CPU card RouterOS wiring', () => {
       }),
     );
     const hostView = renderIndex();
-    expect((await screen.findAllByText('Container')).length).toBe(2);
+    await screen.findAllByText('Container');
+    expect(hostView.container.querySelectorAll('.ov-vitals .ov-tile-sub-label')).toHaveLength(2);
     cpuCard = hostView.container.querySelectorAll('.ov-vitals > *')[0];
     expect(cpuCard.querySelector('.ov-tile-sub-val')?.textContent).toBe('—');
     expect(cpuCard.textContent).not.toContain('88.8%');
