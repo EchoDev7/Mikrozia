@@ -353,8 +353,9 @@ type InboundOption struct {
 	// AwgServer carries the full AmneziaWG server block (keys, subnet,
 	// obfuscation params) so the clients page can render a downloadable
 	// per-client .conf without a second round trip.
-	AwgServer  *amneziawg.ServerSettings `json:"awgServer,omitempty"`
-	TuicServer *tuic.TuicServerSettings  `json:"tuicServer,omitempty"`
+	AwgServer    *amneziawg.ServerSettings `json:"awgServer,omitempty"`
+	TuicServer   *tuic.TuicServerSettings  `json:"tuicServer,omitempty"`
+	MasqueServer *MasqueServerOption       `json:"masqueServer,omitempty"`
 	// Hosting node; nil for this panel's own inbounds. Lets the clients
 	// page map a node filter onto inbound IDs (#4997).
 	NodeId *int `json:"nodeId,omitempty"`
@@ -422,6 +423,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 			MtprotoDomain:     inboundMtprotoDomain(r.Protocol, r.Settings),
 			AwgServer:         inboundAmneziaWGServer(r.Protocol, r.Settings),
 			TuicServer:        inboundTuicServer(r.Protocol, r.Settings),
+			MasqueServer:      inboundMasqueServer(r.Protocol, r.Settings, r.StreamSettings),
 			NodeId:            r.NodeId,
 			NodeAddress:       r.NodeAddress,
 			Listen:            r.Listen,
@@ -569,6 +571,55 @@ func inboundTuicServer(protocol string, settings string) *tuic.TuicServerSetting
 		MaxUdpRelayPacketSize: inst.MaxUdpRelayPacketSize,
 		SNI:                   inst.SNI,
 	}
+}
+
+// MasqueServerOption carries the client-relevant fields of a MASQUE inbound so
+// the clients QR modal can build a downloadable/copyable Xray-core JSON config
+// without an extra round trip.
+type MasqueServerOption struct {
+	Path        string   `json:"path,omitempty"`
+	SNI         string   `json:"sni,omitempty"`
+	ALPN        []string `json:"alpn,omitempty"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
+	MTU         int      `json:"mtu,omitempty"`
+}
+
+func inboundMasqueServer(protocol string, settings string, streamSettings string) *MasqueServerOption {
+	if protocol != string(model.MASQUE) {
+		return nil
+	}
+	opt := &MasqueServerOption{}
+	if strings.TrimSpace(settings) != "" {
+		var s struct {
+			MTU int `json:"mtu"`
+		}
+		if json.Unmarshal([]byte(settings), &s) == nil && s.MTU > 0 {
+			opt.MTU = s.MTU
+		}
+	}
+	if strings.TrimSpace(streamSettings) != "" {
+		var st struct {
+			MasqueSettings struct {
+				Path string `json:"path"`
+			} `json:"masqueSettings"`
+			TLSSettings struct {
+				ServerName string   `json:"serverName"`
+				ALPN       []string `json:"alpn"`
+				Settings   struct {
+					Fingerprint string `json:"fingerprint"`
+				} `json:"settings"`
+			} `json:"tlsSettings"`
+		}
+		if json.Unmarshal([]byte(streamSettings), &st) == nil {
+			opt.Path = strings.TrimSpace(st.MasqueSettings.Path)
+			opt.SNI = strings.TrimSpace(st.TLSSettings.ServerName)
+			if len(st.TLSSettings.ALPN) > 0 {
+				opt.ALPN = st.TLSSettings.ALPN
+			}
+			opt.Fingerprint = strings.TrimSpace(st.TLSSettings.Settings.Fingerprint)
+		}
+	}
+	return opt
 }
 
 // inboundMtprotoDomain returns the inbound-level FakeTLS default domain, used by
@@ -1664,8 +1715,51 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	if mtprotoRoutesThroughXray(inbound) {
 		needRestart = true
 	}
+	if !s.FromNodeSync {
+		ensureSubscriptionFormatsForProtocol(inbound.Protocol)
+	}
 
 	return inbound, needRestart, err
+}
+
+// ensureSubscriptionFormatsForProtocol automatically turns on the required
+// subscription format (and User-Agent auto-detect) when an operator creates an
+// inbound whose protocol depends on it:
+//   - MASQUE has no share-link URI; clients receive it via JSON subscription.
+//   - AmneziaWG / WireGuard / TUIC are imported cleanly by Clash/Mihomo/Karing
+//     clients via Clash YAML auto-detection on the primary subscription URL.
+//
+// Only turns a format ON when currently OFF; never overrides once enabled.
+func ensureSubscriptionFormatsForProtocol(protocol model.Protocol) {
+	var ss SettingService
+	switch protocol {
+	case model.MASQUE:
+		if enabled, err := ss.GetSubJsonEnable(); err == nil && !enabled {
+			if err := ss.saveSetting("subJsonEnable", "true"); err != nil {
+				logger.Warning("auto-enable subJsonEnable for masque failed:", err)
+			} else {
+				logger.Info("auto-enabled JSON subscription format for MASQUE inbound")
+			}
+		}
+		if autoDetect, err := ss.GetSubJsonAutoDetect(); err == nil && !autoDetect {
+			if err := ss.saveSetting("subJsonAutoDetect", "true"); err != nil {
+				logger.Warning("auto-enable subJsonAutoDetect for masque failed:", err)
+			}
+		}
+	case model.AmneziaWG, model.WireGuard, model.TUIC:
+		if enabled, err := ss.GetSubClashEnable(); err == nil && !enabled {
+			if err := ss.saveSetting("subClashEnable", "true"); err != nil {
+				logger.Warning("auto-enable subClashEnable for", protocol, "failed:", err)
+			} else {
+				logger.Info("auto-enabled Clash/Mihomo subscription format for", protocol, "inbound")
+			}
+		}
+		if autoDetect, err := ss.GetSubClashAutoDetect(); err == nil && !autoDetect {
+			if err := ss.saveSetting("subClashAutoDetect", "true"); err != nil {
+				logger.Warning("auto-enable subClashAutoDetect for", protocol, "failed:", err)
+			}
+		}
+	}
 }
 
 func (s *InboundService) DelInbound(id int) (bool, error) {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, Tooltip } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -33,6 +33,17 @@ export default function ThroughputCard({
   const liveUp = useMemo(() => up.slice(-LIVE_WINDOW_POINTS), [up]);
   const liveDown = useMemo(() => down.slice(-LIVE_WINDOW_POINTS), [down]);
   const liveLabels = useMemo(() => labels.slice(-LIVE_WINDOW_POINTS), [labels]);
+
+  // Maintain persistent session high-water marks so Peak never drops off when
+  // the 60s live sparkline window scrolls forward.
+  const currentDownPeak = available ? Math.max(peak(down), status.netIO.down) : 0;
+  const currentUpPeak = available ? Math.max(peak(up), status.netIO.up) : 0;
+  const [highWater, setHighWater] = useState({ down: 0, up: 0 });
+  const peakDown = Math.max(highWater.down, currentDownPeak);
+  const peakUp = Math.max(highWater.up, currentUpPeak);
+  if (peakDown > highWater.down || peakUp > highWater.up) {
+    setHighWater({ down: peakDown, up: peakUp });
+  }
 
   const referenceLines = useMemo(
     () =>
@@ -71,11 +82,15 @@ export default function ThroughputCard({
             </Tooltip>
           </div>
           <div className="ov-sub">
-            {`${t('pages.index.throughputSub')} · ${t('pages.index.peak')} ${
-              available
-                ? `↓ ${SizeFormatter.speedMbpsFormat(peak(liveDown))} · ↑ ${SizeFormatter.speedMbpsFormat(peak(liveUp))}`
-                : '—'
-            }`}
+            <span>{t('pages.index.throughputSub')}</span>
+            {' · '}
+            <span className="ov-peak-badge">
+              {`${t('pages.index.peak')} ${
+                available
+                  ? `↓ ${SizeFormatter.speedMbpsFormat(peakDown)} · ↑ ${SizeFormatter.speedMbpsFormat(peakUp)}`
+                  : '—'
+              }`}
+            </span>
           </div>
         </div>
         <div className="ov-wide-legend">

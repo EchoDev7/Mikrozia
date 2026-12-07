@@ -122,16 +122,101 @@ func realityCurveName(id tls.CurveID) string {
 	}
 }
 
-func filterUsableSANs(dnsNames []string) []string {
-	out := make([]string, 0, len(dnsNames))
-	for _, n := range dnsNames {
-		n = strings.TrimSpace(n)
+func isObscureRealitySAN(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if h == "" || strings.HasPrefix(h, "*.") {
+		return true
+	}
+	if strings.HasSuffix(h, ".cn") || strings.Contains(h, "-china.") || strings.Contains(h, "china-") {
+		return true
+	}
+	labels := strings.Split(h, ".")
+	if len(labels) < 2 {
+		return true
+	}
+	// Reject internal load-balancer / regional / numeric-prefix subdomains such as
+	// "1.aws-lbr.amazonaws.com", "aws-us-west-2.amazon.com", "origin.example.com".
+	obscureTokens := []string{
+		"-lbr", "lbr-", "elb", "alb", "us-east-", "us-west-", "eu-west-", "eu-central-",
+		"ap-south", "ap-northeast", "ap-southeast", "sa-east-", "ca-central-", "me-south-",
+		"af-south-", "cn-north-", "cn-northwest-", "internal", "intranet", "staging",
+		"canary", "sandbox", "origin", "localhost",
+	}
+	for i := 0; i < len(labels)-2; i++ {
+		lbl := labels[i]
+		if lbl == "" {
+			return true
+		}
+		allDigits := true
+		for j := 0; j < len(lbl); j++ {
+			if !isASCIIDigit(lbl[j]) {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return true
+		}
+		for _, tok := range obscureTokens {
+			if strings.Contains(lbl, tok) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func filterUsableSANs(dnsNames []string, preferredHost string) []string {
+	pref := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(preferredHost), "."))
+	seen := make(map[string]struct{}, len(dnsNames))
+	allUsable := make([]string, 0, len(dnsNames))
+	clean := make([]string, 0, len(dnsNames))
+	prefMatched := ""
+
+	for _, raw := range dnsNames {
+		n := strings.TrimSpace(raw)
 		if n == "" || strings.HasPrefix(n, "*.") {
 			continue
 		}
-		out = append(out, n)
+		lower := strings.ToLower(strings.TrimSuffix(n, "."))
+		if _, dup := seen[lower]; dup {
+			continue
+		}
+		seen[lower] = struct{}{}
+		allUsable = append(allUsable, n)
+		if pref != "" && lower == pref {
+			prefMatched = n
+			continue
+		}
+		if !isObscureRealitySAN(lower) {
+			clean = append(clean, n)
+		}
 	}
-	return out
+
+	if prefMatched != "" {
+		// Put the probed/preferred host first, and only keep a clean www.<pref>
+		// sibling if present (avoid polluting serverNames with unrelated SANs).
+		out := []string{prefMatched}
+		wwwPref := "www." + pref
+		if strings.HasPrefix(pref, "www.") {
+			wwwPref = strings.TrimPrefix(pref, "www.")
+		}
+		for _, c := range clean {
+			if strings.ToLower(strings.TrimSuffix(c, ".")) == wwwPref {
+				out = append(out, c)
+				break
+			}
+		}
+		return out
+	}
+
+	if len(clean) > 0 {
+		if len(clean) > 3 {
+			return clean[:3]
+		}
+		return clean
+	}
+	return allUsable
 }
 
 func firstUsableName(leaf *x509.Certificate) string {
@@ -280,7 +365,6 @@ func (s *ServerService) probeRealityAddr(dialHost string, port int, sni string, 
 			res.CertIssuer = leaf.Issuer.CommonName
 		}
 		res.NotAfter = leaf.NotAfter.UTC().Format(time.RFC3339)
-		res.ServerNames = filterUsableSANs(leaf.DNSNames)
 
 		if sni == "" {
 			if discovered := firstUsableName(leaf); discovered != "" {
@@ -289,6 +373,7 @@ func (s *ServerService) probeRealityAddr(dialHost string, port int, sni string, 
 				verifyHost = discovered
 			}
 		}
+		res.ServerNames = filterUsableSANs(leaf.DNSNames, verifyHost)
 
 		if verifyHost != "" {
 			opts := x509.VerifyOptions{Intermediates: x509.NewCertPool()}

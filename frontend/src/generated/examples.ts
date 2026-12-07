@@ -987,6 +987,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "enable": true,
     "id": 1,
     "listen": "",
+    "masqueServer": null,
     "mtprotoDomain": "",
     "network": "",
     "nodeAddress": "",
@@ -1028,6 +1029,15 @@ export const EXAMPLES: Record<string, unknown> = {
   "MLKEM768Response": {
     "client": "mlkem768-client",
     "seed": "mlkem768-seed"
+  },
+  "MasqueServerOption": {
+    "alpn": [
+      ""
+    ],
+    "fingerprint": "",
+    "mtu": 0,
+    "path": "",
+    "sni": ""
   },
   "Msg": {
     "msg": "",

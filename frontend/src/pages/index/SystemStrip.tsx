@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Card, Tag, Tooltip } from 'antd';
 import {
-  ClockCircleOutlined,
   CloudServerOutlined,
+  ContainerOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   GlobalOutlined,
@@ -53,6 +53,7 @@ export default function SystemStrip({
   return (
     <Card hoverable styles={{ body: { padding: 0 } }}>
       <div className="ov-strip-grid">
+        {/* Column 1: MikroTik / RouterOS */}
         <div className="ov-strip-cell">
           {onOpenRouterOS ? (
             <div
@@ -63,12 +64,12 @@ export default function SystemStrip({
               onKeyDown={activateOnKey(onOpenRouterOS)}
             >
               <CloudServerOutlined aria-hidden />
-              {t('pages.index.routerosNatHealth')}
+              {t('pages.index.stripMikrotik')}
             </div>
           ) : (
             <div className="ov-kicker ov-kicker-icon">
               <CloudServerOutlined aria-hidden />
-              {t('pages.index.routerosNatHealth')}
+              {t('pages.index.stripMikrotik')}
             </div>
           )}
           <div className="ov-strip-split" style={{ flexWrap: 'wrap' }}>
@@ -81,6 +82,7 @@ export default function SystemStrip({
                   : routerosStatus?.state === 'not_configured'
                     ? t('pages.index.routerosApiNotConfigured')
                     : '—'}
+                {hasRouterosUptime ? ` · ${TimeFormatter.formatSecond(routerosUptime)}` : ''}
               </div>
             </div>
             <span className="ov-strip-split-sep" />
@@ -119,42 +121,47 @@ export default function SystemStrip({
           </div>
         </div>
 
+        {/* Column 2: Container */}
         <div className="ov-strip-cell">
           <div className="ov-kicker ov-kicker-icon">
-            <ClockCircleOutlined aria-hidden />
-            {t('pages.index.uptime')}
+            <ContainerOutlined aria-hidden />
+            {t('pages.index.stripContainer')}
           </div>
-          <div className="ov-strip-split">
+          <div className="ov-strip-split" style={{ flexWrap: 'wrap' }}>
             <div>
-              <div className="ov-strip-sub">Xray</div>
+              <div className="ov-strip-sub">Xray {t('pages.index.uptime')}</div>
               <div className="ov-strip-value">
                 {TimeFormatter.formatSecond(status.appStats.uptime)}
               </div>
+              {!hasRouterosUptime && status.metricAvailable('uptime') && (
+                <div className="ov-mono ov-ip-v6">
+                  {status.resourceScope === 'container' ? 'CT' : 'OS'}:{' '}
+                  {TimeFormatter.formatSecond(status.uptime)}
+                </div>
+              )}
             </div>
-            <span className="ov-strip-split-sep" />
-            <div>
-              <div className="ov-strip-sub">
-                {hasRouterosUptime
-                  ? 'RouterOS'
-                  : status.resourceScope === 'container'
-                    ? 'CT'
-                    : 'OS'}
-              </div>
-              <div className="ov-strip-value">
-                {hasRouterosUptime
-                  ? TimeFormatter.formatSecond(routerosUptime)
-                  : status.metricAvailable('uptime')
-                    ? TimeFormatter.formatSecond(status.uptime)
-                    : '—'}
-              </div>
-            </div>
+            {(status.network?.containerIP || status.network?.containerGateway) && (
+              <>
+                <span className="ov-strip-split-sep" />
+                <div className={showIp ? '' : 'ip-hidden'}>
+                  <div className="ov-strip-sub">{t('pages.index.containerNetwork')}</div>
+                  <div className="ov-mono">{status.network.containerIP || '—'}</div>
+                  {status.network.containerGateway && (
+                    <div className="ov-mono ov-ip-v6">
+                      {t('pages.index.gateway')}: {status.network.containerGateway}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
+        {/* Column 3: Network (Public IP + RouterOS WAN directly underneath) */}
         <div className="ov-strip-cell">
           <div className="ov-kicker ov-kicker-icon">
             <GlobalOutlined aria-hidden />
-            {t('pages.index.ipAddresses')}
+            {t('pages.index.stripNetwork')}
             <Tooltip title={t('pages.index.toggleIpVisibility')}>
               {showIp ? (
                 <EyeOutlined
@@ -179,7 +186,7 @@ export default function SystemStrip({
           </div>
           <div
             className={`ov-strip-split${showIp ? '' : ' ip-hidden'}`}
-            style={{ flexWrap: 'wrap' }}
+            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}
           >
             <div>
               <div className="ov-strip-sub">{t('pages.index.publicIp')}</div>
@@ -188,33 +195,16 @@ export default function SystemStrip({
                 <div className="ov-mono ov-ip-v6">{status.publicIP.ipv6}</div>
               )}
             </div>
-            {(status.network?.containerIP || status.network?.containerGateway) && (
-              <>
-                <span className="ov-strip-split-sep" />
-                <div>
-                  <div className="ov-strip-sub">{t('pages.index.containerNetwork')}</div>
-                  <div className="ov-mono">{status.network.containerIP || '—'}</div>
-                  {status.network.containerGateway && (
-                    <div className="ov-mono ov-ip-v6">
-                      {t('pages.index.gateway')}: {status.network.containerGateway}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
             {(status.network?.routerWANGateway || status.network?.routerWANIface) && (
-              <>
-                <span className="ov-strip-split-sep" />
-                <div>
-                  <div className="ov-strip-sub">{t('pages.index.routerosWan')}</div>
-                  <div className="ov-mono">
-                    {status.network.routerWANGateway || status.network.routerWANIface}
-                  </div>
-                  {status.network.routerWANIface && status.network.routerWANGateway && (
-                    <div className="ov-mono ov-ip-v6">{status.network.routerWANIface}</div>
-                  )}
+              <div>
+                <div className="ov-strip-sub">{t('pages.index.routerosWan')}</div>
+                <div className="ov-mono">
+                  {status.network.routerWANGateway || status.network.routerWANIface}
+                  {status.network.routerWANIface && status.network.routerWANGateway
+                    ? ` · ${status.network.routerWANIface}`
+                    : ''}
                 </div>
-              </>
+              </div>
             )}
           </div>
         </div>

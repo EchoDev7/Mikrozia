@@ -22,6 +22,7 @@ import {
   isAmneziaWGClient,
 } from './amneziawgConfig';
 import { buildTuicClientConfig, findTuicInbound, isTuicClient } from './tuicConfig';
+import { buildMasqueClientConfig, findMasqueInbounds, isMasqueClient } from './masqueConfig';
 import { tunnelConfigEndpoints, tunnelEndpointLabel } from './tunnelEndpoints';
 import type { HostRecord } from '@/schemas/api/host';
 
@@ -377,12 +378,32 @@ function ClientQrModalContent({
     }));
   }, [client, tuicInbound, subSettings.publicHost, hosts]);
 
+  const masqueInbounds = useMemo(
+    () => findMasqueInbounds(client, inboundsById),
+    [client, inboundsById],
+  );
+  const masqueConfigs = useMemo(() => {
+    if (!client || !isMasqueClient(client)) return [];
+    const host = window.location.hostname;
+    const publicHost = subSettings.publicHost ?? '';
+    return masqueInbounds
+      .flatMap((ib) =>
+        tunnelConfigEndpoints(ib, hosts, host, publicHost).map((ep) => ({
+          inbound: ib,
+          endpoint: tunnelEndpointLabel(ep),
+          text: buildMasqueClientConfig(client, ib, host, publicHost, ep),
+        })),
+      )
+      .filter((c) => !!c.text);
+  }, [client, masqueInbounds, subSettings.publicHost, hosts]);
+
   const hasAnything =
     !!subLink ||
     !!subJsonLink ||
     wgConfigs.length > 0 ||
     awgConfigs.length > 0 ||
     tuicConfigs.length > 0 ||
+    masqueConfigs.length > 0 ||
     links.length > 0;
 
   // The reset runs during render so the effect only carries the request.
@@ -526,6 +547,29 @@ function ClientQrModalContent({
         ),
       });
     });
+    masqueConfigs.forEach(({ inbound, endpoint, text }) => {
+      const meta = formatTunnelConfigMeta(inbound, client?.email, masqueConfigs.length, endpoint);
+      const jsonFileName = meta.fileName.replace(/\.conf$/i, '.json');
+      out.push({
+        key: `masque-config-${inbound.id}-${endpoint}`,
+        label: (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Tag color="geekblue" style={{ margin: 0 }}>
+              {t('pages.clients.masqueConfig')}
+            </Tag>
+            {meta.label && <span style={{ opacity: 0.85, fontSize: 12 }}>{meta.label}</span>}
+          </span>
+        ),
+        children: (
+          <QrPanel
+            value={text}
+            remark={meta.qrRemark}
+            downloadName={jsonFileName}
+            showQr={UTF8_ENCODER.encode(text).byteLength <= HAPP_QR_MAX_BYTES}
+          />
+        ),
+      });
+    });
     return out;
   }, [
     subLink,
@@ -543,6 +587,7 @@ function ClientQrModalContent({
     regenerateHappLink,
     openHappSettings,
     tuicConfigs,
+    masqueConfigs,
     t,
   ]);
 

@@ -18,7 +18,9 @@ const (
 	routerOSNATHealthInterval = 15 * time.Second
 	routerOSStaleThreshold    = 30 * time.Second
 	routerOSHistoryMax        = 60
+	routerOSAvgSampleMax      = 450
 	routerOSHistoryWindow     = 15 * time.Minute
+	routerOSPeakWindow        = 24 * time.Hour
 )
 
 type routerOSCPUSample struct {
@@ -29,6 +31,16 @@ type routerOSCPUSample struct {
 type routerOSMemSample struct {
 	at      time.Time
 	percent float64
+}
+
+type routerOSCPUPeakBucket struct {
+	minute int64
+	peak   int
+}
+
+type routerOSMemPeakBucket struct {
+	minute int64
+	peak   float64
 }
 
 // RouterOSManagedNATHealth summarizes Managed NAT sync health between local
@@ -69,6 +81,8 @@ type RouterOSAPIService struct {
 	status          RouterOSAPIStatus
 	samples         []routerOSCPUSample
 	memSamples      []routerOSMemSample
+	cpuPeakBuckets  []routerOSCPUPeakBucket
+	memPeakBuckets  []routerOSMemPeakBucket
 	lastUptime      *int64
 	lastNATHealth   *RouterOSManagedNATHealth
 	nextNATHealthAt time.Time
@@ -90,6 +104,44 @@ func roundTenth(v float64) float64 {
 	return math.Round(v*10) / 10
 }
 
+func (s *RouterOSAPIService) recordCPUPeakLocked(at time.Time, load int) {
+	minute := at.Unix() / 60
+	cutoffMinute := at.Add(-routerOSPeakWindow).Unix() / 60
+	kept := s.cpuPeakBuckets[:0]
+	for _, b := range s.cpuPeakBuckets {
+		if b.minute >= cutoffMinute {
+			kept = append(kept, b)
+		}
+	}
+	s.cpuPeakBuckets = kept
+	if n := len(s.cpuPeakBuckets); n > 0 && s.cpuPeakBuckets[n-1].minute == minute {
+		if load > s.cpuPeakBuckets[n-1].peak {
+			s.cpuPeakBuckets[n-1].peak = load
+		}
+		return
+	}
+	s.cpuPeakBuckets = append(s.cpuPeakBuckets, routerOSCPUPeakBucket{minute: minute, peak: load})
+}
+
+func (s *RouterOSAPIService) recordMemPeakLocked(at time.Time, pct float64) {
+	minute := at.Unix() / 60
+	cutoffMinute := at.Add(-routerOSPeakWindow).Unix() / 60
+	kept := s.memPeakBuckets[:0]
+	for _, b := range s.memPeakBuckets {
+		if b.minute >= cutoffMinute {
+			kept = append(kept, b)
+		}
+	}
+	s.memPeakBuckets = kept
+	if n := len(s.memPeakBuckets); n > 0 && s.memPeakBuckets[n-1].minute == minute {
+		if pct > s.memPeakBuckets[n-1].peak {
+			s.memPeakBuckets[n-1].peak = pct
+		}
+		return
+	}
+	s.memPeakBuckets = append(s.memPeakBuckets, routerOSMemPeakBucket{minute: minute, peak: pct})
+}
+
 func (s *RouterOSAPIService) pruneAndSummarizeLocked(now time.Time) (*float64, *int, []int) {
 	cutoff := now.Add(-routerOSHistoryWindow)
 	kept := s.samples[:0]
@@ -99,21 +151,41 @@ func (s *RouterOSAPIService) pruneAndSummarizeLocked(now time.Time) (*float64, *
 		}
 	}
 	s.samples = kept
-	if len(s.samples) > routerOSHistoryMax {
-		s.samples = append([]routerOSCPUSample(nil), s.samples[len(s.samples)-routerOSHistoryMax:]...)
+	if len(s.samples) > routerOSAvgSampleMax {
+		s.samples = append([]routerOSCPUSample(nil), s.samples[len(s.samples)-routerOSAvgSampleMax:]...)
 	}
+	cutoffMinute := now.Add(-routerOSPeakWindow).Unix() / 60
+	keptPeaks := s.cpuPeakBuckets[:0]
+	for _, b := range s.cpuPeakBuckets {
+		if b.minute >= cutoffMinute {
+			keptPeaks = append(keptPeaks, b)
+		}
+	}
+	s.cpuPeakBuckets = keptPeaks
+
 	if len(s.samples) == 0 {
 		return nil, nil, []int{}
 	}
 	sum := 0
 	peak := s.samples[0].load
-	history := make([]int, len(s.samples))
-	for i, sample := range s.samples {
-		history[i] = sample.load
+	for _, sample := range s.samples {
 		sum += sample.load
 		if sample.load > peak {
 			peak = sample.load
 		}
+	}
+	for _, b := range s.cpuPeakBuckets {
+		if b.peak > peak {
+			peak = b.peak
+		}
+	}
+	histStart := 0
+	if len(s.samples) > routerOSHistoryMax {
+		histStart = len(s.samples) - routerOSHistoryMax
+	}
+	history := make([]int, len(s.samples)-histStart)
+	for i, sample := range s.samples[histStart:] {
+		history[i] = sample.load
 	}
 	avg := roundTenth(float64(sum) / float64(len(s.samples)))
 	return &avg, &peak, history
@@ -128,21 +200,41 @@ func (s *RouterOSAPIService) pruneAndSummarizeMemLocked(now time.Time) (*float64
 		}
 	}
 	s.memSamples = kept
-	if len(s.memSamples) > routerOSHistoryMax {
-		s.memSamples = append([]routerOSMemSample(nil), s.memSamples[len(s.memSamples)-routerOSHistoryMax:]...)
+	if len(s.memSamples) > routerOSAvgSampleMax {
+		s.memSamples = append([]routerOSMemSample(nil), s.memSamples[len(s.memSamples)-routerOSAvgSampleMax:]...)
 	}
+	cutoffMinute := now.Add(-routerOSPeakWindow).Unix() / 60
+	keptPeaks := s.memPeakBuckets[:0]
+	for _, b := range s.memPeakBuckets {
+		if b.minute >= cutoffMinute {
+			keptPeaks = append(keptPeaks, b)
+		}
+	}
+	s.memPeakBuckets = keptPeaks
+
 	if len(s.memSamples) == 0 {
 		return nil, nil, []float64{}
 	}
 	sum := 0.0
 	peak := s.memSamples[0].percent
-	history := make([]float64, len(s.memSamples))
-	for i, sample := range s.memSamples {
-		history[i] = sample.percent
+	for _, sample := range s.memSamples {
 		sum += sample.percent
 		if sample.percent > peak {
 			peak = sample.percent
 		}
+	}
+	for _, b := range s.memPeakBuckets {
+		if b.peak > peak {
+			peak = b.peak
+		}
+	}
+	histStart := 0
+	if len(s.memSamples) > routerOSHistoryMax {
+		histStart = len(s.memSamples) - routerOSHistoryMax
+	}
+	history := make([]float64, len(s.memSamples)-histStart)
+	for i, sample := range s.memSamples[histStart:] {
+		history[i] = sample.percent
 	}
 	avg := roundTenth(sum / float64(len(s.memSamples)))
 	peakRounded := roundTenth(peak)
@@ -353,6 +445,8 @@ func (s *RouterOSAPIService) Status() RouterOSAPIStatus {
 	if cfg.State != "connecting" {
 		s.samples = nil
 		s.memSamples = nil
+		s.cpuPeakBuckets = nil
+		s.memPeakBuckets = nil
 		s.lastUptime = nil
 		s.lastNATHealth = nil
 		s.nextNATHealthAt = time.Time{}
@@ -387,6 +481,8 @@ func (s *RouterOSAPIService) Status() RouterOSAPIStatus {
 			if currentCfg.State != "connecting" {
 				s.samples = nil
 				s.memSamples = nil
+				s.cpuPeakBuckets = nil
+				s.memPeakBuckets = nil
 				s.lastUptime = nil
 				s.lastNATHealth = nil
 				s.nextNATHealthAt = time.Time{}
@@ -398,6 +494,8 @@ func (s *RouterOSAPIService) Status() RouterOSAPIStatus {
 				if s.lastUptime != nil && snap.UptimeSeconds != nil && *snap.UptimeSeconds < *s.lastUptime {
 					s.samples = nil
 					s.memSamples = nil
+					s.cpuPeakBuckets = nil
+					s.memPeakBuckets = nil
 				}
 				var uptimePtr *int64
 				if snap.UptimeSeconds != nil {
@@ -418,6 +516,7 @@ func (s *RouterOSAPIService) Status() RouterOSAPIStatus {
 					natHealthCopy = &cp
 				}
 				s.samples = append(s.samples, routerOSCPUSample{at: doneAt, load: *snap.CPULoad})
+				s.recordCPUPeakLocked(doneAt, *snap.CPULoad)
 				avg, peak, history := s.pruneAndSummarizeLocked(doneAt)
 				loadVal := *snap.CPULoad
 				var cntPtr, freqPtr *int
@@ -440,6 +539,7 @@ func (s *RouterOSAPIService) Status() RouterOSAPIStatus {
 					memTotalPtr = &tot
 					memPctPtr = &pct
 					s.memSamples = append(s.memSamples, routerOSMemSample{at: doneAt, percent: pct})
+					s.recordMemPeakLocked(doneAt, pct)
 				}
 				memAvg, memPeak, memHistory := s.pruneAndSummarizeMemLocked(doneAt)
 

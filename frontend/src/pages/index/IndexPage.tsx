@@ -358,11 +358,11 @@ export default function IndexPage() {
                           : '—';
                       const rosFootLeft =
                         rosValid && ros.cpuAvg != null
-                          ? `${t('pages.index.avg')} ${ros.cpuAvg.toFixed(0)}%`
+                          ? `${t('pages.index.avg15m')} ${ros.cpuAvg.toFixed(0)}%`
                           : '—';
                       const rosFootRight =
                         rosValid && ros.cpuPeak != null
-                          ? `${t('pages.index.peak')} ${ros.cpuPeak}%`
+                          ? `${t('pages.index.peak24h')} ${ros.cpuPeak}%`
                           : '—';
                       const rosSeries = rosValid ? (ros.cpuHistory ?? []) : [];
                       const containerCpuValue =
@@ -418,11 +418,11 @@ export default function IndexPage() {
                         : '—';
                       const rosMemFootLeft =
                         rosMemValid && ros.memAvg != null
-                          ? `${t('pages.index.avg')} ${ros.memAvg.toFixed(0)}%`
+                          ? `${t('pages.index.avg15m')} ${ros.memAvg.toFixed(0)}%`
                           : '—';
                       const rosMemFootRight =
                         rosMemValid && ros.memPeak != null
-                          ? `${t('pages.index.peak')} ${ros.memPeak.toFixed(0)}%`
+                          ? `${t('pages.index.peak24h')} ${ros.memPeak.toFixed(0)}%`
                           : '—';
                       const rosMemSeries = rosMemValid ? (ros.memHistory ?? []) : [];
                       const cm = status.containerMem;

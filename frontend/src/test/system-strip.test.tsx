@@ -11,12 +11,18 @@ afterEach(() => {
 });
 
 describe('SystemStrip', () => {
-  it('renders RouterOS health, Uptime and IP Addresses without Panel RAM or Threads', () => {
+  it('renders MikroTik, Container and Network columns without Panel RAM or Threads', () => {
     const status = new Status({
       resourceScope: 'container',
       uptime: 14400,
       appStats: { mem: 125829120, threads: 32, uptime: 95 },
       publicIP: { ipv4: '203.0.113.10', ipv6: '2001:db8::10' },
+      network: {
+        containerIP: '172.16.10.2',
+        containerGateway: '172.16.10.1',
+        routerWANGateway: '203.0.113.1',
+        routerWANIface: 'ether1',
+      },
     });
     const onToggleIp = vi.fn();
 
@@ -25,15 +31,18 @@ describe('SystemStrip', () => {
     );
 
     const cells = container.querySelectorAll('.ov-strip-cell');
-    // RouterOS & NAT Health, Uptime, IP Addresses.
+    // MikroTik, Container, Network.
     expect(cells).toHaveLength(3);
 
-    expect(screen.getByText('Uptime')).toBeInTheDocument();
-    expect(screen.getByText('Xray')).toBeInTheDocument();
-    expect(screen.getByText('CT')).toBeInTheDocument();
-    expect(screen.getByText('IP Addresses')).toBeInTheDocument();
+    expect(screen.getByText('MikroTik')).toBeInTheDocument();
+    expect(screen.getAllByText('Container').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Network')).toBeInTheDocument();
+    expect(screen.getByText(/Xray Uptime/i)).toBeInTheDocument();
+    expect(screen.getByText(/CT:/)).toBeInTheDocument();
+    expect(screen.getByText('172.16.10.2')).toBeInTheDocument();
     expect(screen.getByText('203.0.113.10')).toBeInTheDocument();
     expect(screen.getByText('2001:db8::10')).toBeInTheDocument();
+    expect(screen.getByText('203.0.113.1 · ether1')).toBeInTheDocument();
 
     expect(screen.queryByText('Panel')).toBeNull();
     expect(screen.queryByText('Threads')).toBeNull();

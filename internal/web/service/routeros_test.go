@@ -206,9 +206,9 @@ func TestRouterOSStatusHistoryCapAndSlidingWindow(t *testing.T) {
 			load: i,
 		})
 	}
-	// At t + 700s (all 70 samples within 15m=900s), cap at 60 keeps samples 11..70.
+	// At t + 700s (all 70 samples within 15m=900s), sparkline caps at 60 (11..70) while 15m avg covers all 70 samples (35.5).
 	avg, peak, hist := s.pruneAndSummarizeLocked(now.Add(700 * time.Second))
-	if len(hist) != 60 || hist[0] != 11 || hist[59] != 70 || *peak != 70 || *avg != 40.5 {
+	if len(hist) != 60 || hist[0] != 11 || hist[59] != 70 || *peak != 70 || *avg != 35.5 {
 		t.Fatalf("cap 60 failed: len=%d first=%d last=%d peak=%v avg=%v", len(hist), hist[0], hist[len(hist)-1], peak, avg)
 	}
 	// Advance to t + 1400s (cutoff = t + 500s -> keeps samples 50..70, 21 samples).

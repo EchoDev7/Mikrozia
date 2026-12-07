@@ -2100,7 +2100,12 @@ func applyShareRealityParams(stream map[string]any, params map[string]string, cl
 	if realitySetting != nil {
 		if sniValue, ok := searchKey(realitySetting, "serverNames"); ok {
 			if sNames, _ := sniValue.([]any); len(sNames) > 0 {
-				params["sni"], _ = sNames[random.Num(len(sNames))].(string)
+				for _, raw := range sNames {
+					if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+						params["sni"] = strings.TrimSpace(s)
+						break
+					}
+				}
 			}
 		}
 		if pbkValue, ok := searchKey(realitySettings, "publicKey"); ok {

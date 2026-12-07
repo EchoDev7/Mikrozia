@@ -936,10 +936,14 @@ func (s *SubJsonService) realityData(rData map[string]any, clientKey string) map
 		rltyData["shortId"] = ""
 	}
 	serverNames, ok := rData["serverNames"].([]any)
+	rltyData["serverName"] = ""
 	if ok && len(serverNames) > 0 {
-		rltyData["serverName"], _ = serverNames[random.Num(len(serverNames))].(string)
-	} else {
-		rltyData["serverName"] = ""
+		for _, raw := range serverNames {
+			if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+				rltyData["serverName"] = strings.TrimSpace(s)
+				break
+			}
+		}
 	}
 
 	return rltyData

@@ -21,6 +21,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/web/service"
 )
@@ -374,12 +375,14 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.HEAD(":subid", a.subs)
 	gLink.GET(":subid/hwid-status", a.hwidStatus)
 	gLink.HEAD(":subid/hwid-status", a.hwidStatus)
-	if a.jsonEnabled {
+	jsonRouteRegistered := false
+	if a.subJsonPath != "" && !sameSubscriptionPath(a.subJsonPath, a.subPath) {
 		gJson := g.Group(a.subJsonPath, setNoCacheHeaders)
 		gJson.GET(":subid", a.subJsons)
 		gJson.HEAD(":subid", a.subJsons)
+		jsonRouteRegistered = true
 	}
-	if a.clashEnabled {
+	if a.subClashPath != "" && !sameSubscriptionPath(a.subClashPath, a.subPath) && (!jsonRouteRegistered || !sameSubscriptionPath(a.subClashPath, a.subJsonPath)) {
 		gClash := g.Group(a.subClashPath, setNoCacheHeaders)
 		gClash.GET(":subid", a.subClashs)
 		gClash.HEAD(":subid", a.subClashs)
@@ -410,10 +413,10 @@ func (a *SUBController) configuredSubscriptionPathOwner(candidate string) string
 	if sameSubscriptionPath(candidate, a.subPath) {
 		return "raw subscription"
 	}
-	if a.jsonEnabled && sameSubscriptionPath(candidate, a.subJsonPath) {
+	if a.subJsonPath != "" && sameSubscriptionPath(candidate, a.subJsonPath) {
 		return "JSON subscription"
 	}
-	if a.clashEnabled && sameSubscriptionPath(candidate, a.subClashPath) {
+	if a.subClashPath != "" && sameSubscriptionPath(candidate, a.subClashPath) {
 		return "Clash subscription"
 	}
 	return ""
@@ -500,6 +503,58 @@ func dedupeEmails(emails []string) []string {
 	return out
 }
 
+// effectiveClashAutoDetect returns the live Clash auto-detect and enabled flags.
+// If they were already true at startup, it returns immediately; otherwise it
+// checks persisted settings so auto-enabling Clash on inbound creation takes
+// effect without a panel restart.
+func (a *SUBController) effectiveClashAutoDetect() (bool, bool) {
+	if a.subClashAutoDetect && a.clashEnabled {
+		return true, true
+	}
+	if database.GetDB() == nil {
+		return a.subClashAutoDetect, a.clashEnabled
+	}
+	var ss service.SettingService
+	enabled := a.clashEnabled
+	if !enabled {
+		if v, err := ss.GetSubClashEnable(); err == nil && v {
+			enabled = true
+		}
+	}
+	autoDetect := a.subClashAutoDetect
+	if !autoDetect {
+		if v, err := ss.GetSubClashAutoDetect(); err == nil && v {
+			autoDetect = true
+		}
+	}
+	return autoDetect, enabled
+}
+
+// effectiveJsonAutoDetect mirrors effectiveClashAutoDetect for Xray JSON
+// subscription auto-detection (e.g., auto-enabled when creating a MASQUE inbound).
+func (a *SUBController) effectiveJsonAutoDetect() (bool, bool) {
+	if a.jsonAutoDetect && a.jsonEnabled {
+		return true, true
+	}
+	if database.GetDB() == nil {
+		return a.jsonAutoDetect, a.jsonEnabled
+	}
+	var ss service.SettingService
+	enabled := a.jsonEnabled
+	if !enabled {
+		if v, err := ss.GetSubJsonEnable(); err == nil && v {
+			enabled = true
+		}
+	}
+	autoDetect := a.jsonAutoDetect
+	if !autoDetect {
+		if v, err := ss.GetSubJsonAutoDetect(); err == nil && v {
+			autoDetect = true
+		}
+	}
+	return autoDetect, enabled
+}
+
 // subs handles HTTP requests for subscription links, returning either HTML page or base64-encoded subscription data.
 func (a *SUBController) subs(c *gin.Context) {
 	userAgent := c.GetHeader("User-Agent")
@@ -511,10 +566,12 @@ func (a *SUBController) subs(c *gin.Context) {
 		logSubscriptionRoute(userAgent, "html")
 		return
 	}
+	clashAutoDetect, clashEnabled := a.effectiveClashAutoDetect()
+	jsonAutoDetect, jsonEnabled := a.effectiveJsonAutoDetect()
 	format := hwidLinks
-	if shouldAutoServeClash(a.subClashAutoDetect, a.clashEnabled, false, userAgent, a.clashUserAgent) {
+	if shouldAutoServeClash(clashAutoDetect, clashEnabled, false, userAgent, a.clashUserAgent) {
 		format = hwidClash
-	} else if shouldAutoServeJson(a.jsonAutoDetect, a.jsonEnabled, false, userAgent, a.jsonUserAgent) {
+	} else if shouldAutoServeJson(jsonAutoDetect, jsonEnabled, false, userAgent, a.jsonUserAgent) {
 		format = hwidJSONArray
 	}
 	if !a.enforceHwid(c, format) {
@@ -525,7 +582,7 @@ func (a *SUBController) subs(c *gin.Context) {
 		logSubscriptionRoute(userAgent, "clash")
 		return
 	}
-	if shouldAutoServeJson(a.jsonAutoDetect, a.jsonEnabled, false, userAgent, a.jsonUserAgent) && a.serveJsonBody(c, true, "application/json; charset=utf-8", false) {
+	if shouldAutoServeJson(jsonAutoDetect, jsonEnabled, false, userAgent, a.jsonUserAgent) && a.serveJsonBody(c, true, "application/json; charset=utf-8", false) {
 		a.recordSubscriptionFetch(c)
 		logSubscriptionRoute(userAgent, "json")
 		return
@@ -850,6 +907,10 @@ func (a *SUBController) loadSubTemplate(themeDir string) (*template.Template, er
 // subJsons handles HTTP requests for JSON subscription configurations. The
 // device limit is enforced on every body route, ?view=raw included (#GHSA-7ww3).
 func (a *SUBController) subJsons(c *gin.Context) {
+	if _, enabled := a.effectiveJsonAutoDetect(); !enabled {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	if strings.EqualFold(c.Query("view"), "raw") {
 		if !a.enforceHwid(c, hwidJSON) {
 			return
@@ -912,6 +973,10 @@ func (a *SUBController) subClashLegacy(c *gin.Context) {
 }
 
 func (a *SUBController) subClash(c *gin.Context, legacy bool) {
+	if _, enabled := a.effectiveClashAutoDetect(); !enabled {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	if strings.EqualFold(c.Query("view"), "raw") {
 		if !a.enforceHwid(c, hwidClash) {
 			return

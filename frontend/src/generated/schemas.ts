@@ -3795,6 +3795,14 @@ export const SCHEMAS: Record<string, unknown> = {
       "listen": {
         "type": "string"
       },
+      "masqueServer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MasqueServerOption"
+          }
+        ],
+        "nullable": true
+      },
       "mtprotoDomain": {
         "type": "string"
       },
@@ -3982,6 +3990,30 @@ export const SCHEMAS: Record<string, unknown> = {
       "client",
       "seed"
     ],
+    "type": "object"
+  },
+  "MasqueServerOption": {
+    "description": "MasqueServerOption carries the client-relevant fields of a MASQUE inbound so\nthe clients QR modal can build a downloadable/copyable Xray-core JSON config\nwithout an extra round trip.",
+    "properties": {
+      "alpn": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "fingerprint": {
+        "type": "string"
+      },
+      "mtu": {
+        "type": "integer"
+      },
+      "path": {
+        "type": "string"
+      },
+      "sni": {
+        "type": "string"
+      }
+    },
     "type": "object"
   },
   "Msg": {

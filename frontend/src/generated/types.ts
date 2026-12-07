@@ -871,6 +871,7 @@ export interface InboundOption {
   enable: boolean;
   id: number;
   listen?: string;
+  masqueServer?: MasqueServerOption | null;
   mtprotoDomain?: string;
   network?: string;
   nodeAddress?: string;
@@ -916,6 +917,14 @@ export interface MLDSA65Response {
 export interface MLKEM768Response {
   client: string;
   seed: string;
+}
+
+export interface MasqueServerOption {
+  alpn?: string[];
+  fingerprint?: string;
+  mtu?: number;
+  path?: string;
+  sni?: string;
 }
 
 export interface Msg {

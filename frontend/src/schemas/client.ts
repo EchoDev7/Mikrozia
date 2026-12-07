@@ -122,6 +122,18 @@ export const TuicServerOptionSchema = z
 
 export type TuicServerOption = z.infer<typeof TuicServerOptionSchema>;
 
+export const MasqueServerOptionSchema = z
+  .object({
+    path: z.string().optional(),
+    sni: z.string().optional(),
+    alpn: z.array(z.string()).optional(),
+    fingerprint: z.string().optional(),
+    mtu: z.number().optional(),
+  })
+  .loose();
+
+export type MasqueServerOption = z.infer<typeof MasqueServerOptionSchema>;
+
 export const InboundOptionSchema = z
   .object({
     id: z.number(),
@@ -138,6 +150,7 @@ export const InboundOptionSchema = z
     wgDns: z.string().optional(),
     awgServer: AwgServerOptionSchema.nullable().optional(),
     tuicServer: TuicServerOptionSchema.nullable().optional(),
+    masqueServer: MasqueServerOptionSchema.nullable().optional(),
     mtprotoDomain: z.string().optional(),
     // Hosting node id; absent/null for this panel's own inbounds (#4997).
     nodeId: z.number().nullable().optional(),

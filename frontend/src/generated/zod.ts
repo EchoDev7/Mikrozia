@@ -932,6 +932,7 @@ export const InboundOptionSchema = z.object({
   enable: z.boolean(),
   id: z.number().int(),
   listen: z.string().optional(),
+  masqueServer: z.lazy(() => MasqueServerOptionSchema).nullable().optional(),
   mtprotoDomain: z.string().optional(),
   network: z.string().optional(),
   nodeAddress: z.string().optional(),
@@ -983,6 +984,15 @@ export const MLKEM768ResponseSchema = z.object({
   seed: z.string(),
 });
 export type MLKEM768Response = z.infer<typeof MLKEM768ResponseSchema>;
+
+export const MasqueServerOptionSchema = z.object({
+  alpn: z.array(z.string()).optional(),
+  fingerprint: z.string().optional(),
+  mtu: z.number().int().optional(),
+  path: z.string().optional(),
+  sni: z.string().optional(),
+});
+export type MasqueServerOption = z.infer<typeof MasqueServerOptionSchema>;
 
 export const MsgSchema = z.object({
   msg: z.string(),

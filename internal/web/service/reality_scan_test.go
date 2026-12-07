@@ -40,7 +40,7 @@ func TestRealityCurveName(t *testing.T) {
 }
 
 func TestFilterUsableSANs(t *testing.T) {
-	got := filterUsableSANs([]string{"example.com", "*.example.com", "", " a.com "})
+	got := filterUsableSANs([]string{"example.com", "*.example.com", "", " a.com "}, "")
 	want := []string{"example.com", "a.com"}
 	if len(got) != len(want) {
 		t.Fatalf("filterUsableSANs = %v, want %v", got, want)
@@ -434,4 +434,44 @@ func TestDiscoverBestRealityTargetsSubnetAndFallback(t *testing.T) {
 			t.Fatalf("expected fastest fallback candidate dl.google.com:443 first, got %v", res.Candidates)
 		}
 	})
+}
+
+func TestFilterUsableSANsPrioritizesPreferredAndDropsObscure(t *testing.T) {
+	awsCertSANs := []string{
+		"*.aws.amazon.com",
+		"1.aws-lbr.amazonaws.com",
+		"aws-us-west-2.amazon.com",
+		"amazonaws-china.com",
+		"www.amazonaws-china.com",
+		"aws.amazon.com",
+		"www.aws.amazon.com",
+		"aws-us-east-1.amazon.com",
+	}
+
+	got := filterUsableSANs(awsCertSANs, "aws.amazon.com")
+	if len(got) != 2 || got[0] != "aws.amazon.com" || got[1] != "www.aws.amazon.com" {
+		t.Fatalf("preferred host should come first with only clean www sibling, got %v", got)
+	}
+
+	gotNoPref := filterUsableSANs(awsCertSANs, "")
+	for _, s := range gotNoPref {
+		if s == "1.aws-lbr.amazonaws.com" || s == "amazonaws-china.com" || s == "aws-us-west-2.amazon.com" {
+			t.Fatalf("obscure SAN %q should have been filtered out, got %v", s, gotNoPref)
+		}
+	}
+	if len(gotNoPref) == 0 || gotNoPref[0] != "aws.amazon.com" {
+		t.Fatalf("expected clean SAN aws.amazon.com first without preference, got %v", gotNoPref)
+	}
+
+	// Fallback when a certificate only contains obscure/numeric SANs: never return empty.
+	onlyObscure := filterUsableSANs([]string{"1.origin.example.com"}, "")
+	if len(onlyObscure) != 1 || onlyObscure[0] != "1.origin.example.com" {
+		t.Fatalf("expected fallback to usable SANs when all are obscure, got %v", onlyObscure)
+	}
+}
+
+func TestDefaultXrayConfigDirectOutboundUsesIPv4v6(t *testing.T) {
+	if !strings.Contains(xrayTemplateConfig, `"domainStrategy": "UseIPv4v6"`) {
+		t.Fatalf("expected default direct outbound in config.json to set sockopt domainStrategy UseIPv4v6")
+	}
 }

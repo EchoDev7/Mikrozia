@@ -36,6 +36,11 @@
           { "action": "allow" }
         ]
       },
+      "streamSettings": {
+        "sockopt": {
+          "domainStrategy": "UseIPv4v6"
+        }
+      },
       "tag": "direct"
     },
     {
