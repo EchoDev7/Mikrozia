@@ -754,7 +754,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 	if err != nil {
 		return nil, err
 	}
-	s.applyIspHealthSort(inbounds)
+	inbounds = s.applyIspHealthSort(inbounds)
 	if err := s.loadSubscriptionHosts(inbounds); err != nil {
 		return nil, err
 	}

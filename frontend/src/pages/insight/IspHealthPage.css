@@ -35,7 +35,7 @@
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--ant-color-border-secondary, rgba(148, 163, 184, 0.2));
-  background: var(--ant-color-bg-container, #fff);
+  background: var(--ant-color-bg-container, transparent);
 }
 
 .isp-kpi-label {
@@ -47,6 +47,7 @@
 .isp-kpi-value {
   font-size: 22px;
   font-weight: 700;
+  color: var(--ant-color-text, inherit);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -70,7 +71,7 @@
   overflow-x: auto;
   border-radius: 10px;
   border: 1px solid var(--ant-color-border-secondary, rgba(148, 163, 184, 0.22));
-  background: var(--ant-color-bg-container, #fff);
+  background: var(--ant-color-bg-container, transparent);
 }
 
 .isp-matrix-table {
@@ -103,7 +104,7 @@
   inset-inline-start: 0;
   z-index: 1;
   min-width: 210px;
-  background: var(--ant-color-bg-container, #fff);
+  background: var(--ant-color-bg-container, inherit);
 }
 
 .isp-matrix-table thead .isp-matrix-sticky {

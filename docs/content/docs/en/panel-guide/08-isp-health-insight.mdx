@@ -1,0 +1,29 @@
+---
+title: ISP Health & Mikrozia Insight
+description: Monitor real-time ISP × Inbound connection health, synthesize stable config blueprints, detect probing/UDP whitelisting, and automate ISP-aware subscription sorting.
+---
+
+# ISP Health & Mikrozia Insight
+
+**Mikrozia Insight** (`/panel/isp-health`) correlates passive network telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded AmneziaWG) to show which protocols, ports, and servers perform best for each subscriber ISP.
+
+## Telemetry Sources
+
+- **MikroTik RouterOS Conntrack (read-only):** Detects UDP blackholing (`!seen-reply`), TCP SYN drops, DPI early resets, and bandwidth throttling without modifying RouterOS firewall rules.
+- **Linux Socket / Conntrack Fallback:** Automatically reads `/proc/net/nf_conntrack` and `/proc/net/tcp{,6}` on non-MikroTik Docker/VPS remote nodes.
+- **Xray Live Sessions & AmneziaWG Peers:** Correlates online client IPs against live Conntrack ports for exact per-inbound attribution, plus native AmneziaWG handshake and Rx/Tx health.
+- **Subscription Fetch Telemetry:** Tracks client apps (`Happ`, `v2rayNG`, `Streisand`, `Clash`, etc.) and rapid repeated subscription refreshes.
+- **Auto-Updating ASN Database:** Automatically caches `ip2asn-v4.tsv.gz` on `/etc/x-ui/geodata/` with a non-blocking RIPEstat `/24` fallback cache.
+
+## Tabs & Controls
+
+1. **Health Matrix:** Interactive ISP × Inbound heatmap. Click any cell to inspect its **24h/7d hourly trend chart**, pass/drop metrics, and **recent users, IPs, client apps, and failure signals**.
+2. **Smart Config Blueprints:** Synthesizes the highest-scoring protocol, port, transport, security/SNI, and node combination overall and per ISP, with a **1-Click Create Inbound** modal.
+3. **Probing Radar & Alerts:** Surfaces pre-block probing bursts, **UDP/QUIC protocol whitelisting blocks**, **speed throttling**, **ISP-wide outages vs. single-node blocks**, and **Master ↔ Remote Nodes link health**.
+
+## Automation Controls
+
+- **ISP-Aware Subscription Sorting:** Enable **Host Sort Mode → ISP Health** in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots) so subscribers automatically receive their healthiest configs first.
+- **Preview Sub Order:** Simulate the exact subscription ranking for any observed ISP directly from the Insight header.
+- **Auto-Quarantine Blocked:** Optionally hides confirmed-blocked inbounds for that specific ISP while always keeping at least one fallback inbound.
+- **Telegram Smart Alerts:** Sends cooldown-protected (30-minute) Telegram notifications to admins for critical ISP blocks, UDP whitelisting events, and high-risk probing bursts.

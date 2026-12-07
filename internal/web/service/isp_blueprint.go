@@ -84,16 +84,18 @@ type IspBlueprintResponse struct {
 
 // ApplyBlueprintRequest is accepted by POST /panel/api/insight/apply-blueprint.
 type ApplyBlueprintRequest struct {
-	Spec BlueprintSpec `json:"spec"`
+	Spec      BlueprintSpec `json:"spec"`
+	GroupName string        `json:"groupName,omitempty"`
 }
 
 // ApplyBlueprintResult is returned after creating a new inbound from a blueprint.
 type ApplyBlueprintResult struct {
-	InboundId int    `json:"inboundId"`
-	Remark    string `json:"remark"`
-	Port      int    `json:"port"`
-	Protocol  string `json:"protocol"`
-	NodeId    int    `json:"nodeId"`
+	InboundId       int    `json:"inboundId"`
+	Remark          string `json:"remark"`
+	Port            int    `json:"port"`
+	Protocol        string `json:"protocol"`
+	NodeId          int    `json:"nodeId"`
+	AttachedClients int    `json:"attachedClients"`
 }
 
 type richInboundProfile struct {
@@ -457,11 +459,11 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		}
 		reasonsFa := []string{
 			fmt.Sprintf(
-				"بالاترین امتیاز واقعی: %d از ۱۰۰ (نرخ موفقیت %d%% در %d نمونه روی نود %s).",
+				"بالاترین امتیاز واقعی: %d از ۱۰۰ (نرخ موفقیت %d%% در %d نمونه روی نود \u2066%s\u2069).",
 				best.sc.Score, int(best.sc.PassRate), best.agg.samples, spec.NodeName,
 			),
 			fmt.Sprintf(
-				"ترکیب برنده: %s / %s / %s روی پورت %d/%s (بی‌پاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
+				"ترکیب برنده: \u2066%s / %s / %s\u2069 روی پورت \u2066%d/%s\u2069 (بی‌پاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
 				strings.ToUpper(spec.Protocol), strings.ToUpper(spec.Transport), strings.ToUpper(spec.Security),
 				spec.Port, strings.ToUpper(spec.NetProto), best.sc.UnrepliedRate, best.agg.switchAway,
 			),
@@ -501,7 +503,10 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		}
 	}
 
-	resp := &IspBlueprintResponse{Hours: hours}
+	resp := &IspBlueprintResponse{
+		Hours:      hours,
+		Blueprints: make([]ConfigBlueprint, 0),
+	}
 	resp.Dimensions.Protocols = rankDim(dimProto)
 	resp.Dimensions.Ports = rankDim(dimPort)
 	resp.Dimensions.Transports = rankDim(dimTransport)
@@ -712,9 +717,30 @@ func (s *IspHealthService) ApplyBlueprint(req ApplyBlueprintRequest) (*ApplyBlue
 	inbound.StreamSettings = string(rawStream)
 
 	inboundSvc := InboundService{}
-	created, _, err := inboundSvc.AddInbound(inbound)
+	created, needRestart, err := inboundSvc.AddInbound(inbound)
 	if err != nil {
 		return nil, err
+	}
+
+	attached := 0
+	if groupName := strings.TrimSpace(req.GroupName); groupName != "" {
+		db := database.GetDB()
+		var members []model.ClientRecord
+		if db != nil && db.Where("group_name = ?", groupName).Find(&members).Error == nil {
+			clientSvc := ClientService{}
+			for _, m := range members {
+				if restart, aErr := clientSvc.Attach(&inboundSvc, m.Id, []int{created.Id}); aErr == nil {
+					attached++
+					if restart {
+						needRestart = true
+					}
+				}
+			}
+		}
+	}
+
+	if needRestart {
+		(&XrayService{}).SetToNeedRestart()
 	}
 
 	nodeId := 0
@@ -722,10 +748,11 @@ func (s *IspHealthService) ApplyBlueprint(req ApplyBlueprintRequest) (*ApplyBlue
 		nodeId = *created.NodeID
 	}
 	return &ApplyBlueprintResult{
-		InboundId: created.Id,
-		Remark:    created.Remark,
-		Port:      created.Port,
-		Protocol:  string(created.Protocol),
-		NodeId:    nodeId,
+		InboundId:       created.Id,
+		Remark:          created.Remark,
+		Port:            created.Port,
+		Protocol:        string(created.Protocol),
+		NodeId:          nodeId,
+		AttachedClients: attached,
 	}, nil
 }

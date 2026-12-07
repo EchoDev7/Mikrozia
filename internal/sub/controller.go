@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/echodev7/mikrozia/v3/internal/database"
+	"github.com/echodev7/mikrozia/v3/internal/insight"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/web/service"
 )
@@ -637,8 +638,16 @@ func (a *SUBController) recordSubscriptionFetch(c *gin.Context) {
 	if c.Request == nil || c.Request.Method != http.MethodGet || c.Writer.Status() != http.StatusOK {
 		return
 	}
-	if err := a.subService.RecordSubscriptionFetch(c.Param("subid")); err != nil {
+	subId := c.Param("subid")
+	if err := a.subService.RecordSubscriptionFetch(subId); err != nil {
 		logger.Warning("Failed to record subscription fetch:", err)
+	}
+	clientIP := strings.TrimSpace(c.ClientIP())
+	if clientIP != "" {
+		isp := insight.DefaultResolver().Lookup(clientIP)
+		if isp.LineType != "private" {
+			insight.DefaultEventStore().ObserveSubFetch(clientIP, subId, c.Request.UserAgent(), isp, time.Now())
+		}
 	}
 }
 

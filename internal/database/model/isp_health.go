@@ -38,3 +38,27 @@ type IspHealthBucket struct {
 func (IspHealthBucket) TableName() string {
 	return "isp_health_buckets"
 }
+
+// IspHealthEvent persists recent 24h per-user/IP/app telemetry signals so
+// Mikrozia Insight drill-down tables survive container restarts and upgrades.
+type IspHealthEvent struct {
+	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Timestamp   int64  `json:"timestamp" gorm:"index:idx_isp_event_ts"`
+	NodeId      int    `json:"nodeId" gorm:"index:idx_isp_event_lookup"`
+	NodeName    string `json:"nodeName" gorm:"size:128"`
+	InboundId   int    `json:"inboundId" gorm:"index:idx_isp_event_lookup"`
+	Port        int    `json:"port"`
+	Protocol    string `json:"protocol" gorm:"size:32"`
+	Asn         int    `json:"asn" gorm:"index:idx_isp_event_lookup"`
+	IspName     string `json:"ispName" gorm:"size:128"`
+	ClientEmail string `json:"clientEmail" gorm:"size:128"`
+	ClientIp    string `json:"clientIp" gorm:"size:64"`
+	ClientApp   string `json:"clientApp" gorm:"size:64"`
+	Signal      string `json:"signal" gorm:"size:32"`
+	Detail      string `json:"detail" gorm:"size:255"`
+	Bytes       int64  `json:"bytes"`
+}
+
+func (IspHealthEvent) TableName() string {
+	return "isp_health_events"
+}

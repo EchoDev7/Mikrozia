@@ -11,9 +11,11 @@ import (
 )
 
 const (
-	ispSortWindowHours     = 24
-	ispRecommendMinScore   = 65
-	ispRecommendMinSamples = 3
+	ispSortWindowHours         = 24
+	ispRecommendMinScore       = 65
+	ispRecommendMinSamples     = 3
+	ispQuarantineMaxScore      = 20
+	ispQuarantineMinConfidence = 50
 )
 
 // SetClientIP attaches the requesting subscriber's IP address to this
@@ -27,23 +29,25 @@ func (s *SubService) SetClientIP(ip string) {
 // 24h composite health scores from isp_health_buckets for that operator, sets
 // s.detectedISP and s.ispBestRemark for the Subscription Page, and — when
 // subHostSortMode == "isp-health" — stably reorders inbounds so the healthiest
-// configs for this operator appear first (never removing any config).
-func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) {
+// configs for this operator appear first. When subIspAutoQuarantine is enabled,
+// confirmed-blocked inbounds (score < 20, confidence >= 50%) are temporarily
+// omitted for that ISP while always preserving at least 1 fallback inbound.
+func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbound {
 	s.detectedISP = insight.ISPInfo{}
 	s.ispBestRemark = ""
 	if s.clientIP == "" || len(inbounds) == 0 {
-		return
+		return inbounds
 	}
 
 	isp := insight.DefaultResolver().Lookup(s.clientIP)
 	if isp.LineType == "private" || (isp.ASN == 0 && isp.Name == "") {
-		return
+		return inbounds
 	}
 	s.detectedISP = isp
 
 	db := database.GetDB()
 	if db == nil {
-		return
+		return inbounds
 	}
 	cutoff := ((time.Now().Unix() / 3600) - ispSortWindowHours) * 3600
 	var buckets []model.IspHealthBucket
@@ -54,7 +58,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) {
 		query = query.Where("isp_name = ?", isp.Name)
 	}
 	if err := query.Find(&buckets).Error; err != nil || len(buckets) == 0 {
-		return
+		return inbounds
 	}
 
 	type aggKey struct {
@@ -161,7 +165,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) {
 	s.ispBestRemark = bestRemark
 
 	if !s.ispHealthSort || len(hasScore) == 0 {
-		return
+		return inbounds
 	}
 
 	sort.SliceStable(inbounds, func(i, j int) bool {
@@ -175,4 +179,22 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) {
 		}
 		return scores[idI].Score > scores[idJ].Score
 	})
+
+	// Optional Auto-Quarantine: temporarily hide confirmed-blocked inbounds for
+	// this ISP while always keeping at least one fallback inbound.
+	var quarantineSetting model.Setting
+	if err := db.Where("key = ?", "subIspAutoQuarantine").First(&quarantineSetting).Error; err == nil &&
+		strings.EqualFold(strings.TrimSpace(quarantineSetting.Value), "true") && len(inbounds) > 1 {
+		kept := make([]*model.Inbound, 0, len(inbounds))
+		for _, ib := range inbounds {
+			if sc, ok := scores[ib.Id]; ok && sc.Status == insight.StatusBlocked && sc.Confidence >= ispQuarantineMinConfidence {
+				continue
+			}
+			kept = append(kept, ib)
+		}
+		if len(kept) > 0 {
+			return kept
+		}
+	}
+	return inbounds
 }

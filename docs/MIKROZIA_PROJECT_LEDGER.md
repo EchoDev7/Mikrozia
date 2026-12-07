@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.15.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.15.0-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.15.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.0-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
-- **Last reconciled date:** `2026-12-07`
-- **Active workstream:** Released `v2.15.0-mikrozia` — **Mikrozia Insight (`P3-ISP-HEALTH-01`, all 4 phases)**: offline ASN/ISP resolver + MikroTik Conntrack + Xray + Switch-Away + Multi-Node ISP Health Matrix, ISP-Aware Automatic Subscription Sorting + Sub Page Recommended Badge, Smart Config Blueprint Engine + 1-Click Inbound Creator, and Probing Radar + Outage-vs-Block Smart Alerts.
+- **Last reconciled date:** `2026-12-08`
+- **Active workstream:** Released `v2.16.0-mikrozia` — **Mikrozia Insight Pro (`P3-ISP-HEALTH-02`)**: unrestricted inbound coverage (RouterOS Conntrack cap `25000` + `IsThrottled()` + read-only `/tool/ping` upstream gateway check, Linux `/proc/net/{nf_conntrack,tcp,tcp6}` fallback for non-MikroTik nodes, native AmneziaWG peer telemetry, Conntrack-correlated exact Xray inbound attribution), auto-updating `ip2asn-v4.tsv.gz` + `ip2asn-v6.tsv.gz` + RIPEstat `/24` fallback cache, subscription fetch telemetry (client app + rapid refresh frustration), persistent 24h SQLite events (`isp_health_events`) + `localStorage` UI filters, 24h/7d hourly trend chart + per-user/IP/app drill-down modal, UDP/QUIC protocol whitelisting & speed throttling detectors, Master↔Node link health + MikroTik gateway ping strip, 30m-cooldown Telegram smart alerts with inline action button, `ApplyBlueprint` Xray reload + optional group attach, 1-click Rotate Port/SNI, Copy Report, Reset History, ISP subscription order simulator, optional Auto-Quarantine with fallback guard, and synced EN/FA panel guide (`08-isp-health-insight.mdx`).
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

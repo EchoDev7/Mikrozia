@@ -147,6 +147,23 @@ func (t *Tgbot) SendMsgToTgbotAdmins(msg string, replyMarkup ...telego.ReplyMark
 	}
 }
 
+// SendMsgWithActionButtonToAdmins sends an admin Telegram message with an
+// inline URL action button when buttonURL is a valid http(s) URL, or falls
+// back to a plain admin message otherwise.
+func (t *Tgbot) SendMsgWithActionButtonToAdmins(msg, buttonText, buttonURL string) {
+	u := strings.TrimSpace(buttonURL)
+	if buttonText != "" && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) {
+		kb := tu.InlineKeyboard(
+			tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton(buttonText).WithURL(u),
+			),
+		)
+		t.SendMsgToTgbotAdmins(msg, kb)
+		return
+	}
+	t.SendMsgToTgbotAdmins(msg)
+}
+
 // sendCallbackAnswerTgBot answers a callback query with a message.
 func (t *Tgbot) sendCallbackAnswerTgBot(id string, message string) {
 	params := telego.AnswerCallbackQueryParams{

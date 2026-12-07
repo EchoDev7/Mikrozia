@@ -89,6 +89,7 @@ func allModels() []any {
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
 		&model.IspHealthBucket{},
+		&model.IspHealthEvent{},
 	}
 }
 

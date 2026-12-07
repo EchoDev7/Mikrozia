@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const maxConntrackRecords = 600
+const maxConntrackRecords = 25000
 
 // ConntrackEntry summarizes one active RouterOS firewall connection targeting
 // a Mikrozia inbound port. It is read-only and used by Mikrozia Insight to
@@ -49,6 +49,19 @@ func (e ConntrackEntry) Classify() (healthy, unreplied, earlyDrop bool) {
 		return true, false, false
 	}
 	return false, false, true
+}
+
+// IsThrottled returns true when an established/assured flow has exchanged many
+// packets (>= 25) yet transferred abnormally few bytes (< 24 KB total, i.e.,
+// < ~960 bytes/packet average), a classic indicator of aggressive DPI bandwidth
+// throttling on active tunnels.
+func (e ConntrackEntry) IsThrottled() bool {
+	if !e.SeenReply || !e.Assured {
+		return false
+	}
+	totalPkts := e.OrigPackets + e.ReplPackets
+	totalBytes := e.OrigBytes + e.ReplBytes
+	return totalPkts >= 25 && totalBytes > 0 && totalBytes < 24*1024
 }
 
 // ReadConntrackSummary reads active connections from RouterOS
@@ -146,7 +159,8 @@ func parseConntrackRow(row map[string]string, targetIP string, trackedPorts map[
 	}
 
 	// Filter to our container IP (if known) AND tracked inbound ports (if provided).
-	if targetIP != "" && replyIP != "" && replyIP != targetIP {
+	dstIP, _ := splitHostPortLoose(row["dst-address"])
+	if targetIP != "" && replyIP != "" && replyIP != targetIP && dstIP != targetIP {
 		return ConntrackEntry{}, false
 	}
 	if len(trackedPorts) > 0 {

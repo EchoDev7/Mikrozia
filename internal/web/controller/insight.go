@@ -24,9 +24,15 @@ func NewInsightController(g *gin.RouterGroup) *InsightController {
 
 func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/matrix", a.getMatrix)
+	g.GET("/cell-detail", a.getCellDetail)
 	g.GET("/blueprints", a.getBlueprints)
 	g.GET("/alerts", a.getAlerts)
+	g.GET("/sub-preview", a.getSubPreview)
+	g.GET("/settings", a.getInsightSettings)
+	g.POST("/settings", a.saveInsightSettings)
 	g.POST("/apply-blueprint", a.applyBlueprint)
+	g.POST("/rotate-inbound", a.rotateInbound)
+	g.POST("/reset-telemetry", a.resetTelemetry)
 	g.POST("/collect", a.collectNow)
 	g.GET("/node-export", a.exportLocalBuckets)
 }
@@ -42,6 +48,21 @@ func (a *InsightController) getMatrix(c *gin.Context) {
 		return
 	}
 	jsonObj(c, matrix, nil)
+}
+
+func (a *InsightController) getCellDetail(c *gin.Context) {
+	nodeId, _ := strconv.Atoi(c.DefaultQuery("nodeId", "0"))
+	inboundId, _ := strconv.Atoi(c.DefaultQuery("inboundId", "0"))
+	asn, _ := strconv.Atoi(c.DefaultQuery("asn", "0"))
+	ispName := c.Query("ispName")
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+
+	detail, err := a.ispHealthService.GetCellDetail(nodeId, inboundId, asn, ispName, hours)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, detail, nil)
 }
 
 func (a *InsightController) getBlueprints(c *gin.Context) {
@@ -96,4 +117,62 @@ func (a *InsightController) exportLocalBuckets(c *gin.Context) {
 		return
 	}
 	jsonObj(c, buckets, nil)
+}
+
+func (a *InsightController) getSubPreview(c *gin.Context) {
+	asn, _ := strconv.Atoi(c.DefaultQuery("asn", "0"))
+	ispName := c.Query("ispName")
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	res, err := a.ispHealthService.GetSubPreview(asn, ispName, hours)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *InsightController) getInsightSettings(c *gin.Context) {
+	jsonObj(c, a.ispHealthService.GetInsightSettings(), nil)
+}
+
+func (a *InsightController) saveInsightSettings(c *gin.Context) {
+	var req struct {
+		TgAlertsEnabled bool `json:"tgAlertsEnabled" form:"tgAlertsEnabled"`
+		AutoQuarantine  bool `json:"autoQuarantine" form:"autoQuarantine"`
+	}
+	if err := c.ShouldBind(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	if err := a.ispHealthService.SaveInsightSettings(req.TgAlertsEnabled, req.AutoQuarantine); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, a.ispHealthService.GetInsightSettings(), nil)
+}
+
+func (a *InsightController) rotateInbound(c *gin.Context) {
+	var req service.RotateInboundRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.rotateFailed"), err)
+		return
+	}
+	res, err := a.ispHealthService.RotateInbound(req)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.rotateFailed"), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *InsightController) resetTelemetry(c *gin.Context) {
+	var req struct {
+		InboundId int `json:"inboundId" form:"inboundId"`
+	}
+	_ = c.ShouldBind(&req)
+	if err := a.ispHealthService.ResetTelemetry(req.InboundId); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, gin.H{"cleared": true}, nil)
 }

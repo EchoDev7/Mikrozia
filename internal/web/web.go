@@ -786,6 +786,12 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}
 	})
 
+	service.SetInsightAlertNotifier(func(msg, buttonText, buttonURL string) {
+		if s.tgbotService.IsRunning() {
+			s.tgbotService.SendMsgWithActionButtonToAdmins(msg, buttonText, buttonURL)
+		}
+	})
+
 	s.startTask(restartXray, loc)
 
 	if startTgBot {

@@ -11,7 +11,7 @@ import {
   InputNumber,
   Modal,
   Progress,
-  Space,
+  Select,
   Spin,
   Tag,
   message,
@@ -98,8 +98,25 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
   const { t, i18n } = useTranslation();
   const isFa = i18n.language.startsWith('fa');
   const queryClient = useQueryClient();
+  const [messageApi, messageContextHolder] = message.useMessage();
 
   const [applyDraft, setApplyDraft] = useState<BlueprintSpec | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string>('');
+
+  const { data: groups } = useQuery<Array<{ name: string }>>({
+    queryKey: ['insight-client-groups'],
+    enabled: applyDraft !== null,
+    queryFn: async () => {
+      const res = await HttpUtil.get<Array<{ name?: string }>>(
+        '/panel/api/clients/groups',
+        undefined,
+        { silent: true },
+      );
+      return res.success && Array.isArray(res.obj)
+        ? res.obj.filter((g): g is { name: string } => Boolean(g?.name))
+        : [];
+    },
+  });
 
   const { data, isLoading } = useQuery<IspBlueprintResponse>({
     queryKey: ['insight-blueprints', hours],
@@ -116,26 +133,30 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
   });
 
   const applyMutation = useMutation({
-    mutationFn: async (spec: BlueprintSpec) => {
-      const res = await HttpUtil.post<ApplyBlueprintResult>('/panel/api/insight/apply-blueprint', {
-        spec,
-      });
+    mutationFn: async (payload: { spec: BlueprintSpec; groupName?: string }) => {
+      const res = await HttpUtil.post<ApplyBlueprintResult>(
+        '/panel/api/insight/apply-blueprint',
+        payload,
+        { headers: { 'Content-Type': 'application/json' } },
+      );
       if (!res.success || !res.obj) {
         throw new Error(res.msg || 'Failed to apply blueprint');
       }
       return res.obj;
     },
     onSuccess: (created) => {
-      void message.success(
+      void messageApi.success(
         t('pages.insight.applySuccess', { remark: created.remark, port: created.port }),
+        5,
       );
       setApplyDraft(null);
+      setSelectedGroup('');
       void queryClient.invalidateQueries({ queryKey: ['inbounds'] });
       void queryClient.invalidateQueries({ queryKey: ['insight-matrix'] });
     },
     onError: (err) => {
       const detail = err instanceof Error && err.message ? err.message : '';
-      void message.error(detail || t('pages.insight.applyFailed'));
+      void messageApi.error(detail || t('pages.insight.applyFailed'), 5);
     },
   });
 
@@ -193,6 +214,7 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {messageContextHolder}
       <Alert
         type="info"
         showIcon
@@ -219,7 +241,7 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))',
           gap: 14,
         }}
       >
@@ -237,14 +259,27 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
             <Card
               key={bp.id}
               title={
-                <Space wrap>
-                  <CheckCircleOutlined aria-hidden style={{ color: '#10b981' }} />
-                  <span>{title}</span>
-                  {bp.asn > 0 && <Tag dir="ltr">AS{bp.asn}</Tag>}
-                </Space>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <CheckCircleOutlined aria-hidden style={{ color: '#10b981', flexShrink: 0 }} />
+                  <span
+                    style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title={title}
+                  >
+                    {title}
+                  </span>
+                  {bp.asn > 0 && (
+                    <Tag dir="ltr" style={{ marginInlineEnd: 0, flexShrink: 0 }}>
+                      AS{bp.asn}
+                    </Tag>
+                  )}
+                </div>
               }
               extra={
-                <Tag color="green" style={{ fontWeight: 700 }}>
+                <Tag color="green" style={{ fontWeight: 700, marginInlineEnd: 0 }}>
                   {bp.expectedScore}/100 ({bp.confidence}%)
                 </Tag>
               }
@@ -259,34 +294,48 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 </Button>,
               ]}
             >
-              <Descriptions size="small" column={2} bordered>
+              <Descriptions
+                size="small"
+                column={{ xs: 1, sm: 2 }}
+                bordered
+                styles={{
+                  label: { whiteSpace: 'nowrap' },
+                  content: { wordBreak: 'normal', overflowWrap: 'break-word' },
+                }}
+              >
                 <Descriptions.Item label={t('pages.insight.specNode')}>
-                  {bp.spec.nodeName}
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                    {bp.spec.nodeName}
+                  </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specProtocol')}>
-                  <span dir="ltr">{bp.spec.protocol.toUpperCase()}</span>
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                    {bp.spec.protocol.toUpperCase()}
+                  </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specPort')}>
-                  <span dir="ltr">
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
                     {bp.spec.port}/{bp.spec.netProto.toUpperCase()}
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specTransport')}>
-                  <span dir="ltr">
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
                     {bp.spec.transport.toUpperCase()}
                     {bp.spec.xhttpMode ? ` (${bp.spec.xhttpMode})` : ''}
                     {bp.spec.xmuxEnabled ? ' + XMUX' : ''}
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specSecurity')}>
-                  <span dir="ltr">
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
                     {(bp.spec.security || 'none').toUpperCase()}
                     {bp.spec.salamander ? ' + Salamander' : ''}
                   </span>
                 </Descriptions.Item>
                 {bp.spec.flow && (
                   <Descriptions.Item label="Flow">
-                    <span dir="ltr">{bp.spec.flow}</span>
+                    <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                      {bp.spec.flow}
+                    </span>
                   </Descriptions.Item>
                 )}
                 {bp.spec.sni && (
@@ -296,7 +345,9 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 )}
                 {bp.spec.fingerprint && (
                   <Descriptions.Item label="uTLS Fingerprint">
-                    <span dir="ltr">{bp.spec.fingerprint}</span>
+                    <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                      {bp.spec.fingerprint}
+                    </span>
                   </Descriptions.Item>
                 )}
                 {bp.spec.alpn && (
@@ -336,7 +387,10 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
         confirmLoading={applyMutation.isPending}
         onOk={() => {
           if (applyDraft) {
-            applyMutation.mutate(applyDraft);
+            applyMutation.mutate({
+              spec: applyDraft,
+              groupName: selectedGroup || undefined,
+            });
           }
         }}
       >
@@ -361,6 +415,20 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 style={{ width: '100%' }}
                 value={applyDraft.port}
                 onChange={(v) => setApplyDraft({ ...applyDraft, port: Number(v) || 443 })}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: 12.5, marginBottom: 4 }}>
+                {t('pages.insight.attachGroupOptional')}
+              </div>
+              <Select
+                aria-label={t('pages.insight.attachGroupOptional')}
+                allowClear
+                style={{ width: '100%' }}
+                placeholder={t('pages.insight.attachGroupPlaceholder')}
+                value={selectedGroup || undefined}
+                onChange={(val) => setSelectedGroup(val ?? '')}
+                options={(groups ?? []).map((g) => ({ value: g.name, label: g.name }))}
               />
             </div>
             <Alert type="info" showIcon title={t('pages.insight.applyPortHint')} />

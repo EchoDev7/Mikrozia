@@ -1,16 +1,72 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
+	"github.com/echodev7/mikrozia/v3/internal/routeros"
 )
+
+var (
+	insightAlertNotifierMu sync.RWMutex
+	insightAlertNotifier   func(msg, buttonText, buttonURL string)
+	insightAlertCooldownMu sync.Mutex
+	insightAlertLastSent   = make(map[string]time.Time)
+
+	gatewayPingMu   sync.RWMutex
+	lastGatewayPing *routeros.GatewayPingResult
+)
+
+// SetInsightAlertNotifier registers the Telegram admin notification callback
+// used by Mikrozia Insight smart alerts (wired by web.Server at startup).
+func SetInsightAlertNotifier(fn func(msg, buttonText, buttonURL string)) {
+	insightAlertNotifierMu.Lock()
+	insightAlertNotifier = fn
+	insightAlertNotifierMu.Unlock()
+}
+
+// ProbeRouterOSGateway runs a lightweight read-only `/tool/ping` from the
+// MikroTik host to 1.1.1.1 (when RouterOS API is configured) and caches the
+// result for the Alerts tab.
+func (s *IspHealthService) ProbeRouterOSGateway(ctx context.Context) {
+	rosCfg := resolveRouterOSAPIConfig()
+	if rosCfg.State != "connecting" {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	res := s.routerosClient.PingGateway(pctx, routeros.NATConnConfig{
+		Host:     rosCfg.Host,
+		Port:     rosCfg.Port,
+		Username: rosCfg.Username,
+		Password: rosCfg.Password,
+	}, "1.1.1.1")
+	res.CheckedAt = time.Now().Unix()
+	gatewayPingMu.Lock()
+	lastGatewayPing = &res
+	gatewayPingMu.Unlock()
+}
+
+// NodeLinkHealth summarizes the Master <-> Remote Node link status shown in
+// the Alerts tab so admins can distinguish DC/link failures from ISP DPI blocks.
+type NodeLinkHealth struct {
+	NodeId        int    `json:"nodeId"`
+	NodeName      string `json:"nodeName"`
+	Address       string `json:"address"`
+	Status        string `json:"status"` // "online", "offline", "unknown"
+	LatencyMs     int    `json:"latencyMs"`
+	LastHeartbeat int64  `json:"lastHeartbeat"`
+	XrayState     string `json:"xrayState,omitempty"`
+}
 
 // ProbingEntry scores active probing / pre-block risk (0..100) for one
 // (Node, Inbound) over the recent window compared against its 24h baseline.
@@ -61,9 +117,11 @@ type IspAlert struct {
 
 // IspAlertsResponse is returned by GET /panel/api/insight/alerts.
 type IspAlertsResponse struct {
-	Hours   int            `json:"hours"`
-	Alerts  []IspAlert     `json:"alerts"`
-	Probing []ProbingEntry `json:"probing"`
+	Hours       int                         `json:"hours"`
+	Alerts      []IspAlert                  `json:"alerts"`
+	Probing     []ProbingEntry              `json:"probing"`
+	NodeLinks   []NodeLinkHealth            `json:"nodeLinks"`
+	GatewayPing *routeros.GatewayPingResult `json:"gatewayPing,omitempty"`
 }
 
 // GetAlertsAndProbing evaluates active probing risk per (Node, Inbound) and
@@ -207,8 +265,8 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		}
 	}
 
-	var probing []ProbingEntry
-	var alerts []IspAlert
+	probing := make([]ProbingEntry, 0)
+	alerts := make([]IspAlert, 0)
 
 	// 1. Evaluate Probing Radar scores per (Node, Inbound).
 	for key, pa := range probeMap {
@@ -363,7 +421,69 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			continue
 		}
 
+		// Protocol Whitelisting Detector: ALL observed UDP/QUIC paths degraded or
+		// blocked on this ISP while at least one TCP path remains healthy.
+		udpTotal, udpBad, tcpHealthy := 0, 0, 0
+		var bestTCP *evaluated
 		for _, ev := range evals {
+			np := protocolNetKind(ev.p.protocol)
+			if np == "udp" {
+				udpTotal++
+				if ev.sc.Status == insight.StatusBlocked || ev.sc.Status == insight.StatusDegraded || ev.sc.UnrepliedRate >= 35 {
+					udpBad++
+				}
+			} else if ev.sc.Status == insight.StatusHealthy {
+				tcpHealthy++
+				if bestTCP == nil || ev.sc.Score > bestTCP.sc.Score {
+					c := ev
+					bestTCP = &c
+				}
+			}
+		}
+		if udpTotal > 0 && udpBad == udpTotal && tcpHealthy > 0 && bestTCP != nil {
+			alerts = append(alerts, IspAlert{
+				Id:            "udp_whitelist:" + ispKey,
+				Kind:          "udp_whitelist_block",
+				Severity:      "critical",
+				Asn:           ig.asn,
+				IspName:       ig.name,
+				IspLabelFa:    ig.labelFa,
+				Score:         0,
+				TitleEn:       fmt.Sprintf("UDP/QUIC protocol whitelisting block detected on %s", ig.name),
+				TitleFa:       fmt.Sprintf("مسدودسازی سراسری پروتکل‌های UDP/QUIC روی %s شناسایی شد", ig.labelFa),
+				DetailEn:      fmt.Sprintf("All %d UDP/QUIC inbound(s) (Hysteria2/TUIC/AWG/MASQUE) failed on %s while TCP paths remain healthy — classic ISP UDP whitelisting/throttling.", udpTotal, ig.name),
+				DetailFa:      fmt.Sprintf("همهٔ %d اینباند UDP/QUIC (مثل Hysteria2 / TUIC / AWG / MASQUE) روی %s افت شدید دارند در حالی که مسیرهای TCP سالم‌اند — الگوی کلاسیک فیلترینگ UDP اپراتور.", udpTotal, ig.labelFa),
+				AlternativeEn: fmt.Sprintf("Switch %s subscribers to TCP/REALITY: %s on %s (score %d/100)", ig.name, bestTCP.p.remark, bestTCP.p.nodeName, bestTCP.sc.Score),
+				AlternativeFa: fmt.Sprintf("پیشنهاد: هدایت کاربران %s به TCP/REALITY (\u2066%s\u2069 روی نود \u2066%s\u2069، امتیاز %d از ۱۰۰)", ig.labelFa, bestTCP.p.remark, bestTCP.p.nodeName, bestTCP.sc.Score),
+			})
+		}
+
+		for _, ev := range evals {
+			// Speed Throttling Detector via EventStore throttled flow signals.
+			throttledEvs := 0
+			for _, cev := range insight.DefaultEventStore().Query(ev.p.nodeId, ev.p.inboundId, ig.asn, ig.name, hours, 40) {
+				if cev.Signal == "throttled" {
+					throttledEvs++
+				}
+			}
+			if throttledEvs >= 3 && ev.sc.Status != insight.StatusBlocked {
+				alerts = append(alerts, IspAlert{
+					Id:            fmt.Sprintf("throttling:%s:%d:%d", ispKey, ev.p.nodeId, ev.p.inboundId),
+					Kind:          "throttling",
+					Severity:      "warning",
+					Asn:           ig.asn,
+					IspName:       ig.name,
+					IspLabelFa:    ig.labelFa,
+					NodeName:      ev.p.nodeName,
+					InboundRemark: ev.p.remark,
+					Score:         ev.sc.Score,
+					TitleEn:       fmt.Sprintf("Bandwidth throttling suspected for %s on %s (%s)", ig.name, ev.p.remark, ev.p.nodeName),
+					TitleFa:       fmt.Sprintf("احتمال محدودیت سرعت (Throttling) برای %s روی \u2066%s\u2069 (\u2066%s\u2069)", ig.labelFa, ev.p.remark, ev.p.nodeName),
+					DetailEn:      fmt.Sprintf("Detected %d established sessions with abnormally low byte throughput despite high packet counts — typical DPI speed shaping.", throttledEvs),
+					DetailFa:      fmt.Sprintf("%d سشن متصل با حجم انتقال بسیار پایین نسبت به تعداد پکت‌ها مشاهده شد — نشانهٔ خفه‌کردن سرعت توسط DPI.", throttledEvs),
+				})
+			}
+
 			if ev.sc.Status != insight.StatusBlocked && ev.sc.Status != insight.StatusDegraded {
 				continue
 			}
@@ -419,9 +539,124 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		return alerts[i].Id < alerts[j].Id
 	})
 
+	nodeLinks := make([]NodeLinkHealth, 0, len(nodes))
+	for _, n := range nodes {
+		if !n.Enable {
+			continue
+		}
+		st := strings.ToLower(strings.TrimSpace(n.Status))
+		if st == "" {
+			st = "unknown"
+		}
+		nodeLinks = append(nodeLinks, NodeLinkHealth{
+			NodeId:        n.Id,
+			NodeName:      n.Name,
+			Address:       n.Address,
+			Status:        st,
+			LatencyMs:     n.LatencyMs,
+			LastHeartbeat: n.LastHeartbeat,
+			XrayState:     n.XrayState,
+		})
+	}
+
+	gatewayPingMu.RLock()
+	var gwCopy *routeros.GatewayPingResult
+	if lastGatewayPing != nil {
+		c := *lastGatewayPing
+		gwCopy = &c
+	}
+	gatewayPingMu.RUnlock()
+
 	return &IspAlertsResponse{
-		Hours:   hours,
-		Alerts:  alerts,
-		Probing: probing,
+		Hours:       hours,
+		Alerts:      alerts,
+		Probing:     probing,
+		NodeLinks:   nodeLinks,
+		GatewayPing: gwCopy,
 	}, nil
+}
+
+// DispatchTelegramAlerts checks critical Mikrozia Insight alerts and sends a
+// concise, cooldown-protected (30m per alert ID) Telegram message to admins
+// when insightTgAlertsEnabled is enabled.
+func (s *IspHealthService) DispatchTelegramAlerts() int {
+	enabled, err := (&SettingService{}).getBool("insightTgAlertsEnabled")
+	if err != nil || !enabled {
+		return 0
+	}
+	insightAlertNotifierMu.RLock()
+	notify := insightAlertNotifier
+	insightAlertNotifierMu.RUnlock()
+	if notify == nil {
+		return 0
+	}
+
+	resp, err := s.GetAlertsAndProbing(6)
+	if err != nil || resp == nil || len(resp.Alerts) == 0 {
+		return 0
+	}
+
+	now := time.Now()
+	const cooldown = 30 * time.Minute
+	var toSend []IspAlert
+
+	insightAlertCooldownMu.Lock()
+	for _, a := range resp.Alerts {
+		if a.Severity != "critical" && a.Kind != "udp_whitelist_block" {
+			continue
+		}
+		if last, ok := insightAlertLastSent[a.Id]; ok && now.Sub(last) < cooldown {
+			continue
+		}
+		insightAlertLastSent[a.Id] = now
+		toSend = append(toSend, a)
+		if len(toSend) >= 3 {
+			break
+		}
+	}
+	insightAlertCooldownMu.Unlock()
+
+	if len(toSend) == 0 {
+		return 0
+	}
+	var sb strings.Builder
+	sb.WriteString("🚨 Mikrozia Insight Alert\n\n")
+	for _, a := range toSend {
+		sb.WriteString("• ")
+		sb.WriteString(a.TitleEn)
+		sb.WriteString("\n  ")
+		sb.WriteString(a.DetailEn)
+		if a.AlternativeEn != "" {
+			sb.WriteString("\n  👉 ")
+			sb.WriteString(a.AlternativeEn)
+		}
+		sb.WriteString("\n\n")
+	}
+	notify(strings.TrimSpace(sb.String()), "🔍 Open Mikrozia Insight", buildInsightPanelURL())
+	return len(toSend)
+}
+
+func buildInsightPanelURL() string {
+	ss := &SettingService{}
+	domain, _ := ss.getString("webDomain")
+	domain = strings.TrimSpace(domain)
+	if domain == "" {
+		return ""
+	}
+	port, _ := ss.GetPort()
+	basePath, _ := ss.GetBasePath()
+	certFile, _ := ss.GetCertFile()
+	scheme := "http"
+	if strings.TrimSpace(certFile) != "" {
+		scheme = "https"
+	}
+	basePath = "/" + strings.Trim(strings.TrimSpace(basePath), "/")
+	if basePath == "/" {
+		basePath = ""
+	}
+	portPart := ""
+	if port > 0 && !((scheme == "https" && port == 443) || (scheme == "http" && port == 80)) {
+		portPart = ":" + strconv.Itoa(port)
+	}
+	return fmt.Sprintf("%s://%s%s%s/panel/isp-health", scheme, domain, portPart, basePath)
 }

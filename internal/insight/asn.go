@@ -2,6 +2,7 @@ package insight
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"net/netip"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ISPInfo describes the resolved network/operator metadata for a client IP.
@@ -26,14 +28,28 @@ type ipRange struct {
 	info  ISPInfo
 }
 
+type ipRange6 struct {
+	start [16]byte
+	end   [16]byte
+	info  ISPInfo
+}
+
 // Resolver maps IPv4/IPv6 addresses to ASN/ISP metadata using a built-in
 // offline prefix table (focused on major Iranian mobile/fixed ISPs plus
-// common global networks) optionally augmented by an external ip2asn-v4.tsv file.
+// common global networks) optionally augmented by external ip2asn-v4/v6 files.
 type Resolver struct {
-	mu      sync.RWMutex
-	ranges  []ipRange
-	byASN   map[int]ISPInfo
-	extPath string
+	mu       sync.RWMutex
+	ranges   []ipRange
+	ranges6  []ipRange6
+	byASN    map[int]ISPInfo
+	extPath  string
+	extPath6 string
+
+	onlineFallbackEnabled bool
+	fallbackMu            sync.RWMutex
+	fallbackCache         map[uint32]ISPInfo
+	fallbackInFlight      map[uint32]struct{}
+	lastOnlineReq         time.Time
 }
 
 var (
@@ -45,16 +61,30 @@ var (
 func DefaultResolver() *Resolver {
 	defaultResolverOnce.Do(func() {
 		r := NewResolver()
-		// Optionally enrich from an offline iptoasn TSV file if present on the persistent mount.
+		// Optionally enrich from an offline iptoasn TSV / TSV.GZ file if present on the persistent mount.
 		for _, path := range []string{
+			"/etc/x-ui/geodata/ip2asn-v4.tsv.gz",
 			"/etc/x-ui/geodata/ip2asn-v4.tsv",
+			"bin/ip2asn-v4.tsv.gz",
 			"bin/ip2asn-v4.tsv",
 		} {
 			if _, err := os.Stat(path); err == nil {
-				_ = r.LoadIP2ASNTSV(path)
+				_ = r.LoadIP2ASNAuto(path)
 				break
 			}
 		}
+		for _, path := range []string{
+			"/etc/x-ui/geodata/ip2asn-v6.tsv.gz",
+			"/etc/x-ui/geodata/ip2asn-v6.tsv",
+			"bin/ip2asn-v6.tsv.gz",
+			"bin/ip2asn-v6.tsv",
+		} {
+			if _, err := os.Stat(path); err == nil {
+				_ = r.LoadIP2ASNV6Auto(path)
+				break
+			}
+		}
+		r.onlineFallbackEnabled = true
 		defaultResolver = r
 	})
 	return defaultResolver
@@ -63,7 +93,9 @@ func DefaultResolver() *Resolver {
 // NewResolver builds a Resolver preloaded with built-in Iranian & common ISP CIDRs.
 func NewResolver() *Resolver {
 	r := &Resolver{
-		byASN: make(map[int]ISPInfo, len(knownASNs)),
+		byASN:            make(map[int]ISPInfo, len(knownASNs)),
+		fallbackCache:    make(map[uint32]ISPInfo),
+		fallbackInFlight: make(map[uint32]struct{}),
 	}
 	for asn, info := range knownASNs {
 		r.byASN[asn] = info
@@ -198,6 +230,21 @@ func (r *Resolver) Lookup(rawIP string) ISPInfo {
 		return ISPInfo{Name: "Local / Private", LabelFa: "شبکه محلی", Country: "ZZ", LineType: "private"}
 	}
 	if !addr.Is4() {
+		if addr.Is6() {
+			b6 := addr.As16()
+			r.mu.RLock()
+			idx6 := sort.Search(len(r.ranges6), func(i int) bool {
+				return bytes.Compare(r.ranges6[i].start[:], b6[:]) > 0
+			})
+			for i := idx6 - 1; i >= 0 && i >= idx6-16; i-- {
+				cand := r.ranges6[i]
+				if bytes.Compare(b6[:], cand.start[:]) >= 0 && bytes.Compare(b6[:], cand.end[:]) <= 0 {
+					r.mu.RUnlock()
+					return cand.info
+				}
+			}
+			r.mu.RUnlock()
+		}
 		return ISPInfo{Name: "IPv6 Network", LabelFa: "شبکه IPv6", Country: "ZZ", LineType: "unknown"}
 	}
 
@@ -229,6 +276,14 @@ func (r *Resolver) Lookup(rawIP string) ISPInfo {
 	if best != nil {
 		return best.info
 	}
+	prefix24 := binary.BigEndian.Uint32([]byte{b[0], b[1], b[2], 0})
+	r.fallbackMu.RLock()
+	cached, ok := r.fallbackCache[prefix24]
+	r.fallbackMu.RUnlock()
+	if ok {
+		return cached
+	}
+	r.enqueueOnlineFallback(addr)
 	return ISPInfo{
 		ASN:      0,
 		Name:     "Other / Unknown ISP",

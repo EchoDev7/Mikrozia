@@ -10,6 +10,7 @@
     "nodes-hosts",
     "05-xray-core-routing",
     "06-settings-panel-acme-mcp",
-    "07-settings-routeros-sub-bots"
+    "07-settings-routeros-sub-bots",
+    "08-isp-health-insight"
   ]
 }

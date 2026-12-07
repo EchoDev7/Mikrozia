@@ -5,6 +5,10 @@ import IspHealthPage, { type IspHealthMatrixResponse } from '@/pages/insight/Isp
 import { HttpUtil } from '@/utils';
 import { renderWithProviders } from './test-utils';
 
+vi.mock('@/layouts/AppSidebar', () => ({
+  default: () => <nav data-testid="app-sidebar" />,
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -116,6 +120,7 @@ describe('IspHealthPage', () => {
     renderWithProviders(<IspHealthPage />);
 
     expect(await screen.findByText('MCI (Hamrah-e Aval)')).toBeDefined();
+    expect(screen.getByTestId('app-sidebar')).toBeDefined();
     expect(screen.getByText('REALITY-Vision-443')).toBeDefined();
     expect(screen.getByText('SE-Hysteria2-UDP-443')).toBeDefined();
     expect(screen.getByText('★ 96%')).toBeDefined();

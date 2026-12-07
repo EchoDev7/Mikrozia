@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/echodev7/mikrozia/v3/internal/amneziawg"
+	"github.com/echodev7/mikrozia/v3/internal/amneziawgnet"
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
@@ -167,6 +170,7 @@ type inboundMeta struct {
 // users, updates the current hour's IspHealthBucket rollups, and prunes
 // buckets older than 14 days.
 func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectResult {
+	ensureEventStorePersistence()
 	now := time.Now()
 	bucketHour := (now.Unix() / 3600) * 3600
 	res := IspHealthCollectResult{CollectedAt: now.Unix()}
@@ -224,8 +228,11 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 		return d
 	}
 
-	// 1. MikroTik RouterOS Conntrack (read-only over persistent API session).
+	// 1. MikroTik RouterOS Conntrack (read-only over persistent API session),
+	// or Linux /proc/net/{nf_conntrack,tcp,tcp6} on non-MikroTik hosts (e.g. AWS/VPS).
 	conntrackOK := false
+	events := insight.DefaultEventStore()
+	conntrackInboundsByIP := make(map[string][]inboundMeta)
 	rosCfg := resolveRouterOSAPIConfig()
 	if rosCfg.State == "connecting" {
 		targetIP := ""
@@ -253,22 +260,53 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				if isp.LineType == "private" {
 					continue
 				}
+				conntrackInboundsByIP[e.SrcIP] = append(conntrackInboundsByIP[e.SrcIP], m)
 				d := getDelta(m, isp)
 				d.samples++
 				healthy, unreplied, earlyDrop := e.Classify()
+				signal := "healthy"
+				detail := ""
 				if healthy {
 					d.healthy++
+					if e.IsThrottled() {
+						signal = "throttled"
+						detail = fmt.Sprintf("Low throughput (%d B / %d pkts)", e.OrigBytes+e.ReplBytes, e.OrigPackets+e.ReplPackets)
+					}
 				}
 				if unreplied {
 					d.unreplied++
+					signal = "unreplied"
+					detail = strings.ToUpper(e.Protocol) + " unreplied (no return packets)"
 				}
 				if earlyDrop {
 					d.earlyDrop++
+					signal = "early_drop"
+					if e.TCPState != "" {
+						detail = "Early drop (" + e.TCPState + ")"
+					} else {
+						detail = "Early drop (<200B reply)"
+					}
 				}
-				d.bytes += int64(e.OrigBytes + e.ReplBytes)
+				totalBytes := int64(e.OrigBytes + e.ReplBytes)
+				d.bytes += totalBytes
 				d.uniqueSet[e.SrcIP] = struct{}{}
 				d.sourceMask |= insight.SourceConntrack
 				res.ConntrackSamples++
+
+				events.Record(insight.ConnectionEvent{
+					Timestamp: now.Unix(),
+					NodeId:    0,
+					NodeName:  "Local",
+					InboundId: m.id,
+					Port:      m.port,
+					Protocol:  m.protocol,
+					ASN:       isp.ASN,
+					ISPName:   isp.Name,
+					ClientIP:  e.SrcIP,
+					Signal:    signal,
+					Detail:    detail,
+					Bytes:     totalBytes,
+				})
 
 				// Track rapid IP-based switch-away across ports when healthy.
 				if healthy {
@@ -278,15 +316,150 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 							pd.switchAway++
 							pd.sourceMask |= insight.SourceConntrack
 							res.SwitchAways++
+							events.Record(insight.ConnectionEvent{
+								Timestamp: now.Unix(),
+								NodeId:    0,
+								NodeName:  "Local",
+								InboundId: prevMeta.id,
+								Port:      prevMeta.port,
+								Protocol:  prevMeta.protocol,
+								ASN:       sw.ISP.ASN,
+								ISPName:   sw.ISP.Name,
+								ClientIP:  e.SrcIP,
+								Signal:    "switch_away",
+								Detail:    fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
+							})
 						}
 					}
 				}
 			}
 		}
+	} else if sockSamples, ok := insight.ReadLinuxSockets(trackedPorts); ok {
+		conntrackOK = true
+		for _, e := range sockSamples {
+			m, ok := metaByProtoPort[e.Protocol+":"+strconv.Itoa(e.DstPort)]
+			if !ok {
+				continue
+			}
+			isp := resolver.Lookup(e.SrcIP)
+			if isp.LineType == "private" {
+				continue
+			}
+			conntrackInboundsByIP[e.SrcIP] = append(conntrackInboundsByIP[e.SrcIP], m)
+			d := getDelta(m, isp)
+			d.samples++
+			signal := "healthy"
+			detail := "Linux socket established"
+			if e.Healthy {
+				d.healthy++
+			}
+			if e.Unreplied {
+				d.unreplied++
+				signal = "unreplied"
+				detail = "Linux conntrack UNREPLIED"
+			}
+			if e.EarlyDrop {
+				d.earlyDrop++
+				signal = "early_drop"
+				detail = "Linux socket SYN_RECV / early drop"
+			}
+			d.bytes += int64(e.Bytes)
+			d.uniqueSet[e.SrcIP] = struct{}{}
+			d.sourceMask |= insight.SourceConntrack
+			res.ConntrackSamples++
+
+			events.Record(insight.ConnectionEvent{
+				Timestamp: now.Unix(),
+				NodeId:    0,
+				NodeName:  "Local",
+				InboundId: m.id,
+				Port:      m.port,
+				Protocol:  m.protocol,
+				ASN:       isp.ASN,
+				ISPName:   isp.Name,
+				ClientIP:  e.SrcIP,
+				Signal:    signal,
+				Detail:    detail,
+				Bytes:     int64(e.Bytes),
+			})
+		}
 	}
 
-	// 2. Local Xray Online Users (access-log-free gRPC online-stats API).
+	// 1b. Native AmneziaWG live peer telemetry (endpoint IP + handshake health + Rx/Tx).
+	for _, ib := range localInbounds {
+		if ib.Protocol != model.AmneziaWG {
+			continue
+		}
+		inst, ok := amneziawg.InstanceFromInbound(&ib)
+		if !ok {
+			continue
+		}
+		diag := amneziawgnet.Diagnose(ib.Id, inst.Peers)
+		if !diag.Running {
+			continue
+		}
+		m := metaByID[ib.Id]
+		for _, peer := range diag.Clients {
+			if peer.Endpoint == "" {
+				continue
+			}
+			peerIP := peer.Endpoint
+			if host, _, err := net.SplitHostPort(peer.Endpoint); err == nil {
+				peerIP = host
+			}
+			isp := resolver.Lookup(peerIP)
+			if isp.LineType == "private" {
+				continue
+			}
+			d := getDelta(m, isp)
+			d.samples++
+			totalBytes := int64(peer.RxBytes + peer.TxBytes)
+			d.bytes += totalBytes
+			key := peer.Email
+			if key == "" {
+				key = peerIP
+			}
+			d.uniqueSet[key] = struct{}{}
+			d.sourceMask |= insight.SourceXray
+
+			age := now.Sub(peer.LastHandshake)
+			signal := "healthy"
+			detail := "AmneziaWG handshake active"
+			if peer.Connected() && age <= 5*time.Minute && totalBytes > 0 {
+				d.healthy++
+			} else if peer.TxBytes > 0 && peer.RxBytes == 0 {
+				d.unreplied++
+				signal = "unreplied"
+				detail = "AmneziaWG Tx>0 / Rx=0 (UDP blocked)"
+			} else {
+				d.earlyDrop++
+				signal = "early_drop"
+				detail = "AmneziaWG stale handshake"
+			}
+			res.XraySamples++
+
+			events.Record(insight.ConnectionEvent{
+				Timestamp:   now.Unix(),
+				NodeId:      0,
+				NodeName:    "Local",
+				InboundId:   m.id,
+				Port:        m.port,
+				Protocol:    m.protocol,
+				ASN:         isp.ASN,
+				ISPName:     isp.Name,
+				ClientEmail: peer.Email,
+				ClientIP:    peerIP,
+				Signal:      signal,
+				Detail:      detail,
+				Bytes:       totalBytes,
+			})
+		}
+	}
+
+	// 2. Local Xray Online Users (access-log-free gRPC online-stats API),
+	// correlated against live Conntrack ports for exact per-inbound attribution.
 	xrayOK := false
+	seenLocalEmails := make(map[string]bool)
 	if onlineUsers, ok, err := s.xrayService.GetOnlineUsers(); err == nil && ok {
 		xrayOK = true
 		emailInbounds := loadEmailInboundMap(db, metaByID)
@@ -295,25 +468,60 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			if len(ibIDs) == 0 {
 				continue
 			}
-			// Attribute to the client's primary local inbound when Xray reports online IPs.
-			m, ok := metaByID[ibIDs[0]]
-			if !ok {
-				continue
+			allowedSet := make(map[int]bool, len(ibIDs))
+			for _, id := range ibIDs {
+				allowedSet[id] = true
 			}
 			for _, entry := range u.IPs {
 				isp := resolver.Lookup(entry.IP)
 				if isp.LineType == "private" {
 					continue
 				}
-				d := getDelta(m, isp)
-				d.samples++
-				d.healthy++
-				d.uniqueSet[u.Email] = struct{}{}
-				d.sourceMask |= insight.SourceXray
-				res.XraySamples++
+				// Prefer exact inbound(s) observed in Conntrack for this IP;
+				// fall back to the client's first allowed local inbound.
+				var targets []inboundMeta
+				for _, cm := range conntrackInboundsByIP[entry.IP] {
+					if allowedSet[cm.id] {
+						targets = append(targets, cm)
+					}
+				}
+				if len(targets) == 0 {
+					if m, ok := metaByID[ibIDs[0]]; ok {
+						targets = append(targets, m)
+					}
+				}
+				for _, m := range targets {
+					d := getDelta(m, isp)
+					d.samples++
+					d.healthy++
+					d.uniqueSet[u.Email] = struct{}{}
+					d.sourceMask |= insight.SourceXray
+					res.XraySamples++
+					seenLocalEmails[u.Email] = true
+					events.Record(insight.ConnectionEvent{
+						Timestamp:   now.Unix(),
+						NodeId:      0,
+						NodeName:    "Local",
+						InboundId:   m.id,
+						Port:        m.port,
+						Protocol:    m.protocol,
+						ASN:         isp.ASN,
+						ISPName:     isp.Name,
+						ClientEmail: u.Email,
+						ClientIP:    entry.IP,
+						Signal:      "healthy",
+						Detail:      "Xray active session",
+					})
+				}
 			}
 		}
 	}
+
+	// 3. Online clients across remote nodes (and local persisted IPs) via
+	// node_client_ips / inbound_client_ips so the ISP Health Matrix populates
+	// immediately even when users are connected to remote nodes running older
+	// Mikrozia versions without /insight/node-export.
+	res.XraySamples += collectOnlinePersistedClientIPs(db, resolver, deltas, seenLocalEmails)
 
 	if len(deltas) > 0 {
 		if err := upsertIspHealthDeltas(db, bucketHour, now.Unix(), deltas); err != nil {
@@ -321,9 +529,10 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 		}
 	}
 
-	// Prune rollups older than 14 days.
+	// Prune rollups older than 14 days and events older than 24 hours.
 	cutoff := bucketHour - int64(ispHealthRetentionHours)*3600
 	_ = db.Where("bucket_hour < ?", cutoff).Delete(&model.IspHealthBucket{}).Error
+	_ = db.Where("timestamp < ?", now.Add(-24*time.Hour).Unix()).Delete(&model.IspHealthEvent{}).Error
 
 	ispHealthStateMu.Lock()
 	ispHealthLastCollected = now.Unix()
@@ -821,6 +1030,186 @@ func loadEmailInboundMap(db *gorm.DB, localMeta map[int]inboundMeta) map[string]
 		}
 	}
 	return out
+}
+
+// collectOnlinePersistedClientIPs supplements live local Xray gRPC stats with
+// synced node_client_ips and inbound_client_ips for currently online clients,
+// allowing Master to observe ISP health across both Local and Remote Nodes
+// immediately (even if a remote node has not upgraded to /insight/node-export).
+func collectOnlinePersistedClientIPs(
+	db *gorm.DB,
+	resolver *insight.Resolver,
+	deltas map[bucketDeltaKey]*bucketDelta,
+	seenLocalEmails map[string]bool,
+) int {
+	inboundSvc := &InboundService{}
+	onlineByGuid := inboundSvc.GetOnlineClientsByGuid()
+	if len(onlineByGuid) == 0 {
+		return 0
+	}
+
+	var nodes []model.Node
+	_ = db.Find(&nodes).Error
+	nodeByGuid := make(map[string]model.Node, len(nodes))
+	for _, n := range nodes {
+		if n.Guid != "" {
+			nodeByGuid[n.Guid] = n
+		}
+	}
+
+	var allInbounds []model.Inbound
+	if err := db.Where("enable = ?", true).Find(&allInbounds).Error; err != nil || len(allInbounds) == 0 {
+		return 0
+	}
+	metaByID := make(map[int]inboundMeta, len(allInbounds))
+	nodeIDByInbound := make(map[int]int, len(allInbounds))
+	for _, ib := range allInbounds {
+		metaByID[ib.Id] = extractInboundMeta(ib)
+		nid := 0
+		if ib.NodeID != nil {
+			nid = *ib.NodeID
+		}
+		nodeIDByInbound[ib.Id] = nid
+	}
+
+	// Build (nodeID, email) -> first matching inbound meta
+	type nodeEmailKey struct {
+		nodeID int
+		email  string
+	}
+	var pairs []struct {
+		Email     string
+		InboundId int
+	}
+	_ = db.Table("client_inbounds").
+		Select("clients.email AS email, client_inbounds.inbound_id AS inbound_id").
+		Joins("JOIN clients ON clients.id = client_inbounds.client_id").
+		Scan(&pairs).Error
+	inboundByNodeEmail := make(map[nodeEmailKey]inboundMeta, len(pairs))
+	for _, p := range pairs {
+		m, ok := metaByID[p.InboundId]
+		if !ok {
+			continue
+		}
+		k := nodeEmailKey{nodeID: nodeIDByInbound[p.InboundId], email: p.Email}
+		if _, exists := inboundByNodeEmail[k]; !exists {
+			inboundByNodeEmail[k] = m
+		}
+	}
+
+	// Load synced remote-node client IPs and local inbound_client_ips.
+	var nodeIPRows []model.NodeClientIp
+	_ = db.Find(&nodeIPRows).Error
+	nodeIPsByGuidEmail := make(map[string][]string, len(nodeIPRows))
+	for _, r := range nodeIPRows {
+		if ips := parseStoredIPList(r.Ips); len(ips) > 0 {
+			nodeIPsByGuidEmail[r.NodeGuid+"\x00"+r.Email] = ips
+		}
+	}
+
+	var localIPRows []model.InboundClientIps
+	_ = db.Find(&localIPRows).Error
+	localIPsByEmail := make(map[string][]string, len(localIPRows))
+	for _, r := range localIPRows {
+		if ips := parseStoredIPList(r.Ips); len(ips) > 0 {
+			localIPsByEmail[r.ClientEmail] = ips
+		}
+	}
+
+	added := 0
+	for guid, emails := range onlineByGuid {
+		nodeID := 0
+		nodeName := "Local"
+		srcMask := insight.SourceXray
+		if n, isRemote := nodeByGuid[guid]; isRemote {
+			nodeID = n.Id
+			nodeName = n.Name
+			srcMask |= insight.SourceNodeSync
+		}
+
+		for _, email := range emails {
+			if nodeID == 0 && seenLocalEmails[email] {
+				continue
+			}
+			m, ok := inboundByNodeEmail[nodeEmailKey{nodeID: nodeID, email: email}]
+			if !ok {
+				continue
+			}
+			var ips []string
+			if nodeID > 0 {
+				ips = nodeIPsByGuidEmail[guid+"\x00"+email]
+			}
+			if len(ips) == 0 {
+				ips = localIPsByEmail[email]
+			}
+			for _, rawIP := range ips {
+				isp := resolver.Lookup(rawIP)
+				if isp.LineType == "private" {
+					continue
+				}
+				k := bucketDeltaKey{
+					nodeId:    nodeID,
+					inboundId: m.id,
+					protocol:  m.protocol,
+					port:      m.port,
+					asn:       isp.ASN,
+					ispName:   isp.Name,
+				}
+				d, exists := deltas[k]
+				if !exists {
+					d = &bucketDelta{
+						nodeId:        nodeID,
+						nodeName:      nodeName,
+						inboundId:     m.id,
+						inboundTag:    m.tag,
+						inboundRemark: m.remark,
+						protocol:      m.protocol,
+						transport:     m.transport,
+						security:      m.security,
+						port:          m.port,
+						sni:           m.sni,
+						isp:           isp,
+						uniqueSet:     make(map[string]struct{}),
+					}
+					deltas[k] = d
+				}
+				d.samples++
+				d.healthy++
+				d.uniqueSet[email] = struct{}{}
+				d.sourceMask |= srcMask
+				added++
+			}
+		}
+	}
+	return added
+}
+
+func parseStoredIPList(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" || raw == "null" {
+		return nil
+	}
+	var entries []model.ClientIpEntry
+	if err := json.Unmarshal([]byte(raw), &entries); err == nil && len(entries) > 0 {
+		out := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if ip := strings.TrimSpace(e.IP); ip != "" {
+				out = append(out, ip)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	var arr []string
+	if err := json.Unmarshal([]byte(raw), &arr); err == nil {
+		return arr
+	}
+	// Fallback: newline or comma-separated IPs
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == ',' || r == ';' || r == ' '
+	})
+	return fields
 }
 
 func protocolNetKind(proto string) string {
