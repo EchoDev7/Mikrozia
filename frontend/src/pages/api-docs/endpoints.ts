@@ -3136,6 +3136,84 @@ export const sections: readonly Section[] = [
   },
 
   {
+    id: 'insight',
+    title: 'Mikrozia Insight (ISP Health)',
+    description:
+      'Real-time ISP × Inbound connection health matrix, hourly trends, user/IP drill-down events, smart config blueprints, probing radar, and ISP-aware subscription simulation.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/insight/matrix',
+        summary: 'Return the aggregated ISP × Inbound health matrix for the requested window.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/cell-detail',
+        summary:
+          'Return hourly health trend points and recent 24h user/IP/app drill-down events for a single matrix cell.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/blueprints',
+        summary:
+          'Synthesize top-scoring protocol/port/transport/security/node config blueprints overall and per ISP.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/alerts',
+        summary:
+          'Return active ISP outage, UDP/QUIC whitelisting, throttling, probing radar alerts, node link health, and MikroTik gateway ping.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/sub-preview',
+        summary:
+          'Simulate the exact ISP-aware subscription ordering and auto-quarantine status for a given ISP.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/settings',
+        summary:
+          'Read Mikrozia Insight automation toggles (Telegram smart alerts, auto-quarantine) and ASN DB status.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/settings',
+        summary: 'Save Mikrozia Insight automation toggles.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/apply-blueprint',
+        summary:
+          'Create a new inbound from a recommended blueprint, optionally attach a client group, and schedule Xray reload.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/rotate-inbound',
+        summary:
+          'Rotate a local inbound port and/or REALITY/TLS SNI in one click and schedule Xray reload.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/reset-telemetry',
+        summary: 'Clear stored ISP health buckets and 24h events for one inbound or all inbounds.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/collect',
+        summary:
+          'Trigger an immediate on-demand local telemetry collection and remote-node rollup sync.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/node-export',
+        summary:
+          'Export local hourly ISP health buckets from a remote node for Master aggregation (node-sync scope).',
+      },
+    ],
+  },
+
+  {
     id: 'websocket',
     title: 'WebSocket',
     description:

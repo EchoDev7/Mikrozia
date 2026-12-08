@@ -32,7 +32,7 @@ func (e ConntrackEntry) Classify() (healthy, unreplied, earlyDrop bool) {
 		return false, true, false
 	}
 	if e.Protocol == "tcp" {
-		st := strings.ToLower(e.TCPState)
+		st := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(e.TCPState)), " ", "-")
 		if st == "established" || (e.Assured && e.ReplBytes >= 256) {
 			return true, false, false
 		}
@@ -81,7 +81,7 @@ func (c Client) ReadConntrackSummary(
 	state := c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
 		if writeSentence(conn, []string{
 			"/ip/firewall/connection/print",
-			"=.proplist=src-address,dst-address,reply-src-address,protocol,tcp-state,seen-reply,assured,orig-bytes,repl-bytes,orig-packets,repl-packets",
+			"=.proplist=src-address,dst-address,dst-port,reply-src-address,reply-src-port,protocol,tcp-state,seen-reply,assured,orig-bytes,repl-bytes,orig-packets,repl-packets",
 		}) != nil {
 			resState = "unreachable"
 			return false
@@ -146,9 +146,16 @@ func parseConntrackRow(row map[string]string, targetIP string, trackedPorts map[
 	}
 
 	// When dst-nat forwards WAN:port -> containerIP:port, RouterOS sets
-	// reply-src-address to containerIP:port and dst-address to WAN:port.
+	// reply-src-address to containerIP[:port] and dst-address to WAN[:port].
+	// RouterOS 7.24+ API may split ports into separate dst-port / reply-src-port fields.
 	replyIP, replyPort := splitHostPortLoose(row["reply-src-address"])
-	_, dstPort := splitHostPortLoose(row["dst-address"])
+	if replyPort <= 0 && row["reply-src-port"] != "" {
+		replyPort, _ = strconv.Atoi(strings.TrimSpace(row["reply-src-port"]))
+	}
+	dstIP, dstPort := splitHostPortLoose(row["dst-address"])
+	if dstPort <= 0 && row["dst-port"] != "" {
+		dstPort, _ = strconv.Atoi(strings.TrimSpace(row["dst-port"]))
+	}
 
 	port := dstPort
 	if targetIP != "" && replyIP == targetIP && replyPort > 0 {
@@ -159,7 +166,6 @@ func parseConntrackRow(row map[string]string, targetIP string, trackedPorts map[
 	}
 
 	// Filter to our container IP (if known) AND tracked inbound ports (if provided).
-	dstIP, _ := splitHostPortLoose(row["dst-address"])
 	if targetIP != "" && replyIP != "" && replyIP != targetIP && dstIP != targetIP {
 		return ConntrackEntry{}, false
 	}

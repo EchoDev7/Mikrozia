@@ -62,10 +62,9 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 	}
 
 	type aggKey struct {
-		nodeID    int
-		inboundID int
-		proto     string
-		port      int
+		nodeID int
+		proto  string
+		port   int
 	}
 	type aggCounters struct {
 		samples    int

@@ -64,6 +64,8 @@ func migrationModels() []any {
 		&model.XrayTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
+		&model.IspHealthBucket{},
+		&model.IspHealthEvent{},
 	}
 }
 

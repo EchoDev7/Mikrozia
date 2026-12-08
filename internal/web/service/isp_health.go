@@ -78,17 +78,18 @@ type IspHealthRow struct {
 
 // IspHealthSummary summarizes matrix-wide counts and active telemetry sources.
 type IspHealthSummary struct {
-	Hours             int   `json:"hours"`
-	TotalIsps         int   `json:"totalIsps"`
-	TotalPaths        int   `json:"totalPaths"`
-	HealthyPaths      int   `json:"healthyPaths"`
-	DegradedPaths     int   `json:"degradedPaths"`
-	BlockedPaths      int   `json:"blockedPaths"`
-	InsufficientPaths int   `json:"insufficientPaths"`
-	XrayActive        bool  `json:"xrayActive"`
-	ConntrackActive   bool  `json:"conntrackActive"`
-	MultiNodeActive   bool  `json:"multiNodeActive"`
-	LastCollectedAt   int64 `json:"lastCollectedAt"`
+	Hours              int   `json:"hours"`
+	TotalIsps          int   `json:"totalIsps"`
+	TotalPaths         int   `json:"totalPaths"`
+	HealthyPaths       int   `json:"healthyPaths"`
+	DegradedPaths      int   `json:"degradedPaths"`
+	BlockedPaths       int   `json:"blockedPaths"`
+	InsufficientPaths  int   `json:"insufficientPaths"`
+	XrayActive         bool  `json:"xrayActive"`
+	ConntrackActive    bool  `json:"conntrackActive"`
+	MultiNodeActive    bool  `json:"multiNodeActive"`
+	PrivateIpOnlyCount int   `json:"privateIpOnlyCount"`
+	LastCollectedAt    int64 `json:"lastCollectedAt"`
 }
 
 // IspHealthMatrixResponse is returned by GET /panel/api/insight/matrix.
@@ -108,11 +109,12 @@ type IspHealthCollectResult struct {
 }
 
 var (
-	ispHealthSwitchTracker = insight.NewSwitchAwayTracker(35 * time.Second)
-	ispHealthStateMu       sync.RWMutex
-	ispHealthLastCollected int64
-	ispHealthLastConntrack bool
-	ispHealthLastXray      bool
+	ispHealthSwitchTracker     = insight.NewSwitchAwayTracker(35 * time.Second)
+	ispHealthStateMu           sync.RWMutex
+	ispHealthLastCollected     int64
+	ispHealthLastConntrack     bool
+	ispHealthLastXray          bool
+	ispHealthPrivateIpOnlySeen int
 )
 
 // IspHealthService collects passive Xray + RouterOS Conntrack + remote Node
@@ -459,6 +461,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 	// 2. Local Xray Online Users (access-log-free gRPC online-stats API),
 	// correlated against live Conntrack ports for exact per-inbound attribution.
 	xrayOK := false
+	privateOnlyCount := 0
 	seenLocalEmails := make(map[string]bool)
 	if onlineUsers, ok, err := s.xrayService.GetOnlineUsers(); err == nil && ok {
 		xrayOK = true
@@ -472,11 +475,15 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			for _, id := range ibIDs {
 				allowedSet[id] = true
 			}
+			userHasPublic := false
+			userHasPrivate := false
 			for _, entry := range u.IPs {
 				isp := resolver.Lookup(entry.IP)
 				if isp.LineType == "private" {
+					userHasPrivate = true
 					continue
 				}
+				userHasPublic = true
 				// Prefer exact inbound(s) observed in Conntrack for this IP;
 				// fall back to the client's first allowed local inbound.
 				var targets []inboundMeta
@@ -514,6 +521,9 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 					})
 				}
 			}
+			if userHasPrivate && !userHasPublic {
+				privateOnlyCount++
+			}
 		}
 	}
 
@@ -538,6 +548,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 	ispHealthLastCollected = now.Unix()
 	ispHealthLastConntrack = conntrackOK
 	ispHealthLastXray = xrayOK
+	ispHealthPrivateIpOnlySeen = privateOnlyCount
 	ispHealthStateMu.Unlock()
 
 	return res
@@ -851,14 +862,16 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 	lastCol := ispHealthLastCollected
 	lastCT := ispHealthLastConntrack
 	lastXR := ispHealthLastXray
+	lastPriv := ispHealthPrivateIpOnlySeen
 	ispHealthStateMu.RUnlock()
 
 	summary := IspHealthSummary{
-		Hours:           hours,
-		XrayActive:      hasXray || lastXR,
-		ConntrackActive: hasConntrack || lastCT,
-		MultiNodeActive: hasMultiNode || len(nodes) > 0,
-		LastCollectedAt: lastCol,
+		Hours:              hours,
+		XrayActive:         hasXray || lastXR,
+		ConntrackActive:    hasConntrack || lastCT,
+		MultiNodeActive:    hasMultiNode || len(nodes) > 0,
+		PrivateIpOnlyCount: lastPriv,
+		LastCollectedAt:    lastCol,
 	}
 
 	rows := make([]IspHealthRow, 0, len(rowMap))

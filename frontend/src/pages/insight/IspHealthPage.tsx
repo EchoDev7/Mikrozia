@@ -102,6 +102,7 @@ export interface IspHealthMatrixResponse {
     xrayActive: boolean;
     conntrackActive: boolean;
     multiNodeActive: boolean;
+    privateIpOnlyCount?: number;
     lastCollectedAt: number;
   };
   columns: IspHealthColumn[];
@@ -391,6 +392,17 @@ export default function IspHealthPage() {
               </div>
 
               <Alert type="info" showIcon title={t('pages.insight.telemetryNote')} />
+
+              {summary && (summary.privateIpOnlyCount ?? 0) > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={t('pages.insight.privateIpMasqueradeTitle', {
+                    count: summary.privateIpOnlyCount ?? 0,
+                  })}
+                  description={t('pages.insight.privateIpMasqueradeDesc')}
+                />
+              )}
 
               <div
                 style={{

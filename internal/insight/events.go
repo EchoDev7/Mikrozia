@@ -160,7 +160,6 @@ func (s *EventStore) Record(ev ConnectionEvent) {
 	if hook != nil {
 		hook(ev)
 	}
-	return
 }
 
 // ObserveSubFetch records a subscription link fetch for (clientIP, subId,

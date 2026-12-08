@@ -101,3 +101,30 @@ func TestReadConntrackSummary(t *testing.T) {
 		t.Fatalf("entry 1 mismatch: %+v -> healthy=%v unreplied=%v earlyDrop=%v", entries[1], h1, u1, e1)
 	}
 }
+
+func TestParseConntrackRow_RouterOS724SplitPort(t *testing.T) {
+	tracked := map[string]bool{"tcp:2087": true}
+	row := map[string]string{
+		"protocol":          "tcp",
+		"src-address":       "5.209.111.40",
+		"dst-address":       "136.148.77.85",
+		"dst-port":          "2087",
+		"reply-src-address": "172.16.10.2",
+		"tcp-state":         "syn received",
+		"seen-reply":        "true",
+		"assured":           "false",
+		"orig-bytes":        "120",
+		"repl-bytes":        "60",
+	}
+	entry, ok := parseConntrackRow(row, "172.16.10.2", tracked)
+	if !ok {
+		t.Fatalf("expected RouterOS 7.24+ split dst-port row to match")
+	}
+	if entry.SrcIP != "5.209.111.40" || entry.DstPort != 2087 {
+		t.Fatalf("unexpected entry: %+v", entry)
+	}
+	h, u, d := entry.Classify()
+	if h || u || !d {
+		t.Fatalf("syn received classify = (%v,%v,%v), want (false,false,true)", h, u, d)
+	}
+}

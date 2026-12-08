@@ -76,7 +76,7 @@ func ComputeScore(in MetricsInput) ScoreResult {
 	score := int(math.Round(math.Max(0, math.Min(100, composite))))
 	confidence := int(math.Min(100, float64(in.Samples)*10))
 
-	status := StatusHealthy
+	var status HealthStatus
 	switch {
 	case in.Samples < 3:
 		status = StatusInsufficient

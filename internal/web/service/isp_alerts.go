@@ -480,7 +480,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 					TitleEn:       fmt.Sprintf("Bandwidth throttling suspected for %s on %s (%s)", ig.name, ev.p.remark, ev.p.nodeName),
 					TitleFa:       fmt.Sprintf("احتمال محدودیت سرعت (Throttling) برای %s روی \u2066%s\u2069 (\u2066%s\u2069)", ig.labelFa, ev.p.remark, ev.p.nodeName),
 					DetailEn:      fmt.Sprintf("Detected %d established sessions with abnormally low byte throughput despite high packet counts — typical DPI speed shaping.", throttledEvs),
-					DetailFa:      fmt.Sprintf("%d سشن متصل با حجم انتقال بسیار پایین نسبت به تعداد پکت‌ها مشاهده شد — نشانهٔ خفه‌کردن سرعت توسط DPI.", throttledEvs),
+					DetailFa:      fmt.Sprintf("%d سشن متصل با حجم انتقال بسیار پایین نسبت به تعداد پکت\u200cها مشاهده شد — نشانهٔ خفه\u200cکردن سرعت توسط DPI.", throttledEvs),
 				})
 			}
 
@@ -655,7 +655,8 @@ func buildInsightPanelURL() string {
 		basePath = ""
 	}
 	portPart := ""
-	if port > 0 && !((scheme == "https" && port == 443) || (scheme == "http" && port == 80)) {
+	isDefaultPort := (scheme == "https" && port == 443) || (scheme == "http" && port == 80)
+	if port > 0 && !isDefaultPort {
 		portPart = ":" + strconv.Itoa(port)
 	}
 	return fmt.Sprintf("%s://%s%s%s/panel/isp-health", scheme, domain, portPart, basePath)

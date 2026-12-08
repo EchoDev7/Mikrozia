@@ -1316,7 +1316,9 @@
       "newSniLabel": "دامنه SNI جدید برای REALITY / TLS (اختیاری)",
       "clearOldTelemetryCheck": "پاک‌سازی تاریخچه قبلی این اینباند پس از تغییر",
       "rotateSuccess": "پورت/SNI اینباند تغییر کرد و ریلود Xray زمان‌بندی شد.",
-      "rotateFailed": "خطا در تغییر پورت یا SNI اینباند."
+      "rotateFailed": "خطا در تغییر پورت یا SNI اینباند.",
+      "privateIpMasqueradeTitle": "{count} کاربر آنلاین فقط با IP داخلی گیت‌وی (مثل \u2066172.16.10.1\u2069) دیده می‌شوند",
+      "privateIpMasqueradeDesc": "رول srcnat / masquerade میکروتیک بدون محدودیت Out-Interface در حال بازنویسی IP واقعی کاربران پیش از ورود به کانتینر است. در MikroTik ← IP → Firewall → NAT رول masquerade را فقط به اینترفیس اینترنت (Out. Interface = WAN/ether1) محدود کنید تا IP واقعی اپراتور کاربران ثبت شود."
     },
     "nodes": {
       "addNode": "افزودن نود",

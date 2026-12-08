@@ -164,7 +164,8 @@ func extractRichInboundProfile(ib model.Inbound, nodeName string) richInboundPro
 			if ss.Security != "" {
 				spec.Security = strings.ToLower(ss.Security)
 			}
-			if ss.Security == "reality" {
+			switch ss.Security {
+			case "reality":
 				spec.Target = ss.RealitySettings.Target
 				if len(ss.RealitySettings.ServerNames) > 0 && ss.RealitySettings.ServerNames[0] != "" {
 					spec.Sni = ss.RealitySettings.ServerNames[0]
@@ -176,7 +177,7 @@ func extractRichInboundProfile(ib model.Inbound, nodeName string) richInboundPro
 				if spec.Protocol == "vless" && (spec.Transport == "tcp" || spec.Transport == "raw") {
 					spec.Flow = "xtls-rprx-vision"
 				}
-			} else if ss.Security == "tls" {
+			case "tls":
 				if ss.TlsSettings.ServerName != "" {
 					spec.Sni = ss.TlsSettings.ServerName
 				}
@@ -597,7 +598,8 @@ func (s *IspHealthService) ApplyBlueprint(req ApplyBlueprintRequest) (*ApplyBlue
 		stream["security"] = "none"
 	}
 
-	if spec.Security == "reality" {
+	switch spec.Security {
+	case "reality":
 		ecdhKey, err := ecdh.X25519().GenerateKey(rand.Reader)
 		if err != nil {
 			return nil, fmt.Errorf("generate reality keypair: %w", err)
@@ -631,7 +633,7 @@ func (s *IspHealthService) ApplyBlueprint(req ApplyBlueprintRequest) (*ApplyBlue
 				"spiderX":     "/" + random.Seq(12),
 			},
 		}
-	} else if spec.Security == "tls" {
+	case "tls":
 		settingSvc := SettingService{}
 		certFile, _ := settingSvc.GetCertFile()
 		keyFile, _ := settingSvc.GetKeyFile()

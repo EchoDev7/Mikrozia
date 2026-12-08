@@ -1439,7 +1439,9 @@
       "newSniLabel": "New REALITY / TLS SNI (Optional)",
       "clearOldTelemetryCheck": "Clear old telemetry history for this inbound",
       "rotateSuccess": "Inbound rotated and Xray reload scheduled.",
-      "rotateFailed": "Failed to rotate inbound port/SNI."
+      "rotateFailed": "Failed to rotate inbound port/SNI.",
+      "privateIpMasqueradeTitle": "{count} online client(s) appear only with a private gateway IP (e.g. 172.16.10.1)",
+      "privateIpMasqueradeDesc": "Your router's srcnat masquerade rule is rewriting inbound client IPs before traffic reaches the container. Restrict the masquerade rule to Out-Interface = WAN (not the container bridge/veth) so Xray sees real public ISP IPs."
     },
     "nodes": {
       "addNode": "Add Node",
