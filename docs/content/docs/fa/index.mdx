@@ -1,6 +1,6 @@
 ---
 title: مستندات Mikrozia
-description: مستندات رسمی پنل Mikrozia (v2.5.0-mikrozia) — پنل کنترل مستقل و تغییرناپذیر Xray-core و AmneziaWG، مهندسی‌شده برای اجرای بومی روی MikroTik RouterOS Container.
+description: مستندات رسمی پنل Mikrozia (v2.16.3-mikrozia) — پنل کنترل مستقل و تغییرناپذیر Xray-core، AmneziaWG و پایش هوشمند سلامت اپراتورها، مهندسی‌شده برای اجرای بومی روی MikroTik RouterOS Container.
 icon: House
 ---
 
@@ -20,7 +20,7 @@ icon: House
   <Card
     title="آشنایی با Mikrozia"
     href="/fa/docs/guide"
-    description="معرفی کامل پروژه، فلسفه طراحی روی RouterOS و قابلیت‌های نسخه v2.5.0-mikrozia."
+    description="معرفی کامل پروژه، فلسفه طراحی روی RouterOS و قابلیت‌های نسخه v2.16.3-mikrozia."
   />
   <Card
     title="نصب روی RouterOS (از صفر تا اجرا)"
@@ -36,6 +36,11 @@ icon: House
     title="راهنمای کامل پنل"
     href="/fa/docs/panel-guide"
     description="آموزش کامل تمام منوها، زیرمنوهای کشویی، تب‌ها، وابستگی‌ها و تنظیمات ضد DPI ایران."
+  />
+  <Card
+    title="سلامت اپراتورها و Mikrozia Insight"
+    href="/fa/docs/panel-guide/08-isp-health-insight"
+    description="ماتریس زنده اپراتور × اینباند، روند ۶ساعته، جست‌وجوی کاربر، استان‌های ایران، طراح هوشمند کانفیگ، رادار پروب و مرتب‌سازی تک‌کلیکی اشتراک."
   />
   <Card
     title="به‌روزرسانی و حذف"
@@ -74,8 +79,9 @@ icon: House
 
 ---
 
-## ۴. امکانات کلیدی نسخه `v2.5.0-mikrozia`
+## ۴. امکانات کلیدی نسخه `v2.16.3-mikrozia`
 
+- **Mikrozia Insight (سلامت اپراتورها):** ماتریس زنده `۰ تا ۱۰۰` اپراتور × اینباند با نشانگر روند ۶ساعته (`▲`/`▼`)، جست‌وجوی مستقیم بر اساس نام کاربر، استان‌های ایران، Conntrack خواندنی میکروتیک + Linux `/proc`، طراح هوشمند کانفیگ (ساخت تک‌کلیکی)، رادار پروب، تشخیص فیلترینگ UDP/QUIC و Throttling، مرتب‌سازی تک‌کلیکی ساب، قرنطینه خودکار و هشدار هوشمند تلگرام.
 - **داشبورد بومی `RouterOS`:** کارت‌های `2×3` منابع، نمودار زنده سرعت `veth` خوانده‌شده مستقیم از میکروتیک، نوار سلامت و هشدارهای هوشمند (`Clock Skew`، `NAT Drift`، انقضای `SSL`).
 - **پشتیبانی کامل از پروتکل‌های ضد فیلترینگ:** `VLESS` (همراه با رمزنگاری پسا-کوانتومی `ML-KEM-768`)، `XHTTP` (`XMUX` و اندپوینت دانلود جداگانه)، `REALITY` (+ `Auto-Failover` و اسکنر تارگت)، `Trojan`، `VMess`، `Shadowsocks 2022`، `Hysteria2` (`Salamander`)، `TUIC v5`، `AmneziaWG` ۱۰۰٪ فضای کاربر، و `MTProto` (`mtg-multi` با مسیریابی از `Xray`).
 - **مدیریت پیشرفته کلاینت‌ها و اشتراک:** محدودیت و مسدودسازی دستگاه (`HWID`)، تاریخچه مصرف کل عمر و تغییرات، گروه‌بندی، `Hosts` (آی‌پی تمیز `CDN`)، پشتیبانی از `Happ` (`Iran Bypass`)، `Clash/Mihomo` و `Incy`.

@@ -33,7 +33,7 @@ In the `WinBox` or `SSH` terminal on the router, run these steps in order:
 /container/remove [find where comment="[Mikrozia:container] Container"]
 ```
 
-2. **Create the container with the new version tag** *(replace `<NEW_TAG>` with the new release tag, e.g., `v2.5.0-mikrozia` or a newer version)*:
+2. **Create the container with the new version tag** *(replace `<NEW_TAG>` with the new release tag, e.g., `v2.16.3-mikrozia` or a newer version)*:
 
 ```text
 /container/add remote-image="echodev7/mikrozia:<NEW_TAG>" interface=veth-mikrozia root-dir=containers/mikrozia/root-<NEW_TAG> mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"

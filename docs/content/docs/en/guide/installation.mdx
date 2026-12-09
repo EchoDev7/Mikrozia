@@ -276,15 +276,15 @@ These 4 variables are required for starting the panel and creating the administr
 
 ## Step 8: Pull the Image from `Docker Hub` and Start the Container
 
-Now configure the `Docker Hub` registry URL and temporary `tmpdir`, and add the `Mikrozia` container (stable release `v2.5.0-mikrozia`):
+Now configure the `Docker Hub` registry URL and temporary `tmpdir`, and add the `Mikrozia` container (stable release `v2.16.3-mikrozia`):
 
 ```text
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.16.3-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.16.3-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 ### Parameter breakdown
-- `remote-image`: Pulls the official versioned image `echodev7/mikrozia:v2.5.0-mikrozia` from `Docker Hub` (validated in real-world `P1-CHR-01` acceptance testing on `CHR x86_64` with `RouterOS 7.25.1`, covering image pull, startup, internal networking, and persistent mounts).
+- `remote-image`: Pulls the official versioned image `echodev7/mikrozia:v2.16.3-mikrozia` from `Docker Hub` (validated in real-world `P1-CHR-01` acceptance testing on `CHR x86_64` with `RouterOS 7.25.1`, covering image pull, startup, internal networking, and persistent mounts).
 - `root-dir`: Path for the container OS files, which changes on each version upgrade (while `data` and `cert` remain untouched).
 - `memory-high=512M` and `memory-max=1024M`: Caps memory usage to prevent pressure on router `RAM`.
 - `start-on-boot=yes`: Ensures the container starts automatically after every router reboot.

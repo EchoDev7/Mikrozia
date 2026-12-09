@@ -1,30 +1,90 @@
 ---
 title: ISP Health & Mikrozia Insight
-description: Monitor real-time ISP × Inbound connection health, synthesize stable config blueprints, detect probing/UDP whitelisting, and automate ISP-aware subscription sorting.
+description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.3-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
+icon: Radar
 ---
 
-# ISP Health & Mikrozia Insight
+# Chapter 8: ISP Health & Mikrozia Insight
 
-**Mikrozia Insight** (`/panel/isp-health`) correlates passive network telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded AmneziaWG) to show which protocols, ports, and servers perform best for each subscriber ISP.
+**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.3-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
 
-## Telemetry Sources
+<Callout type="info">
+  **Zero RouterOS Firewall Changes:** `Mikrozia Insight` reads MikroTik `Conntrack` strictly **read-only** over a single persistent `RouterOS API` session and never creates or modifies RouterOS firewall or NAT rules.
+</Callout>
 
-- **MikroTik RouterOS Conntrack (read-only):** Detects UDP blackholing (`!seen-reply`), TCP SYN drops, DPI early resets, and bandwidth throttling without modifying RouterOS firewall rules.
-- **Linux Socket / Conntrack Fallback:** Automatically reads `/proc/net/nf_conntrack` and `/proc/net/tcp{,6}` on non-MikroTik Docker/VPS remote nodes.
-- **Xray Live Sessions & AmneziaWG Peers:** Correlates online client IPs against live Conntrack ports for exact per-inbound attribution, plus native AmneziaWG handshake and Rx/Tx health.
-- **Subscription Fetch Telemetry:** Tracks client apps (`Happ`, `v2rayNG`, `Streisand`, `Clash`, etc.) and rapid repeated subscription refreshes.
-- **Auto-Updating ASN Database:** Automatically caches `ip2asn-v4.tsv.gz` on `/etc/x-ui/geodata/` with a non-blocking RIPEstat `/24` fallback cache.
+---
 
-## Tabs & Controls
+## 1. Telemetry Sources
 
-1. **Health Matrix:** Interactive ISP × Inbound heatmap with **2-axis freeze panes**, **fullscreen view**, **node and region filters**, **automatic scanner filtering**, and **6h-vs-24h trend delta indicators (`▲`/`▼`)** on every cell. Click any cell to inspect its **24h/7d hourly trend chart**, pass/drop metrics, and **recent users, IPs, client apps, and failure signals**.
-2. **Per-User Health Lookup:** Search any subscriber username directly from the Insight toolbar to see their observed ISP, region, connected inbounds, traffic volume, and recent drops or switch-aways.
-3. **Smart Config Blueprints:** Synthesizes the highest-scoring protocol, port, transport, security/SNI, and node combination overall and per ISP, with a **1-Click Create Inbound** modal.
-4. **Probing Radar & Alerts:** Surfaces pre-block probing bursts, **UDP/QUIC protocol whitelisting blocks**, **speed throttling**, **ISP-wide outages vs. single-node blocks**, and **Master ↔ Remote Nodes link health**.
+| Telemetry Source | What It Collects | Key Value |
+| --- | --- | --- |
+| **MikroTik Conntrack (Read-Only)** | Live `orig-bytes` / `repl-bytes`, `!seen-reply` flags, `TCP` states (`syn received`, `established`), and flow durations | Accurately detects `UDP` blackholing, `TCP SYN` drops, `DPI` early resets, speed throttling, and rapid client `Switch-Away` events |
+| **Linux Socket Fallback (`/proc/net`)** | Automatically reads `/proc/net/nf_conntrack` and `/proc/net/tcp{,6}` on non-MikroTik Docker/VPS nodes | Full transport-level visibility on remote Linux VPS nodes without requiring RouterOS |
+| **Xray Live Sessions & AmneziaWG Peers** | Correlates online `Xray` client IPs against live `Conntrack` ports + reads live `LastHandshake` and `Rx/Tx` on `AmneziaWG` | Exact per-inbound attribution and native `UDP` block detection (`Tx > 0 / Rx == 0`) on `AmneziaWG` |
+| **Subscription Fetch Telemetry** | Records client apps (`Happ`, `v2rayNG`, `V2Box`, `Streisand`, `Hiddify`, `Clash`) and rapid repeated refreshes | Flags subscriber frustration when a client refreshes the same subscription ≥3× within 5 minutes (`sub_retry`) |
+| **Auto-Updating ASN DB & Regional GeoIP** | Persistent `ip2asn-v4.tsv.gz` / `ip2asn-v6.tsv.gz` cache under `/etc/x-ui/geodata/` + `/24` GeoIP cache (`isp_geo_cache`) with HTTPS fallbacks | Near-100% operator resolution and automatic regional/province tagging across rows and drill-down events |
 
-## Automation Controls
+---
 
-- **ISP-Aware Subscription Sorting (1-Click):** Toggle **ISP-Aware Sub Sort** directly from the Insight automation bar (or in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so subscribers automatically receive their healthiest configs first.
-- **Preview Sub Order:** Simulate the exact subscription ranking for any observed ISP directly from the Insight header.
-- **Auto-Quarantine Blocked:** Optionally hides confirmed-blocked inbounds for that specific ISP while always keeping at least one fallback inbound.
-- **Telegram Smart Alerts:** Sends cooldown-protected (30-minute) Telegram notifications to admins for critical ISP blocks, UDP whitelisting events, and high-risk probing bursts.
+## 2. Tab 1 — Health Matrix
+
+The Health Matrix is an interactive **ISP (rows) × Inbound (columns)** heatmap scored from **`0` to `100`**:
+
+- **24h Health Bar:** 24 color-coded hourly bars at the top of the matrix showing overall network health across the last day.
+- **6h-vs-24h Trend Delta (`▲ +N` / `▼ -N`):** Each cell compares its **last 6 hours** against its full-window baseline (24h / 7d) so you spot gradual degradation with an amber/red arrow before a path becomes completely blocked.
+- **2-Axis Freeze Panes & Fullscreen:** Column headers and the sticky ISP column stay locked while scrolling horizontally or vertically; **Fullscreen** expands the matrix edge-to-edge.
+- **Automatic Scanner Filtering (`Show scanners`):** Unauthenticated internet port-scanners are hidden by default so Matrix, Blueprints, and Alerts stay focused on verified subscribers (while preserving Master ↔ Remote Node relay paths).
+- **Quick Filters:** Time window (`1h` / `6h` / `24h` / `7d`), transport (`All` / `TCP` / `UDP`), country filter, **Node filter**, **Region/Province filter**, **ISP search**, and **Hide empty columns**.
+- **Cell Detail Modal (Click Any Cell):** Opens the hourly trend chart, pass/unreplied/early-drop ratios, observed traffic volume, and the **24h Users, IPs, Region, Client App & Signals** drill-down table.
+
+---
+
+## 3. Per-User Health Lookup (`User Lookup`)
+
+Click **`User Lookup`** in the Insight automation bar and enter any subscriber username (for example, `Alice` or `Mehdi`) to immediately inspect:
+
+1. Which **ISP (`ASN`)** and **region/province** the subscriber is connecting from.
+2. Which **client apps** and **public IPs** they have used.
+3. Which **inbounds** (local or remote nodes) they connected to, how much **traffic** they transferred, and how many healthy vs. failed sessions occurred.
+4. Whether they experienced recent **drops, throttling, rapid subscription retries, or switch-aways**.
+
+---
+
+## 4. Tab 2 — Smart Config Blueprints
+
+Based on real telemetry over the selected window, `Insight` synthesizes the highest-scoring **protocol + port + transport + security/SNI + node** combination both **globally (`Universal`)** and **per ISP**:
+
+- **1-Click Create Inbound:** Deploy any recommended blueprint directly from its card, optionally attach an existing **Client Group**, and automatically schedule an `Xray` reload.
+
+---
+
+## 5. Tab 3 — Probing Radar & Smart Alerts
+
+| Alert / Monitor | What It Detects |
+| --- | --- |
+| **Probing Risk** | Sudden surge in `SYN_RECV` or early-drop handshakes over the last 6h vs. 24h baseline (early indicator of active probing before a port/SNI block) |
+| **UDP/QUIC Protocol Whitelisting** | Simultaneous collapse of all `UDP` inbounds (`Hysteria2` / `TUIC` / `AmneziaWG`) on an ISP while `TCP/REALITY` stays healthy |
+| **Speed Throttling** | High-packet flows with unusually low throughput per packet indicating active bandwidth throttling |
+| **ISP-Wide Outage vs. Node Block** | Distinguishes an operator-wide network disruption from a block targeting a single server/node |
+| **Node Link Health & MikroTik Gateway** | Live MikroTik gateway ping (`1.1.1.1`) plus Master ↔ Remote Node online status and RTT |
+| **1-Click Port / SNI Rotation** | Rotate a local inbound's port and/or `REALITY`/`TLS` SNI in one click, reload `Xray`, and optionally clear stale history |
+
+---
+
+## 6. Automation Controls
+
+- **1-Click ISP-Aware Sub Sort:** Toggle **`ISP-Aware Sub Sort`** directly in the Insight header (equivalent to `Host Sort Mode = ISP Health` in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so every subscriber automatically receives their healthiest configs first.
+- **Auto-Quarantine Blocked:** Temporarily hides confirmed-blocked inbounds from subscriptions for that specific ISP (always preserving at least one fallback inbound) and restores them automatically once health recovers.
+- **ISP Subscription Order Simulator (`Preview Sub Order`):** Live preview of the exact config ranking any ISP will receive right now.
+- **Telegram Smart Alerts:** Sends concise admin notifications on critical blocks or UDP whitelisting events with a 30-minute cooldown to prevent alert spam.
+- **Copy Report & Reset History:** Copy a plain-text summary of all ISPs to the clipboard, or clear stored telemetry after major infrastructure changes.
+
+---
+
+## 7. Common MikroTik Troubleshooting
+
+<Callout type="warn">
+  **Why do online clients appear only with a private gateway IP (e.g., `172.16.10.1`)?**
+  If your MikroTik `srcnat / masquerade` rule has no `Out. Interface` restriction, RouterOS rewrites inbound client source IPs to the container gateway (`172.16.10.1`) before traffic reaches Xray.
+  **Fix:** Open your `masquerade` rule under `MikroTik → IP → Firewall → NAT` and set **`Out. Interface`** to your WAN interface (for example, `ether1` or your `WAN` interface list). Real public subscriber IPs and regions will populate immediately afterward.
+</Callout>
