@@ -735,19 +735,19 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		provinces map[string]struct{}
 	}
 	type userAcc struct {
-		email       string
-		total       int
-		healthy     int
-		issues      int
-		switchAway  int
-		subRetry    int
-		totalBytes  int64
-		lastSeen    int64
-		apps        map[string]struct{}
-		ips         map[string]struct{}
-		isps        map[string]*ispAcc
-		inbounds    map[string]*UserLookupInbound
-		recentEvs   []insight.ConnectionEvent
+		email      string
+		total      int
+		healthy    int
+		issues     int
+		switchAway int
+		subRetry   int
+		totalBytes int64
+		lastSeen   int64
+		apps       map[string]struct{}
+		ips        map[string]struct{}
+		isps       map[string]*ispAcc
+		inbounds   map[string]*UserLookupInbound
+		recentEvs  []insight.ConnectionEvent
 	}
 	byEmail := make(map[string]*userAcc)
 	getAcc := func(email string) *userAcc {

@@ -320,7 +320,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		if score >= 60 {
 			risk = "high"
 			actionEn = "High probing/filtering risk — rotate SNI/Target or move to a fresh port."
-			actionFa = "ریسک بالای پروب/فیلترینگ — پیشنهاد می‌شود SNI/Target یا پورت را پیشگیرانه تغییر دهید."
+			actionFa = "ریسک بالای پروب/فیلترینگ — پیشنهاد می\u200cشود SNI/Target یا پورت را پیشگیرانه تغییر دهید."
 		} else if score >= 40 {
 			risk = "medium"
 			actionEn = "Elevated probe/drop activity — monitor closely and keep a spare port ready."
@@ -365,7 +365,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				TitleEn:       fmt.Sprintf("Probing risk on %s (%s) — score %d/100", pa.remark, pa.nodeName, score),
 				TitleFa:       fmt.Sprintf("هشدار پروب روی %s (%s) — امتیاز %d از ۱۰۰", pa.remark, pa.nodeName, score),
 				DetailEn:      fmt.Sprintf("%.1f%% unreplied (%d) and %.1f%% early drops (%d) across %d ISP(s).", entry.UnrepliedRate, pa.recentUnrep, entry.EarlyDropRate, pa.recentEarly, len(pa.ispSet)),
-				DetailFa:      fmt.Sprintf("%.1f%% بی‌پاسخ (%d) و %.1f%% قطع زودهنگام (%d) روی %d اپراتور.", entry.UnrepliedRate, pa.recentUnrep, entry.EarlyDropRate, pa.recentEarly, len(pa.ispSet)),
+				DetailFa:      fmt.Sprintf("%.1f%% بی\u200cپاسخ (%d) و %.1f%% قطع زودهنگام (%d) روی %d اپراتور.", entry.UnrepliedRate, pa.recentUnrep, entry.EarlyDropRate, pa.recentEarly, len(pa.ispSet)),
 				AlternativeEn: actionEn,
 				AlternativeFa: actionFa,
 			})
@@ -427,7 +427,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				TitleEn:    fmt.Sprintf("ISP-wide outage detected for %s across %d nodes", ig.name, len(nodesDegraded)),
 				TitleFa:    fmt.Sprintf("اختلال سراسری اپراتور %s روی %d نود همزمان", ig.labelFa, len(nodesDegraded)),
 				DetailEn:   "All monitored paths on multiple independent nodes degraded simultaneously. This indicates an operator/network outage rather than a blocked server IP — do NOT rotate server IPs.",
-				DetailFa:   "همهٔ مسیرهای رصدشده روی چند نود مستقل همزمان افت کرده‌اند. این نشانهٔ اختلال سراسری اپراتور/اینترنت است نه فیلتر شدن IP سرور — نیازی به تغییر IP سرور نیست.",
+				DetailFa:   "همهٔ مسیرهای رصدشده روی چند نود مستقل همزمان افت کرده\u200cاند. این نشانهٔ اختلال سراسری اپراتور/اینترنت است نه فیلتر شدن IP سرور — نیازی به تغییر IP سرور نیست.",
 			})
 			continue
 		}
@@ -461,9 +461,9 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				IspLabelFa:    ig.labelFa,
 				Score:         0,
 				TitleEn:       fmt.Sprintf("UDP/QUIC protocol whitelisting block detected on %s", ig.name),
-				TitleFa:       fmt.Sprintf("مسدودسازی سراسری پروتکل‌های UDP/QUIC روی %s شناسایی شد", ig.labelFa),
+				TitleFa:       fmt.Sprintf("مسدودسازی سراسری پروتکل\u200cهای UDP/QUIC روی %s شناسایی شد", ig.labelFa),
 				DetailEn:      fmt.Sprintf("All %d UDP/QUIC inbound(s) (Hysteria2/TUIC/AWG/MASQUE) failed on %s while TCP paths remain healthy — classic ISP UDP whitelisting/throttling.", udpTotal, ig.name),
-				DetailFa:      fmt.Sprintf("همهٔ %d اینباند UDP/QUIC (مثل Hysteria2 / TUIC / AWG / MASQUE) روی %s افت شدید دارند در حالی که مسیرهای TCP سالم‌اند — الگوی کلاسیک فیلترینگ UDP اپراتور.", udpTotal, ig.labelFa),
+				DetailFa:      fmt.Sprintf("همهٔ %d اینباند UDP/QUIC (مثل Hysteria2 / TUIC / AWG / MASQUE) روی %s افت شدید دارند در حالی که مسیرهای TCP سالم\u200cاند — الگوی کلاسیک فیلترینگ UDP اپراتور.", udpTotal, ig.labelFa),
 				AlternativeEn: fmt.Sprintf("Switch %s subscribers to TCP/REALITY: %s on %s (score %d/100)", ig.name, bestTCP.p.remark, bestTCP.p.nodeName, bestTCP.sc.Score),
 				AlternativeFa: fmt.Sprintf("پیشنهاد: هدایت کاربران %s به TCP/REALITY (\u2066%s\u2069 روی نود \u2066%s\u2069، امتیاز %d از ۱۰۰)", ig.labelFa, bestTCP.p.remark, bestTCP.p.nodeName, bestTCP.sc.Score),
 			})
@@ -526,7 +526,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				TitleEn:       titleEn,
 				TitleFa:       titleFa,
 				DetailEn:      fmt.Sprintf("Pass rate %.1f%%, Conntrack unreplied %.1f%%, Early drops %.1f%% (%d samples).", ev.sc.PassRate, ev.sc.UnrepliedRate, ev.sc.EarlyDropRate, ev.p.samples),
-				DetailFa:      fmt.Sprintf("نرخ موفقیت %.1f%%، بی‌پاسخ Conntrack %.1f%%، قطع زودهنگام %.1f%% (%d نمونه).", ev.sc.PassRate, ev.sc.UnrepliedRate, ev.sc.EarlyDropRate, ev.p.samples),
+				DetailFa:      fmt.Sprintf("نرخ موفقیت %.1f%%، بی\u200cپاسخ Conntrack %.1f%%، قطع زودهنگام %.1f%% (%d نمونه).", ev.sc.PassRate, ev.sc.UnrepliedRate, ev.sc.EarlyDropRate, ev.p.samples),
 				AlternativeEn: altEn,
 				AlternativeFa: altFa,
 			})

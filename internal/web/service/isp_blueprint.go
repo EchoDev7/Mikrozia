@@ -478,7 +478,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 				best.sc.Score, int(best.sc.PassRate), best.agg.samples, spec.NodeName,
 			),
 			fmt.Sprintf(
-				"ترکیب برنده: \u2066%s / %s / %s\u2069 روی پورت \u2066%d/%s\u2069 (بی‌پاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
+				"ترکیب برنده: \u2066%s / %s / %s\u2069 روی پورت \u2066%d/%s\u2069 (بی\u200cپاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
 				strings.ToUpper(spec.Protocol), strings.ToUpper(spec.Transport), strings.ToUpper(spec.Security),
 				spec.Port, strings.ToUpper(spec.NetProto), best.sc.UnrepliedRate, best.agg.switchAway,
 			),
@@ -494,7 +494,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 					w.sc.Score, w.sc.UnrepliedRate, w.agg.switchAway,
 				))
 				warningsFa = append(warningsFa, fmt.Sprintf(
-					"پرهیز از %s (پورت %d/%s): امتیاز %d از ۱۰۰، %.1f%% بی‌پاسخ در Conntrack و %d پرش کاربر.",
+					"پرهیز از %s (پورت %d/%s): امتیاز %d از ۱۰۰، %.1f%% بی\u200cپاسخ در Conntrack و %d پرش کاربر.",
 					w.agg.spec.Remark, w.agg.spec.Port, strings.ToUpper(w.agg.spec.NetProto),
 					w.sc.Score, w.sc.UnrepliedRate, w.agg.switchAway,
 				))
