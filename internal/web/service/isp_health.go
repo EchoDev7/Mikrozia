@@ -60,6 +60,8 @@ type IspHealthCell struct {
 	BytesTotal       int64                `json:"bytesTotal"`
 	AvgRttMs         float64              `json:"avgRttMs"`
 	SourceMask       int                  `json:"sourceMask"`
+	ScoreDelta       int                  `json:"scoreDelta"`
+	HasDelta         bool                 `json:"hasDelta"`
 }
 
 // IspHealthRow holds one ISP/operator row across all monitored columns.
@@ -713,23 +715,39 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 	hasVerified := len(verifiedASNs) > 0 || len(verifiedNames) > 0
 	hiddenScannerSet := make(map[string]struct{})
 
-	// Build province list per ISP from persisted 24h subscriber events.
+	// Build province list per ISP from persisted 24h subscriber events,
+	// dynamically resolving any missing province via the cached /24 GeoIP
+	// resolver for verified subscriber IPs (covers pre-v2.16.2 rows too).
 	provincesByISP := make(map[string]map[string]struct{})
 	var evProvRows []struct {
 		Asn      int
 		IspName  string
 		Province string
+		ClientIp string
 	}
 	_ = db.Model(&model.IspHealthEvent{}).
-		Select("DISTINCT asn, isp_name, province").
-		Where("timestamp >= ? AND province != ''", time.Now().Add(-24*time.Hour).Unix()).
+		Select("DISTINCT asn, isp_name, province, client_ip").
+		Where("timestamp >= ?", time.Now().Add(-24*time.Hour).Unix()).
+		Limit(1000).
 		Scan(&evProvRows).Error
+	geoResolver := insight.DefaultGeoResolver()
 	for _, r := range evProvRows {
-		rk := fmt.Sprintf("%d:%s", r.Asn, r.IspName)
+		prov := strings.TrimSpace(r.Province)
+		if prov == "" && r.ClientIp != "" && (!hasVerified || isVerifiedSubscriberISP(r.Asn, r.IspName, verifiedASNs, verifiedNames)) {
+			prov = geoResolver.Lookup(r.ClientIp).Province
+		}
+		if prov == "" {
+			continue
+		}
+		evName := r.IspName
+		if canon, ok := insight.CanonicalISP(r.Asn); ok {
+			evName = canon.Name
+		}
+		rk := fmt.Sprintf("%d:%s", r.Asn, evName)
 		if provincesByISP[rk] == nil {
 			provincesByISP[rk] = make(map[string]struct{})
 		}
-		provincesByISP[rk][r.Province] = struct{}{}
+		provincesByISP[rk][prov] = struct{}{}
 	}
 
 	// Hourly overall health timeline across visible buckets.
@@ -783,12 +801,18 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		unreplied   int
 		earlyDrop   int
 		switchAway  int
+		rSamples    int
+		rHealthy    int
+		rUnreplied  int
+		rEarlyDrop  int
+		rSwitchAway int
 		uniqueUsers int
 		bytesTotal  int64
 		rttWeighted float64
 		rttCount    int
 		sourceMask  int
 	}
+	recent6hCutoff := ((time.Now().Unix() / 3600) - 6) * 3600
 	type rowAgg struct {
 		asn          int
 		ispName      string
@@ -869,19 +893,28 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 		}
 
-		rowKey := fmt.Sprintf("%d:%s", b.Asn, b.IspName)
+		ispName := b.IspName
+		labelFa := b.IspLabelFa
+		country := b.Country
+		lineType := b.LineType
+		if canon, ok := insight.CanonicalISP(b.Asn); ok {
+			ispName = canon.Name
+			labelFa = canon.LabelFa
+			country = canon.Country
+			lineType = canon.LineType
+		}
+		if labelFa == "" {
+			labelFa = ispName
+		}
+		rowKey := fmt.Sprintf("%d:%s", b.Asn, ispName)
 		ra, ok := rowMap[rowKey]
 		if !ok {
-			labelFa := b.IspLabelFa
-			if labelFa == "" {
-				labelFa = b.IspName
-			}
 			ra = &rowAgg{
 				asn:        b.Asn,
-				ispName:    b.IspName,
+				ispName:    ispName,
 				ispLabelFa: labelFa,
-				country:    b.Country,
-				lineType:   b.LineType,
+				country:    country,
+				lineType:   lineType,
 				cells:      make(map[string]*cellAgg),
 			}
 			rowMap[rowKey] = ra
@@ -898,6 +931,13 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		ca.unreplied += b.UnrepliedSamples
 		ca.earlyDrop += b.EarlyDropSamples
 		ca.switchAway += b.SwitchAwayCount
+		if b.BucketHour >= recent6hCutoff {
+			ca.rSamples += b.Samples
+			ca.rHealthy += b.HealthySamples
+			ca.rUnreplied += b.UnrepliedSamples
+			ca.rEarlyDrop += b.EarlyDropSamples
+			ca.rSwitchAway += b.SwitchAwayCount
+		}
 		if b.UniqueUsers > ca.uniqueUsers {
 			ca.uniqueUsers = b.UniqueUsers
 		}
@@ -958,6 +998,21 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 				SwitchAwayCount:  ca.switchAway,
 				AvgRttMs:         avgRtt,
 			})
+			scoreDelta := 0
+			hasDelta := false
+			if hours >= 12 && sc.Status != insight.StatusInsufficient && ca.rSamples >= 3 {
+				rSc := insight.ComputeScore(insight.MetricsInput{
+					Samples:          ca.rSamples,
+					HealthySamples:   ca.rHealthy,
+					UnrepliedSamples: ca.rUnreplied,
+					EarlyDropSamples: ca.rEarlyDrop,
+					SwitchAwayCount:  ca.rSwitchAway,
+				})
+				if rSc.Status != insight.StatusInsufficient {
+					scoreDelta = rSc.Score - sc.Score
+					hasDelta = true
+				}
+			}
 			cells[colKey] = IspHealthCell{
 				Score:            sc.Score,
 				Confidence:       sc.Confidence,
@@ -974,6 +1029,8 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 				BytesTotal:       ca.bytesTotal,
 				AvgRttMs:         avgRtt,
 				SourceMask:       ca.sourceMask,
+				ScoreDelta:       scoreDelta,
+				HasDelta:         hasDelta,
 			}
 
 			summary.TotalPaths++
@@ -1271,6 +1328,7 @@ func collectOnlinePersistedClientIPs(
 				if isp.LineType == "private" {
 					continue
 				}
+				_ = insight.DefaultGeoResolver().Lookup(rawIP)
 				k := bucketDeltaKey{
 					nodeId:    nodeID,
 					inboundId: m.id,

@@ -1326,7 +1326,18 @@
       "showScanners": "نمایش اسکنرها ({count})",
       "expandMatrix": "تمام‌صفحه",
       "exitFullscreen": "خروج از تمام‌صفحه",
-      "hourlyBarLabel": "سلامت ۲۴ ساعته"
+      "hourlyBarLabel": "سلامت ۲۴ ساعته",
+      "ispSortToggle": "مرتب‌سازی هوشمند ساب",
+      "ispSortHint": "کانفیگ‌های لینک اشتراک هر کاربر را خودکار بر اساس بهترین امتیاز روی اپراتور فعلی او مرتب می‌کند.",
+      "trendDeltaLabel": "روند ۶ ساعت نسبت به ۲۴ ساعت",
+      "userLookupBtn": "جست‌وجوی کاربر",
+      "userLookupTitle": "بررسی سلامت اتصال بر اساس نام کاربر",
+      "userLookupSearchBtn": "جست‌وجو",
+      "userLookupPlaceholder": "نام کاربری را وارد کنید (مثلاً Mehdi)...",
+      "userLookupHint": "نام کاربری هر مشترک را جست‌وجو کنید تا اپراتور، استان، اینباندهای متصل، حجم مصرفی و قطعی‌ها یا پرش‌های اخیرش را ببینید.",
+      "userLookupEmpty": "هیچ تله‌متری اخیری برای این نام کاربری یافت نشد.",
+      "userLookupIssues": "خطا/اختلال",
+      "userLookupTraffic": "حجم مصرفی"
     },
     "nodes": {
       "addNode": "افزودن نود",

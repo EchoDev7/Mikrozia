@@ -28,6 +28,7 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/blueprints", a.getBlueprints)
 	g.GET("/alerts", a.getAlerts)
 	g.GET("/sub-preview", a.getSubPreview)
+	g.GET("/user-lookup", a.lookupUserHealth)
 	g.GET("/settings", a.getInsightSettings)
 	g.POST("/settings", a.saveInsightSettings)
 	g.POST("/apply-blueprint", a.applyBlueprint)
@@ -132,20 +133,32 @@ func (a *InsightController) getSubPreview(c *gin.Context) {
 	jsonObj(c, res, nil)
 }
 
+func (a *InsightController) lookupUserHealth(c *gin.Context) {
+	q := c.Query("q")
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	res, err := a.ispHealthService.LookupUserHealth(q, hours)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
 func (a *InsightController) getInsightSettings(c *gin.Context) {
 	jsonObj(c, a.ispHealthService.GetInsightSettings(), nil)
 }
 
 func (a *InsightController) saveInsightSettings(c *gin.Context) {
 	var req struct {
-		TgAlertsEnabled bool `json:"tgAlertsEnabled" form:"tgAlertsEnabled"`
-		AutoQuarantine  bool `json:"autoQuarantine" form:"autoQuarantine"`
+		TgAlertsEnabled      bool  `json:"tgAlertsEnabled" form:"tgAlertsEnabled"`
+		AutoQuarantine       bool  `json:"autoQuarantine" form:"autoQuarantine"`
+		IspHealthSortEnabled *bool `json:"ispHealthSortEnabled" form:"ispHealthSortEnabled"`
 	}
 	if err := c.ShouldBind(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
 	}
-	if err := a.ispHealthService.SaveInsightSettings(req.TgAlertsEnabled, req.AutoQuarantine); err != nil {
+	if err := a.ispHealthService.SaveInsightSettings(req.TgAlertsEnabled, req.AutoQuarantine, req.IspHealthSortEnabled); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
 	}

@@ -79,10 +79,13 @@
 
 .isp-matrix-wrap--fullscreen {
   position: fixed;
-  inset: 16px;
-  max-height: calc(100vh - 32px);
-  z-index: 1050;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  inset: 0;
+  max-height: 100vh;
+  height: 100vh;
+  border-radius: 0;
+  border: none;
+  z-index: 1200;
+  box-shadow: none;
 }
 
 .isp-matrix-table {
@@ -245,6 +248,33 @@
   font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.isp-cell-delta {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  line-height: 1.2;
+}
+
+.isp-delta--up {
+  background: rgba(16, 185, 129, 0.22);
+  color: #10b981;
+}
+
+.isp-delta--down-warn {
+  background: rgba(245, 158, 11, 0.24);
+  color: #f59e0b;
+}
+
+.isp-delta--down-crit {
+  background: rgba(239, 68, 68, 0.24);
+  color: #ef4444;
 }
 
 .isp-cell-meta {

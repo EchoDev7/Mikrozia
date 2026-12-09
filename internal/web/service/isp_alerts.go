@@ -229,20 +229,25 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			pa.recentSamples += b.Samples
 			pa.recentUnrep += b.UnrepliedSamples
 			pa.recentEarly += b.EarlyDropSamples
+			ispName := b.IspName
+			labelFa := b.IspLabelFa
+			if canon, ok := insight.CanonicalISP(b.Asn); ok {
+				ispName = canon.Name
+				labelFa = canon.LabelFa
+			}
+			if labelFa == "" {
+				labelFa = ispName
+			}
+			ispKey := fmt.Sprintf("%d:%s", b.Asn, ispName)
 			if b.UnrepliedSamples > 0 || b.EarlyDropSamples > 0 {
-				pa.ispSet[fmt.Sprintf("%d:%s", b.Asn, b.IspName)] = struct{}{}
+				pa.ispSet[ispKey] = struct{}{}
 			}
 
-			ispKey := fmt.Sprintf("%d:%s", b.Asn, b.IspName)
 			ig := ispGroups[ispKey]
 			if ig == nil {
-				labelFa := b.IspLabelFa
-				if labelFa == "" {
-					labelFa = b.IspName
-				}
 				ig = &ispGroup{
 					asn:     b.Asn,
-					name:    b.IspName,
+					name:    ispName,
 					labelFa: labelFa,
 					paths:   map[string]*ispPathAgg{},
 				}

@@ -118,23 +118,26 @@ jobs:
   smoke:
     name: Build and smoke-test ${{ matrix.platform }}
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: linux/amd64
             arch: amd64
+            runner: ubuntu-latest
             xray_bin: xray-linux-amd64
             mtg_bin: mtg-linux-amd64
             integration: true
           - platform: linux/arm64/v8
             arch: arm64
+            runner: ubuntu-24.04-arm
             xray_bin: xray-linux-arm64
             mtg_bin: mtg-linux-arm64
             integration: false
           - platform: linux/arm/v7
             arch: armv7
+            runner: ubuntu-latest
             xray_bin: xray-linux-arm32
             mtg_bin: mtg-linux-arm
             integration: false
@@ -148,7 +151,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up QEMU
-        if: matrix.arch != 'amd64'
+        if: matrix.arch == 'armv7'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx

@@ -121,7 +121,7 @@ class ArchitectureMatrixTest(unittest.TestCase):
     def matrix(self):
         docker = read(DOCKER_WORKFLOW)
         entries = re.findall(
-            r"- platform: (linux/\S+)\s*\n\s+arch: (\S+)\s*\n\s+xray_bin: (\S+)\s*\n\s+mtg_bin: (\S+)",
+            r"- platform: (linux/\S+)\s*\n\s+arch: (\S+)\s*\n(?:\s+runner: \S+\s*\n)?\s+xray_bin: (\S+)\s*\n\s+mtg_bin: (\S+)",
             docker,
         )
         return {platform: (arch, xray, mtg) for platform, arch, xray, mtg in entries}
@@ -142,7 +142,10 @@ class ArchitectureMatrixTest(unittest.TestCase):
         self.assertIn("load: true", docker)
         self.assertIn("push: false", docker, "the smoke build must never publish")
         self.assertIn('--platform "$platform"', docker, "the runtime contract must run the matching architecture")
-        self.assertIn("if: matrix.arch != 'amd64'", docker, "non-native architectures require QEMU")
+        self.assertTrue(
+            "if: matrix.arch == 'armv7'" in docker or "if: matrix.arch != 'amd64'" in docker,
+            "emulated non-native architectures require QEMU",
+        )
         self.assertIn("if: matrix.integration", docker, "the integration test must be scoped explicitly")
 
     def test_arm_binary_names_match_the_build(self):

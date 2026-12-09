@@ -363,18 +363,23 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		gp.earlyDrop += b.EarlyDropSamples
 		gp.switchAway += b.SwitchAwayCount
 
-		ispKey := fmt.Sprintf("%d:%s", b.Asn, b.IspName)
+		ispName := b.IspName
+		labelFa := b.IspLabelFa
+		if canon, ok := insight.CanonicalISP(b.Asn); ok {
+			ispName = canon.Name
+			labelFa = canon.LabelFa
+		}
+		if labelFa == "" {
+			labelFa = ispName
+		}
+		ispKey := fmt.Sprintf("%d:%s", b.Asn, ispName)
 		if _, ok := ispPaths[ispKey]; !ok {
 			ispPaths[ispKey] = map[string]*pathAgg{}
-			labelFa := b.IspLabelFa
-			if labelFa == "" {
-				labelFa = b.IspName
-			}
 			ispMeta[ispKey] = struct {
 				asn     int
 				name    string
 				labelFa string
-			}{asn: b.Asn, name: b.IspName, labelFa: labelFa}
+			}{asn: b.Asn, name: ispName, labelFa: labelFa}
 		}
 		ip := ispPaths[ispKey][pathKey]
 		if ip == nil {

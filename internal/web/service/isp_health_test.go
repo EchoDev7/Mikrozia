@@ -122,3 +122,88 @@ func TestIspHealthService_MatrixAggregationAndRanking(t *testing.T) {
 		t.Fatalf("expected 1 UDP column, got %+v", udpMat.Columns)
 	}
 }
+
+func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "isp_health_v2163.db")
+	if err := database.InitDB(dbPath); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+
+	db := database.GetDB()
+	now := time.Now().Unix()
+	curHour := (now / 3600) * 3600
+	oldHour := curHour - 12*3600 // 12h ago (outside 6h window, inside 24h window)
+
+	mci := insight.DefaultResolver().Lookup("5.115.10.20")
+	// 12h ago: 100% healthy (score ~100)
+	if err := db.Create(&model.IspHealthBucket{
+		BucketHour: curHour - 12*3600, NodeId: 0, NodeName: "Local", InboundId: 1,
+		Protocol: "hysteria", Port: 8443, Asn: mci.ASN, IspName: mci.Name, IspLabelFa: mci.LabelFa,
+		Country: "IR", LineType: "mobile", Samples: 20, HealthySamples: 20,
+		SourceMask: insight.SourceXray | insight.SourceConntrack, UpdatedAt: oldHour,
+	}).Error; err != nil {
+		t.Fatalf("seed old bucket: %v", err)
+	}
+	// Current hour (inside 6h window): degraded (score drops noticeably)
+	if err := db.Create(&model.IspHealthBucket{
+		BucketHour: curHour, NodeId: 0, NodeName: "Local", InboundId: 1,
+		Protocol: "hysteria", Port: 8443, Asn: mci.ASN, IspName: mci.Name, IspLabelFa: mci.LabelFa,
+		Country: "IR", LineType: "mobile", Samples: 20, HealthySamples: 6, UnrepliedSamples: 14,
+		SourceMask: insight.SourceXray | insight.SourceConntrack, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatalf("seed recent bucket: %v", err)
+	}
+
+	svc := &IspHealthService{}
+	mat, err := svc.GetMatrix(24, "all", "IR")
+	if err != nil {
+		t.Fatalf("GetMatrix: %v", err)
+	}
+	if len(mat.Rows) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(mat.Rows))
+	}
+	cell := mat.Rows[0].Cells["0:hysteria:8443"]
+	if !cell.HasDelta || cell.ScoreDelta >= 0 {
+		t.Fatalf("expected negative 6h-vs-24h ScoreDelta, got hasDelta=%v delta=%d", cell.HasDelta, cell.ScoreDelta)
+	}
+
+	// Seed subscriber events and verify Per-User Health Lookup
+	if err := db.Create(&model.IspHealthEvent{
+		Timestamp: now - 60, NodeId: 0, NodeName: "Local", InboundId: 1, Port: 8443,
+		Protocol: "hysteria", Asn: 49100, IspName: "IR-THR-PTE Pishgaman Toseeh Ertebatat Company (P",
+		ClientEmail: "Mehdi", ClientIp: "5.115.10.20", ClientApp: "Happ", Province: "Tehran",
+		Signal: "healthy", Detail: "Xray active session", Bytes: 524288,
+	}).Error; err != nil {
+		t.Fatalf("seed user event: %v", err)
+	}
+	lookup, err := svc.LookupUserHealth("mehdi", 24)
+	if err != nil {
+		t.Fatalf("LookupUserHealth: %v", err)
+	}
+	if len(lookup.Users) != 1 || lookup.Users[0].Email != "Mehdi" {
+		t.Fatalf("unexpected lookup users: %+v", lookup.Users)
+	}
+	u := lookup.Users[0]
+	if u.HealthyCount != 1 || u.TotalBytes != 524288 || len(u.Isps) != 1 || u.Isps[0].IspName != "Pishgaman" {
+		t.Fatalf("unexpected user summary: %+v", u)
+	}
+
+	// Verify 1-click ISP-Aware Sub Sort toggle
+	enableSort := true
+	if err := svc.SaveInsightSettings(true, true, &enableSort); err != nil {
+		t.Fatalf("SaveInsightSettings(true): %v", err)
+	}
+	st := svc.GetInsightSettings()
+	if !st.IspHealthSortEnabled || !st.TgAlertsEnabled || !st.AutoQuarantine {
+		t.Fatalf("expected all insight toggles enabled, got %+v", st)
+	}
+	disableSort := false
+	if err := svc.SaveInsightSettings(true, false, &disableSort); err != nil {
+		t.Fatalf("SaveInsightSettings(false): %v", err)
+	}
+	st2 := svc.GetInsightSettings()
+	if st2.IspHealthSortEnabled || st2.AutoQuarantine {
+		t.Fatalf("expected sort & quarantine disabled, got %+v", st2)
+	}
+}

@@ -118,7 +118,7 @@ func TestIspHealthPro_DetailPreviewWhitelistAndTelegram(t *testing.T) {
 	}
 
 	// 3. Insight settings + Auto-Quarantine + SubPreview.
-	if err := svc.SaveInsightSettings(true, true); err != nil {
+	if err := svc.SaveInsightSettings(true, true, nil); err != nil {
 		t.Fatalf("SaveInsightSettings error: %v", err)
 	}
 	st := svc.GetInsightSettings()

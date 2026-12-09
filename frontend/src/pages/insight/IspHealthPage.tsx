@@ -36,8 +36,10 @@ import {
   ReloadOutlined,
   SafetyOutlined,
   SearchOutlined,
+  SortAscendingOutlined,
   StopOutlined,
   ThunderboltOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -49,6 +51,7 @@ import IspAlertsTab from './IspAlertsTab';
 import IspBlueprintsTab from './IspBlueprintsTab';
 import IspCellDetailModal from './IspCellDetailModal';
 import IspSubPreviewModal from './IspSubPreviewModal';
+import IspUserLookupModal from './IspUserLookupModal';
 import './IspHealthPage.css';
 
 export interface IspHealthColumn {
@@ -82,6 +85,8 @@ export interface IspHealthCell {
   bytesTotal: number;
   avgRttMs: number;
   sourceMask: number;
+  scoreDelta?: number;
+  hasDelta?: boolean;
 }
 
 export interface IspHealthRow {
@@ -192,6 +197,7 @@ export default function IspHealthPage() {
   const [country, setCountry] = useState<string>(initialFilters.country);
   const [selected, setSelected] = useState<SelectedCell | null>(null);
   const [subPreviewOpen, setSubPreviewOpen] = useState<boolean>(false);
+  const [userLookupOpen, setUserLookupOpen] = useState<boolean>(false);
   const [lastScanBanner, setLastScanBanner] = useState<string | null>(null);
   const [includeScanners, setIncludeScanners] = useState<boolean>(false);
   const [nodeFilter, setNodeFilter] = useState<string>('all');
@@ -229,7 +235,11 @@ export default function IspHealthPage() {
   });
 
   const saveSettingsMutation = useMutation({
-    mutationFn: async (next: { tgAlertsEnabled: boolean; autoQuarantine: boolean }) => {
+    mutationFn: async (next: {
+      tgAlertsEnabled: boolean;
+      autoQuarantine: boolean;
+      ispHealthSortEnabled?: boolean;
+    }) => {
       const res = await HttpUtil.post<InsightSettings>('/panel/api/insight/settings', next, {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -487,6 +497,25 @@ export default function IspHealthPage() {
                     />
                   </Space>
                   <Space size={6}>
+                    <SortAscendingOutlined aria-hidden />
+                    <Tooltip title={t('pages.insight.ispSortHint')}>
+                      <span style={{ fontSize: 13 }}>{t('pages.insight.ispSortToggle')}</span>
+                    </Tooltip>
+                    <Switch
+                      size="small"
+                      aria-label={t('pages.insight.ispSortToggle')}
+                      checked={Boolean(insightSettings?.ispHealthSortEnabled)}
+                      loading={saveSettingsMutation.isPending}
+                      onChange={(checked) =>
+                        saveSettingsMutation.mutate({
+                          tgAlertsEnabled: Boolean(insightSettings?.tgAlertsEnabled),
+                          autoQuarantine: Boolean(insightSettings?.autoQuarantine),
+                          ispHealthSortEnabled: checked,
+                        })
+                      }
+                    />
+                  </Space>
+                  <Space size={6}>
                     <StopOutlined aria-hidden />
                     <Tooltip title={t('pages.insight.autoQuarantineHint')}>
                       <span style={{ fontSize: 13 }}>
@@ -513,6 +542,13 @@ export default function IspHealthPage() {
                   )}
                 </Space>
                 <Space wrap size={8}>
+                  <Button
+                    size="small"
+                    icon={<UserOutlined aria-hidden />}
+                    onClick={() => setUserLookupOpen(true)}
+                  >
+                    {t('pages.insight.userLookupBtn')}
+                  </Button>
                   <Button
                     size="small"
                     icon={<EyeOutlined aria-hidden />}
@@ -874,13 +910,24 @@ export default function IspHealthPage() {
                                     );
                                   }
                                   const isBest = row.bestColumnKey === col.key;
+                                  const delta = cell.scoreDelta ?? 0;
+                                  const showDelta = Boolean(cell.hasDelta) && Math.abs(delta) >= 3;
+                                  const deltaClass =
+                                    delta > 0
+                                      ? 'isp-delta--up'
+                                      : delta <= -10
+                                        ? 'isp-delta--down-crit'
+                                        : 'isp-delta--down-warn';
+                                  const deltaTooltip = showDelta
+                                    ? ` · ${t('pages.insight.trendDeltaLabel')}: ${delta > 0 ? `+${delta}` : delta}`
+                                    : '';
                                   return (
                                     <td
                                       key={col.key}
                                       aria-label={`${ispDisplayName(row)} ${col.remark || col.tag} ${cell.score}%`}
                                     >
                                       <Tooltip
-                                        title={`${t('pages.insight.passRate')}: ${cell.passRate}% · ${t('pages.insight.unrepliedRate')}: ${cell.unrepliedRate}% · ${t('pages.insight.samplesUnit')}: ${cell.samples}`}
+                                        title={`${t('pages.insight.passRate')}: ${cell.passRate}% · ${t('pages.insight.unrepliedRate')}: ${cell.unrepliedRate}% · ${t('pages.insight.samplesUnit')}: ${cell.samples}${deltaTooltip}`}
                                       >
                                         <button
                                           type="button"
@@ -890,6 +937,14 @@ export default function IspHealthPage() {
                                           <div className="isp-cell-score">
                                             {isBest ? '★ ' : ''}
                                             {cell.score}%
+                                            {showDelta && (
+                                              <span
+                                                className={`isp-cell-delta ${deltaClass}`}
+                                                dir="ltr"
+                                              >
+                                                {delta > 0 ? `▲+${delta}` : `▼${delta}`}
+                                              </span>
+                                            )}
                                           </div>
                                           <div className="isp-cell-meta">
                                             {cell.samples} {t('pages.insight.samplesUnit')}
@@ -931,6 +986,11 @@ export default function IspHealthPage() {
                     hours={hours}
                     ispDisplayName={ispDisplayName}
                     onClose={() => setSubPreviewOpen(false)}
+                  />
+                  <IspUserLookupModal
+                    open={userLookupOpen}
+                    hours={hours}
+                    onClose={() => setUserLookupOpen(false)}
                   />
                 </>
               )}

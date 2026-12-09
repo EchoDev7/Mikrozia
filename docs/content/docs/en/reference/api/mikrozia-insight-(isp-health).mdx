@@ -1,0 +1,115 @@
+---
+title: Mikrozia Insight (ISP Health)
+description: Real-time ISP × Inbound connection health matrix, hourly trends,
+  user/IP drill-down events, smart config blueprints, probing radar, and
+  ISP-aware subscription simulation.
+full: true
+_openapi:
+  preload:
+    - ./public/openapi.json
+  toc:
+    - depth: 2
+      title: Return the aggregated ISP × Inbound health matrix for the requested
+        window.
+      url: '#return-the-aggregated-isp--inbound-health-matrix-for-the-requested-window'
+    - depth: 2
+      title: Return hourly health trend points and recent 24h user/IP/app drill-down
+        events for a single matrix cell.
+      url: '#return-hourly-health-trend-points-and-recent-24h-useripapp-drill-down-events-for-a-single-matrix-cell'
+    - depth: 2
+      title: Synthesize top-scoring protocol/port/transport/security/node config
+        blueprints overall and per ISP.
+      url: '#synthesize-top-scoring-protocolporttransportsecuritynode-config-blueprints-overall-and-per-isp'
+    - depth: 2
+      title: Return active ISP outage, UDP/QUIC whitelisting, throttling, probing
+        radar alerts, node link health, and MikroTik gateway ping.
+      url: '#return-active-isp-outage-udpquic-whitelisting-throttling-probing-radar-alerts-node-link-health-and-mikrotik-gateway-ping'
+    - depth: 2
+      title: Simulate the exact ISP-aware subscription ordering and auto-quarantine
+        status for a given ISP.
+      url: '#simulate-the-exact-isp-aware-subscription-ordering-and-auto-quarantine-status-for-a-given-isp'
+    - depth: 2
+      title: Look up a subscriber by username/email to inspect their observed ISP,
+        provinces, inbounds, traffic, and drop/switch-away events.
+      url: '#look-up-a-subscriber-by-usernameemail-to-inspect-their-observed-isp-provinces-inbounds-traffic-and-dropswitch-away-events'
+    - depth: 2
+      title: Read Mikrozia Insight automation toggles (Telegram smart alerts,
+        auto-quarantine) and ASN DB status.
+      url: '#read-mikrozia-insight-automation-toggles-telegram-smart-alerts-auto-quarantine-and-asn-db-status'
+    - depth: 2
+      title: Save Mikrozia Insight automation toggles.
+      url: '#save-mikrozia-insight-automation-toggles'
+    - depth: 2
+      title: Create a new inbound from a recommended blueprint, optionally attach a
+        client group, and schedule Xray reload.
+      url: '#create-a-new-inbound-from-a-recommended-blueprint-optionally-attach-a-client-group-and-schedule-xray-reload'
+    - depth: 2
+      title: Rotate a local inbound port and/or REALITY/TLS SNI in one click and
+        schedule Xray reload.
+      url: '#rotate-a-local-inbound-port-andor-realitytls-sni-in-one-click-and-schedule-xray-reload'
+    - depth: 2
+      title: Clear stored ISP health buckets and 24h events for one inbound or all
+        inbounds.
+      url: '#clear-stored-isp-health-buckets-and-24h-events-for-one-inbound-or-all-inbounds'
+    - depth: 2
+      title: Trigger an immediate on-demand local telemetry collection and remote-node
+        rollup sync.
+      url: '#trigger-an-immediate-on-demand-local-telemetry-collection-and-remote-node-rollup-sync'
+    - depth: 2
+      title: Export local hourly ISP health buckets from a remote node for Master
+        aggregation (node-sync scope).
+      url: '#export-local-hourly-isp-health-buckets-from-a-remote-node-for-master-aggregation-node-sync-scope'
+  structuredData:
+    headings:
+      - content: Return the aggregated ISP × Inbound health matrix for the requested
+          window.
+        id: return-the-aggregated-isp--inbound-health-matrix-for-the-requested-window
+      - content: Return hourly health trend points and recent 24h user/IP/app drill-down
+          events for a single matrix cell.
+        id: return-hourly-health-trend-points-and-recent-24h-useripapp-drill-down-events-for-a-single-matrix-cell
+      - content: Synthesize top-scoring protocol/port/transport/security/node config
+          blueprints overall and per ISP.
+        id: synthesize-top-scoring-protocolporttransportsecuritynode-config-blueprints-overall-and-per-isp
+      - content: Return active ISP outage, UDP/QUIC whitelisting, throttling, probing
+          radar alerts, node link health, and MikroTik gateway ping.
+        id: return-active-isp-outage-udpquic-whitelisting-throttling-probing-radar-alerts-node-link-health-and-mikrotik-gateway-ping
+      - content: Simulate the exact ISP-aware subscription ordering and auto-quarantine
+          status for a given ISP.
+        id: simulate-the-exact-isp-aware-subscription-ordering-and-auto-quarantine-status-for-a-given-isp
+      - content: Look up a subscriber by username/email to inspect their observed ISP,
+          provinces, inbounds, traffic, and drop/switch-away events.
+        id: look-up-a-subscriber-by-usernameemail-to-inspect-their-observed-isp-provinces-inbounds-traffic-and-dropswitch-away-events
+      - content: Read Mikrozia Insight automation toggles (Telegram smart alerts,
+          auto-quarantine) and ASN DB status.
+        id: read-mikrozia-insight-automation-toggles-telegram-smart-alerts-auto-quarantine-and-asn-db-status
+      - content: Save Mikrozia Insight automation toggles.
+        id: save-mikrozia-insight-automation-toggles
+      - content: Create a new inbound from a recommended blueprint, optionally attach a
+          client group, and schedule Xray reload.
+        id: create-a-new-inbound-from-a-recommended-blueprint-optionally-attach-a-client-group-and-schedule-xray-reload
+      - content: Rotate a local inbound port and/or REALITY/TLS SNI in one click and
+          schedule Xray reload.
+        id: rotate-a-local-inbound-port-andor-realitytls-sni-in-one-click-and-schedule-xray-reload
+      - content: Clear stored ISP health buckets and 24h events for one inbound or all
+          inbounds.
+        id: clear-stored-isp-health-buckets-and-24h-events-for-one-inbound-or-all-inbounds
+      - content: Trigger an immediate on-demand local telemetry collection and
+          remote-node rollup sync.
+        id: trigger-an-immediate-on-demand-local-telemetry-collection-and-remote-node-rollup-sync
+      - content: Export local hourly ISP health buckets from a remote node for Master
+          aggregation (node-sync scope).
+        id: export-local-hourly-isp-health-buckets-from-a-remote-node-for-master-aggregation-node-sync-scope
+    contents: []
+---
+
+{/* This file was generated by Fumadocs. Do not edit this file directly. Any changes should be made by running the generation command again. */}
+
+export default function Layout(props) {
+  const { OpenAPIPage } = props.components ?? {};
+  return (
+    <>
+      {props.children}
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/insight/matrix","method":"get"},{"path":"/panel/api/insight/cell-detail","method":"get"},{"path":"/panel/api/insight/blueprints","method":"get"},{"path":"/panel/api/insight/alerts","method":"get"},{"path":"/panel/api/insight/sub-preview","method":"get"},{"path":"/panel/api/insight/user-lookup","method":"get"},{"path":"/panel/api/insight/settings","method":"get"},{"path":"/panel/api/insight/settings","method":"post"},{"path":"/panel/api/insight/apply-blueprint","method":"post"},{"path":"/panel/api/insight/rotate-inbound","method":"post"},{"path":"/panel/api/insight/reset-telemetry","method":"post"},{"path":"/panel/api/insight/collect","method":"post"},{"path":"/panel/api/insight/node-export","method":"get"}]} showTitle />
+    </>
+  );
+}

@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.2-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.3-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.2-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.2-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.3-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.3-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-09`
-- **Active workstream:** Released **`v2.16.2-mikrozia`** — subscriber-verified ISP filtering across Matrix/Blueprints/Alerts (hides unauthenticated internet port-scanners by default with optional `"Show scanners"` toggle while preserving all real subscriber ISPs and Master↔Node relay IPs like `YOTTASRC`), Iran 31-province GeoIP `/24` SQLite cache (`isp_geo_cache`) + province tags & filter, tightened `IsThrottled()` heuristic (eliminating keepalive false alerts), 2-axis opaque Freeze Panes matrix UX + Node/Province/Search/Hide-Empty-Columns/Fullscreen controls + 24h Hourly Health Bar + Tab 2 SNI overflow fix, and fast multi-arch Docker Hub builds (`Dockerfile` Go cache mounts + `.github/workflows/docker.yml` per-arch GHA cache reuse from `smoke` into `publish`).
+- **Active workstream:** Released **`v2.16.3-mikrozia`** — adds HTTPS GeoIP fallbacks (`ipwho.is`, `ipapi.co`) + query-time province enrichment for pre-`v2.16.2` events, canonical `AS49100` (`Pishgaman`) label merging across Matrix/Blueprints/Alerts/Sub-Preview, edge-to-edge Fullscreen matrix backdrop (`inset: 0`), relative CSS font URLs (`renderBuiltUrl` `hostType === 'css'`) fixing `webBasePath` font 404s, **Per-User Health Lookup** (`GET /panel/api/insight/user-lookup` + `IspUserLookupModal`), **6h-vs-24h cell trend delta (`▲`/`▼`)**, **1-click `ISP-Aware Sub Sort` toggle** in the Insight automation bar, synced `docs/public/openapi.json` + regenerated API reference, `ContainerMetrics.stories.tsx` fix (`/^CT:/`), and native `ubuntu-24.04-arm` runner for `linux/arm64/v8` in `.github/workflows/docker.yml`.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

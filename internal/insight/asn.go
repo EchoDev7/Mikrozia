@@ -327,6 +327,17 @@ type cidrASN struct {
 	asn  int
 }
 
+// CanonicalISP returns the curated English/Persian display metadata for a
+// known ASN (e.g. major Iranian ISPs), allowing historical buckets and events
+// to adopt cleaner canonical labels without resetting telemetry history.
+func CanonicalISP(asn int) (ISPInfo, bool) {
+	if asn <= 0 {
+		return ISPInfo{}, false
+	}
+	info, ok := knownASNs[asn]
+	return info, ok
+}
+
 // knownASNs holds canonical English & Persian display labels for major Iranian
 // mobile/fixed ISPs plus common global networks.
 var knownASNs = map[int]ISPInfo{
@@ -342,7 +353,8 @@ var knownASNs = map[int]ISPInfo{
 	48434:  {ASN: 48434, Name: "HiWEB", LabelFa: "های\u200cوب (HiWEB)", Country: "IR", LineType: "fixed"},
 	50810:  {ASN: 50810, Name: "MobinNet", LabelFa: "مبین\u200cنت (MobinNet)", Country: "IR", LineType: "fixed"},
 	41689:  {ASN: 41689, Name: "SabaNet", LabelFa: "صبانت (SabaNet)", Country: "IR", LineType: "fixed"},
-	48159:  {ASN: 48159, Name: "Pishgaman", LabelFa: "پیشگامان", Country: "IR", LineType: "fixed"},
+	48159:  {ASN: 48159, Name: "Pishgaman", LabelFa: "پیشگامان (Pishgaman)", Country: "IR", LineType: "fixed"},
+	49100:  {ASN: 49100, Name: "Pishgaman", LabelFa: "پیشگامان (Pishgaman)", Country: "IR", LineType: "fixed"},
 	42337:  {ASN: 42337, Name: "Respina", LabelFa: "رسپینا (Respina)", Country: "IR", LineType: "fixed"},
 	25184:  {ASN: 25184, Name: "Afranet", LabelFa: "افرانت (Afranet)", Country: "IR", LineType: "fixed"},
 	206065: {ASN: 206065, Name: "FDI (Fanava)", LabelFa: "فناوا (FDI)", Country: "IR", LineType: "fixed"},

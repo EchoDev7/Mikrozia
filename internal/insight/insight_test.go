@@ -68,3 +68,34 @@ func TestSwitchAwayTracker(t *testing.T) {
 		t.Fatalf("expected nil after window expiry, got %+v", ev2)
 	}
 }
+
+func TestCanonicalISP_Pishgaman49100(t *testing.T) {
+	info, ok := CanonicalISP(49100)
+	if !ok {
+		t.Fatalf("expected CanonicalISP(49100) to match Pishgaman")
+	}
+	if info.Name != "Pishgaman" || info.Country != "IR" || info.LineType != "fixed" {
+		t.Fatalf("unexpected CanonicalISP(49100): %+v", info)
+	}
+	if _, ok := CanonicalISP(0); ok {
+		t.Fatalf("expected CanonicalISP(0) to return false")
+	}
+}
+
+func TestBuildGeoInfo_IranProvinces(t *testing.T) {
+	info, ok := buildGeoInfo("188.122.98.0/24", "ir", "Tehran Province", "Tehran")
+	if !ok {
+		t.Fatalf("expected buildGeoInfo to succeed")
+	}
+	if info.Country != "IR" || info.Province != "Tehran Province" || info.ProvinceFa != "تهران" {
+		t.Fatalf("unexpected GeoInfo: %+v", info)
+	}
+	// Falls back to city when region is empty.
+	info2, ok := buildGeoInfo("5.115.10.0/24", "IR", "", "Isfahan")
+	if !ok || info2.Province != "Isfahan" || info2.ProvinceFa != "اصفهان" {
+		t.Fatalf("unexpected fallback GeoInfo: ok=%v info=%+v", ok, info2)
+	}
+	if _, ok := buildGeoInfo("1.1.1.0/24", "US", "", ""); ok {
+		t.Fatalf("expected empty region and city to return false")
+	}
+}

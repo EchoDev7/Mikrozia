@@ -18871,6 +18871,36 @@
         }
       }
     },
+    "/panel/api/insight/user-lookup": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Look up a subscriber by username/email to inspect their observed ISP, provinces, inbounds, traffic, and drop/switch-away events.",
+        "operationId": "get_panel_api_insight_user_lookup",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/insight/settings": {
       "get": {
         "tags": [

@@ -1,0 +1,331 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Alert, Card, Empty, Input, Modal, Space, Spin, Table, Tag, Typography } from 'antd';
+import { EnvironmentOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
+
+import { HttpUtil } from '@/utils';
+
+const { Text } = Typography;
+
+interface UserLookupISP {
+  asn: number;
+  ispName: string;
+  ispLabelFa: string;
+  country: string;
+  provinces?: string[];
+  provincesFa?: string[];
+}
+
+interface UserLookupInbound {
+  nodeId: number;
+  nodeName: string;
+  inboundId: number;
+  port: number;
+  protocol: string;
+  samples: number;
+  healthy: number;
+  issues: number;
+  bytes: number;
+  lastSeen: number;
+}
+
+interface UserLookupEvent {
+  timestamp: number;
+  nodeName: string;
+  port: number;
+  protocol: string;
+  ispName: string;
+  clientIp: string;
+  clientApp?: string;
+  province?: string;
+  signal: string;
+  detail?: string;
+  bytes?: number;
+}
+
+interface UserHealthSummary {
+  email: string;
+  totalEvents: number;
+  healthyCount: number;
+  issueCount: number;
+  switchAwayCount: number;
+  subRetryCount: number;
+  totalBytes: number;
+  lastSeen: number;
+  clientApps?: string[];
+  clientIps?: string[];
+  isps: UserLookupISP[];
+  inbounds: UserLookupInbound[];
+  recentEvents: UserLookupEvent[];
+}
+
+interface UserLookupResponse {
+  query: string;
+  hours: number;
+  users: UserHealthSummary[];
+}
+
+interface Props {
+  open: boolean;
+  hours: number;
+  onClose: () => void;
+}
+
+function formatBytes(n: number): string {
+  if (!n || n <= 0) return '0 B';
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${n} B`;
+}
+
+function signalColor(sig: string): string {
+  switch (sig) {
+    case 'healthy':
+      return 'green';
+    case 'throttled':
+    case 'switch_away':
+    case 'sub_retry':
+      return 'orange';
+    case 'unreplied':
+    case 'early_drop':
+      return 'red';
+    default:
+      return 'default';
+  }
+}
+
+export default function IspUserLookupModal({ open, hours, onClose }: Props) {
+  const { t, i18n } = useTranslation();
+  const isFa = i18n.language.startsWith('fa');
+  const [inputVal, setInputVal] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+
+  const { data, isFetching, error } = useQuery<UserLookupResponse>({
+    queryKey: ['insight-user-lookup', submittedQuery, hours],
+    enabled: open && submittedQuery.trim().length > 0,
+    queryFn: async () => {
+      const q = encodeURIComponent(submittedQuery.trim());
+      const res = await HttpUtil.get<UserLookupResponse>(
+        `/panel/api/insight/user-lookup?q=${q}&hours=${hours}`,
+      );
+      if (!res.success || !res.obj) {
+        throw new Error(res.msg || 'User lookup failed');
+      }
+      return res.obj;
+    },
+  });
+
+  const handleSearch = (val: string) => {
+    setSubmittedQuery(val.trim());
+  };
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      width={780}
+      destroyOnHidden
+      title={
+        <Space size={8}>
+          <UserOutlined aria-hidden />
+          <span>{t('pages.insight.userLookupTitle')}</span>
+        </Space>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Input.Search
+          allowClear
+          autoFocus
+          aria-label={t('pages.insight.userLookupPlaceholder')}
+          enterButton={t('pages.insight.userLookupSearchBtn')}
+          prefix={<SearchOutlined aria-hidden />}
+          placeholder={t('pages.insight.userLookupPlaceholder')}
+          value={inputVal}
+          onChange={(e) => setInputVal(e.target.value)}
+          onSearch={handleSearch}
+        />
+
+        {error && <Alert type="error" showIcon title={t('pages.insight.loadFailed')} />}
+
+        {isFetching ? (
+          <div style={{ padding: 36, textAlign: 'center' }}>
+            <Spin />
+          </div>
+        ) : !submittedQuery ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t('pages.insight.userLookupHint')}
+          />
+        ) : (data?.users.length ?? 0) === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={t('pages.insight.userLookupEmpty')}
+          />
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              maxHeight: '62vh',
+              overflowY: 'auto',
+            }}
+          >
+            {data?.users.map((u) => (
+              <Card
+                key={u.email}
+                size="small"
+                title={
+                  <Space wrap size={8}>
+                    <Text strong dir="ltr">
+                      {u.email}
+                    </Text>
+                    <Tag color="green">
+                      {t('pages.insight.sigHealthy')}: {u.healthyCount}
+                    </Tag>
+                    {u.issueCount > 0 && (
+                      <Tag color="red">
+                        {t('pages.insight.userLookupIssues')}: {u.issueCount}
+                      </Tag>
+                    )}
+                    {u.switchAwayCount > 0 && (
+                      <Tag color="orange">
+                        {t('pages.insight.sigSwitchAway')}: {u.switchAwayCount}
+                      </Tag>
+                    )}
+                    {u.totalBytes > 0 && <Tag dir="ltr">{formatBytes(u.totalBytes)}</Tag>}
+                  </Space>
+                }
+                extra={
+                  u.lastSeen > 0 ? (
+                    <Text type="secondary" style={{ fontSize: 12 }} dir="ltr">
+                      {new Date(u.lastSeen * 1000).toLocaleTimeString()}
+                    </Text>
+                  ) : null
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <Space wrap size={6}>
+                    {u.isps.map((isp) => {
+                      const provs = isFa
+                        ? (isp.provincesFa ?? isp.provinces ?? [])
+                        : (isp.provinces ?? []);
+                      const label = isFa && isp.ispLabelFa ? isp.ispLabelFa : isp.ispName;
+                      return (
+                        <Tag key={`${isp.asn}:${isp.ispName}`} color="blue">
+                          <span>{label}</span>
+                          {isp.asn > 0 && <span dir="ltr"> (AS{isp.asn})</span>}
+                          {provs.length > 0 && (
+                            <span>
+                              {' '}
+                              · <EnvironmentOutlined aria-hidden /> {provs.slice(0, 3).join(', ')}
+                            </span>
+                          )}
+                        </Tag>
+                      );
+                    })}
+                    {(u.clientApps ?? []).map((app) => (
+                      <Tag key={app} color="purple" dir="ltr">
+                        {app}
+                      </Tag>
+                    ))}
+                    {(u.clientIps ?? []).slice(0, 3).map((ip) => (
+                      <Tag key={ip} dir="ltr">
+                        {ip}
+                      </Tag>
+                    ))}
+                  </Space>
+
+                  {u.inbounds.length > 0 && (
+                    <Table<UserLookupInbound>
+                      size="small"
+                      pagination={false}
+                      rowKey={(r) => `${r.nodeId}:${r.inboundId}:${r.protocol}:${r.port}`}
+                      dataSource={u.inbounds}
+                      columns={[
+                        {
+                          title: t('pages.insight.colNodeInbound'),
+                          key: 'inbound',
+                          render: (_, r) => (
+                            <Space size={6}>
+                              <Tag style={{ margin: 0 }}>{r.nodeName}</Tag>
+                              <span dir="ltr">
+                                {r.protocol.toUpperCase()}:{r.port}
+                              </span>
+                            </Space>
+                          ),
+                        },
+                        {
+                          title: t('pages.insight.sigHealthy'),
+                          dataIndex: 'healthy',
+                          width: 90,
+                          render: (v: number) => <Tag color="green">{v}</Tag>,
+                        },
+                        {
+                          title: t('pages.insight.userLookupIssues'),
+                          dataIndex: 'issues',
+                          width: 90,
+                          render: (v: number) =>
+                            v > 0 ? <Tag color="red">{v}</Tag> : <Text type="secondary">0</Text>,
+                        },
+                        {
+                          title: t('pages.insight.userLookupTraffic'),
+                          dataIndex: 'bytes',
+                          width: 110,
+                          render: (v: number) => <span dir="ltr">{formatBytes(v)}</span>,
+                        },
+                      ]}
+                    />
+                  )}
+
+                  {u.recentEvents.length > 0 && (
+                    <Table<UserLookupEvent>
+                      size="small"
+                      pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                      rowKey={(r, idx) => `${r.timestamp}-${r.clientIp}-${idx}`}
+                      dataSource={u.recentEvents}
+                      columns={[
+                        {
+                          title: t('pages.insight.colUserIp'),
+                          key: 'ip',
+                          render: (_, r) => (
+                            <Space size={4} wrap>
+                              <span dir="ltr">{r.clientIp}</span>
+                              {r.province && <Tag style={{ margin: 0 }}>{r.province}</Tag>}
+                            </Space>
+                          ),
+                        },
+                        {
+                          title: t('pages.insight.colNodeInbound'),
+                          key: 'path',
+                          render: (_, r) => (
+                            <span dir="ltr">
+                              {r.nodeName || 'Local'} · {r.protocol.toUpperCase()}:{r.port}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: t('pages.insight.colSignal'),
+                          dataIndex: 'signal',
+                          render: (sig: string) => <Tag color={signalColor(sig)}>{sig}</Tag>,
+                        },
+                        {
+                          title: t('pages.insight.colDetail'),
+                          dataIndex: 'detail',
+                          ellipsis: true,
+                        },
+                      ]}
+                    />
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

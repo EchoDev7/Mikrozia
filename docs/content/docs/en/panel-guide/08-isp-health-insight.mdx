@@ -17,13 +17,14 @@ description: Monitor real-time ISP × Inbound connection health, synthesize stab
 
 ## Tabs & Controls
 
-1. **Health Matrix:** Interactive ISP × Inbound heatmap. Click any cell to inspect its **24h/7d hourly trend chart**, pass/drop metrics, and **recent users, IPs, client apps, and failure signals**.
-2. **Smart Config Blueprints:** Synthesizes the highest-scoring protocol, port, transport, security/SNI, and node combination overall and per ISP, with a **1-Click Create Inbound** modal.
-3. **Probing Radar & Alerts:** Surfaces pre-block probing bursts, **UDP/QUIC protocol whitelisting blocks**, **speed throttling**, **ISP-wide outages vs. single-node blocks**, and **Master ↔ Remote Nodes link health**.
+1. **Health Matrix:** Interactive ISP × Inbound heatmap with **2-axis freeze panes**, **fullscreen view**, **node and region filters**, **automatic scanner filtering**, and **6h-vs-24h trend delta indicators (`▲`/`▼`)** on every cell. Click any cell to inspect its **24h/7d hourly trend chart**, pass/drop metrics, and **recent users, IPs, client apps, and failure signals**.
+2. **Per-User Health Lookup:** Search any subscriber username directly from the Insight toolbar to see their observed ISP, region, connected inbounds, traffic volume, and recent drops or switch-aways.
+3. **Smart Config Blueprints:** Synthesizes the highest-scoring protocol, port, transport, security/SNI, and node combination overall and per ISP, with a **1-Click Create Inbound** modal.
+4. **Probing Radar & Alerts:** Surfaces pre-block probing bursts, **UDP/QUIC protocol whitelisting blocks**, **speed throttling**, **ISP-wide outages vs. single-node blocks**, and **Master ↔ Remote Nodes link health**.
 
 ## Automation Controls
 
-- **ISP-Aware Subscription Sorting:** Enable **Host Sort Mode → ISP Health** in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots) so subscribers automatically receive their healthiest configs first.
+- **ISP-Aware Subscription Sorting (1-Click):** Toggle **ISP-Aware Sub Sort** directly from the Insight automation bar (or in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so subscribers automatically receive their healthiest configs first.
 - **Preview Sub Order:** Simulate the exact subscription ranking for any observed ISP directly from the Insight header.
 - **Auto-Quarantine Blocked:** Optionally hides confirmed-blocked inbounds for that specific ISP while always keeping at least one fallback inbound.
 - **Telegram Smart Alerts:** Sends cooldown-protected (30-minute) Telegram notifications to admins for critical ISP blocks, UDP whitelisting events, and high-risk probing bursts.

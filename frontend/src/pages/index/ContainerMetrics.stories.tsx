@@ -51,8 +51,8 @@ export const Measured: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('18.5')).toBeVisible();
-    await expect(canvas.getByText('CT')).toBeVisible();
-    await expect(canvas.queryByText('OS')).not.toBeInTheDocument();
+    await expect(canvas.getByText(/^CT:/)).toBeVisible();
+    await expect(canvas.queryByText(/^OS:/)).not.toBeInTheDocument();
   },
 };
 

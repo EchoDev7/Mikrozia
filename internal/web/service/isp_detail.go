@@ -282,6 +282,14 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 		}
 	}
 	sort.Slice(cellEvents, func(i, j int) bool { return cellEvents[i].Timestamp > cellEvents[j].Timestamp })
+	geoResolver := insight.DefaultGeoResolver()
+	for i := range cellEvents {
+		if cellEvents[i].Province == "" && cellEvents[i].ClientIP != "" {
+			if prov := geoResolver.Lookup(cellEvents[i].ClientIP).Province; prov != "" {
+				cellEvents[i].Province = prov
+			}
+		}
+	}
 
 	return &IspCellDetailResponse{
 		Hours:          hours,
@@ -318,13 +326,31 @@ func (s *IspHealthService) GetInsightSettings() InsightSettings {
 	}
 }
 
-// SaveInsightSettings updates insightTgAlertsEnabled and subIspAutoQuarantine.
-func (s *IspHealthService) SaveInsightSettings(tgAlerts, autoQuarantine bool) error {
+// SaveInsightSettings updates insightTgAlertsEnabled, subIspAutoQuarantine,
+// and optionally toggles ISP-aware subscription sorting (subHostSortMode).
+func (s *IspHealthService) SaveInsightSettings(tgAlerts, autoQuarantine bool, ispHealthSort *bool) error {
 	ss := &SettingService{}
 	if err := ss.saveSetting("insightTgAlertsEnabled", boolStr(tgAlerts)); err != nil {
 		return err
 	}
-	return ss.saveSetting("subIspAutoQuarantine", boolStr(autoQuarantine))
+	if err := ss.saveSetting("subIspAutoQuarantine", boolStr(autoQuarantine)); err != nil {
+		return err
+	}
+	if ispHealthSort != nil {
+		if *ispHealthSort {
+			if err := ss.saveSetting("subHostSortMode", "isp-health"); err != nil {
+				return err
+			}
+		} else {
+			curMode, _ := ss.getString("subHostSortMode")
+			if strings.EqualFold(strings.TrimSpace(curMode), "isp-health") {
+				if err := ss.saveSetting("subHostSortMode", "default"); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func boolStr(v bool) string {
@@ -395,15 +421,20 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 
 	resolvedName := strings.TrimSpace(ispName)
 	resolvedLabelFa := resolvedName
-	for _, b := range buckets {
-		if b.IspName != "" {
-			resolvedName = b.IspName
-		}
-		if b.IspLabelFa != "" {
-			resolvedLabelFa = b.IspLabelFa
-		}
-		if resolvedName != "" && resolvedLabelFa != "" {
-			break
+	if canon, ok := insight.CanonicalISP(asn); ok {
+		resolvedName = canon.Name
+		resolvedLabelFa = canon.LabelFa
+	} else {
+		for _, b := range buckets {
+			if b.IspName != "" {
+				resolvedName = b.IspName
+			}
+			if b.IspLabelFa != "" {
+				resolvedLabelFa = b.IspLabelFa
+			}
+			if resolvedName != "" && resolvedLabelFa != "" {
+				break
+			}
 		}
 	}
 
@@ -612,4 +643,354 @@ func (s *IspHealthService) ResetTelemetry(inboundId int) error {
 	}
 	insight.DefaultEventStore().Clear(inboundId)
 	return nil
+}
+
+// UserLookupISP summarizes one ISP/operator and provinces observed for a user.
+type UserLookupISP struct {
+	Asn         int      `json:"asn"`
+	IspName     string   `json:"ispName"`
+	IspLabelFa  string   `json:"ispLabelFa"`
+	Country     string   `json:"country"`
+	Provinces   []string `json:"provinces,omitempty"`
+	ProvincesFa []string `json:"provincesFa,omitempty"`
+}
+
+// UserLookupInbound summarizes one inbound used by a searched subscriber.
+type UserLookupInbound struct {
+	NodeId    int    `json:"nodeId"`
+	NodeName  string `json:"nodeName"`
+	InboundId int    `json:"inboundId"`
+	Port      int    `json:"port"`
+	Protocol  string `json:"protocol"`
+	Samples   int    `json:"samples"`
+	Healthy   int    `json:"healthy"`
+	Issues    int    `json:"issues"`
+	Bytes     int64  `json:"bytes"`
+	LastSeen  int64  `json:"lastSeen"`
+}
+
+// UserHealthSummary aggregates ISP, province, inbound, traffic, and drop
+// telemetry for a single subscriber email.
+type UserHealthSummary struct {
+	Email           string                    `json:"email"`
+	TotalEvents     int                       `json:"totalEvents"`
+	HealthyCount    int                       `json:"healthyCount"`
+	IssueCount      int                       `json:"issueCount"`
+	SwitchAwayCount int                       `json:"switchAwayCount"`
+	SubRetryCount   int                       `json:"subRetryCount"`
+	TotalBytes      int64                     `json:"totalBytes"`
+	LastSeen        int64                     `json:"lastSeen"`
+	ClientApps      []string                  `json:"clientApps,omitempty"`
+	ClientIPs       []string                  `json:"clientIps,omitempty"`
+	Isps            []UserLookupISP           `json:"isps"`
+	Inbounds        []UserLookupInbound       `json:"inbounds"`
+	RecentEvents    []insight.ConnectionEvent `json:"recentEvents"`
+}
+
+// UserLookupResponse is returned by GET /panel/api/insight/user-lookup.
+type UserLookupResponse struct {
+	Query string              `json:"query"`
+	Hours int                 `json:"hours"`
+	Users []UserHealthSummary `json:"users"`
+}
+
+// LookupUserHealth searches persisted 24h subscriber events (and persisted
+// client IP tables as fallback) by username/email substring so admins can
+// inspect which ISP, province, inbound, and drop signals a specific user sees.
+func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLookupResponse, error) {
+	ensureEventStorePersistence()
+	q := strings.TrimSpace(query)
+	if hours <= 0 || hours > 168 {
+		hours = 24
+	}
+	res := &UserLookupResponse{
+		Query: q,
+		Hours: hours,
+		Users: []UserHealthSummary{},
+	}
+	if q == "" {
+		return res, nil
+	}
+
+	db := database.GetDB()
+	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+	like := "%" + strings.ToLower(q) + "%"
+
+	var rows []model.IspHealthEvent
+	if err := db.Where("timestamp >= ? AND LOWER(client_email) LIKE ?", cutoff, like).
+		Order("timestamp DESC").
+		Limit(500).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	resolver := insight.DefaultResolver()
+	geoResolver := insight.DefaultGeoResolver()
+
+	type ispAcc struct {
+		asn       int
+		name      string
+		labelFa   string
+		country   string
+		provinces map[string]struct{}
+	}
+	type userAcc struct {
+		email       string
+		total       int
+		healthy     int
+		issues      int
+		switchAway  int
+		subRetry    int
+		totalBytes  int64
+		lastSeen    int64
+		apps        map[string]struct{}
+		ips         map[string]struct{}
+		isps        map[string]*ispAcc
+		inbounds    map[string]*UserLookupInbound
+		recentEvs   []insight.ConnectionEvent
+	}
+	byEmail := make(map[string]*userAcc)
+	getAcc := func(email string) *userAcc {
+		a, ok := byEmail[email]
+		if !ok {
+			a = &userAcc{
+				email:    email,
+				apps:     make(map[string]struct{}),
+				ips:      make(map[string]struct{}),
+				isps:     make(map[string]*ispAcc),
+				inbounds: make(map[string]*UserLookupInbound),
+			}
+			byEmail[email] = a
+		}
+		return a
+	}
+
+	for _, r := range rows {
+		email := strings.TrimSpace(r.ClientEmail)
+		if email == "" {
+			continue
+		}
+		a := getAcc(email)
+		a.total++
+		a.totalBytes += r.Bytes
+		if r.Timestamp > a.lastSeen {
+			a.lastSeen = r.Timestamp
+		}
+		switch r.Signal {
+		case "healthy":
+			a.healthy++
+		case "switch_away":
+			a.switchAway++
+			a.issues++
+		case "sub_retry":
+			a.subRetry++
+			a.issues++
+		default:
+			a.issues++
+		}
+		if r.ClientApp != "" {
+			a.apps[r.ClientApp] = struct{}{}
+		}
+		if r.ClientIp != "" {
+			a.ips[r.ClientIp] = struct{}{}
+		}
+
+		prov := strings.TrimSpace(r.Province)
+		if prov == "" && r.ClientIp != "" {
+			prov = geoResolver.Lookup(r.ClientIp).Province
+		}
+
+		ispName := r.IspName
+		ispLabelFa := r.IspName
+		country := ""
+		if canon, ok := insight.CanonicalISP(r.Asn); ok {
+			ispName = canon.Name
+			ispLabelFa = canon.LabelFa
+			country = canon.Country
+		} else if r.ClientIp != "" {
+			info := resolver.Lookup(r.ClientIp)
+			if ispName == "" {
+				ispName = info.Name
+			}
+			ispLabelFa = info.LabelFa
+			country = info.Country
+		}
+		if ispLabelFa == "" {
+			ispLabelFa = ispName
+		}
+		ik := fmt.Sprintf("%d:%s", r.Asn, ispName)
+		ia, ok := a.isps[ik]
+		if !ok {
+			ia = &ispAcc{
+				asn:       r.Asn,
+				name:      ispName,
+				labelFa:   ispLabelFa,
+				country:   country,
+				provinces: make(map[string]struct{}),
+			}
+			a.isps[ik] = ia
+		}
+		if prov != "" {
+			ia.provinces[prov] = struct{}{}
+		}
+
+		if r.InboundId > 0 || r.Port > 0 {
+			ibk := fmt.Sprintf("%d:%d:%s:%d", r.NodeId, r.InboundId, r.Protocol, r.Port)
+			ib, ok := a.inbounds[ibk]
+			if !ok {
+				nodeName := r.NodeName
+				if nodeName == "" {
+					nodeName = "Local"
+				}
+				ib = &UserLookupInbound{
+					NodeId:    r.NodeId,
+					NodeName:  nodeName,
+					InboundId: r.InboundId,
+					Port:      r.Port,
+					Protocol:  r.Protocol,
+				}
+				a.inbounds[ibk] = ib
+			}
+			ib.Samples++
+			if r.Signal == "healthy" {
+				ib.Healthy++
+			} else {
+				ib.Issues++
+			}
+			ib.Bytes += r.Bytes
+			if r.Timestamp > ib.LastSeen {
+				ib.LastSeen = r.Timestamp
+			}
+		}
+
+		if len(a.recentEvs) < 20 {
+			a.recentEvs = append(a.recentEvs, insight.ConnectionEvent{
+				Timestamp:   r.Timestamp,
+				NodeId:      r.NodeId,
+				NodeName:    r.NodeName,
+				InboundId:   r.InboundId,
+				Port:        r.Port,
+				Protocol:    r.Protocol,
+				ASN:         r.Asn,
+				ISPName:     ispName,
+				ClientEmail: email,
+				ClientIP:    r.ClientIp,
+				ClientApp:   r.ClientApp,
+				Province:    prov,
+				Signal:      r.Signal,
+				Detail:      r.Detail,
+				Bytes:       r.Bytes,
+			})
+		}
+	}
+
+	// Fallback: also surface subscribers from inbound_client_ips if they had no
+	// recent event rows yet (e.g. quiet remote-node or older session).
+	if len(byEmail) == 0 {
+		var ipRows []model.InboundClientIps
+		_ = db.Where("LOWER(client_email) LIKE ?", like).Limit(10).Find(&ipRows).Error
+		for _, r := range ipRows {
+			email := strings.TrimSpace(r.ClientEmail)
+			if email == "" {
+				continue
+			}
+			a := getAcc(email)
+			for _, rawIP := range parseStoredIPList(r.Ips) {
+				info := resolver.Lookup(rawIP)
+				if info.LineType == "private" {
+					continue
+				}
+				a.ips[rawIP] = struct{}{}
+				prov := geoResolver.Lookup(rawIP).Province
+				ik := fmt.Sprintf("%d:%s", info.ASN, info.Name)
+				ia, ok := a.isps[ik]
+				if !ok {
+					ia = &ispAcc{
+						asn:       info.ASN,
+						name:      info.Name,
+						labelFa:   info.LabelFa,
+						country:   info.Country,
+						provinces: make(map[string]struct{}),
+					}
+					a.isps[ik] = ia
+				}
+				if prov != "" {
+					ia.provinces[prov] = struct{}{}
+				}
+			}
+		}
+	}
+
+	users := make([]UserHealthSummary, 0, len(byEmail))
+	for _, a := range byEmail {
+		apps := make([]string, 0, len(a.apps))
+		for app := range a.apps {
+			apps = append(apps, app)
+		}
+		sort.Strings(apps)
+		ips := make([]string, 0, len(a.ips))
+		for ip := range a.ips {
+			ips = append(ips, ip)
+		}
+		sort.Strings(ips)
+
+		isps := make([]UserLookupISP, 0, len(a.isps))
+		for _, ia := range a.isps {
+			provs := make([]string, 0, len(ia.provinces))
+			for p := range ia.provinces {
+				provs = append(provs, p)
+			}
+			sort.Strings(provs)
+			provsFa := make([]string, 0, len(provs))
+			for _, p := range provs {
+				if fa := insight.IranProvinceFa(p); fa != "" {
+					provsFa = append(provsFa, fa)
+				} else {
+					provsFa = append(provsFa, p)
+				}
+			}
+			isps = append(isps, UserLookupISP{
+				Asn:         ia.asn,
+				IspName:     ia.name,
+				IspLabelFa:  ia.labelFa,
+				Country:     ia.country,
+				Provinces:   provs,
+				ProvincesFa: provsFa,
+			})
+		}
+		sort.Slice(isps, func(i, j int) bool { return isps[i].IspName < isps[j].IspName })
+
+		inbounds := make([]UserLookupInbound, 0, len(a.inbounds))
+		for _, ib := range a.inbounds {
+			inbounds = append(inbounds, *ib)
+		}
+		sort.Slice(inbounds, func(i, j int) bool { return inbounds[i].Samples > inbounds[j].Samples })
+
+		users = append(users, UserHealthSummary{
+			Email:           a.email,
+			TotalEvents:     a.total,
+			HealthyCount:    a.healthy,
+			IssueCount:      a.issues,
+			SwitchAwayCount: a.switchAway,
+			SubRetryCount:   a.subRetry,
+			TotalBytes:      a.totalBytes,
+			LastSeen:        a.lastSeen,
+			ClientApps:      apps,
+			ClientIPs:       ips,
+			Isps:            isps,
+			Inbounds:        inbounds,
+			RecentEvents:    a.recentEvs,
+		})
+	}
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].LastSeen != users[j].LastSeen {
+			return users[i].LastSeen > users[j].LastSeen
+		}
+		return users[i].Email < users[j].Email
+	})
+	if len(users) > 10 {
+		users = users[:10]
+	}
+	res.Users = users
+	return res, nil
 }

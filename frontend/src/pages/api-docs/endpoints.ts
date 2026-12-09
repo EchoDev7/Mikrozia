@@ -3172,6 +3172,12 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/insight/user-lookup',
+        summary:
+          'Look up a subscriber by username/email to inspect their observed ISP, provinces, inbounds, traffic, and drop/switch-away events.',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/insight/settings',
         summary:
           'Read Mikrozia Insight automation toggles (Telegram smart alerts, auto-quarantine) and ASN DB status.',

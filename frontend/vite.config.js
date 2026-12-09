@@ -216,6 +216,9 @@ export default defineConfig({
           runtime: `((window.X_UI_BASE_PATH||'/')+${JSON.stringify(filename)})`,
         };
       }
+      if (hostType === 'css') {
+        return { relative: true };
+      }
       return undefined;
     },
   },

@@ -5906,6 +5906,10 @@
       "description": "A separate HTTP/HTTPS server that serves proxy subscription links (standard, JSON, and Clash) to clients. The server listens on its own port (default 2096) and is configured in Settings → Subscription. Fresh panels generate random path prefixes for each format; all paths remain configurable. Every subscription endpoint sets response headers for client apps to read traffic/expiry info."
     },
     {
+      "name": "Mikrozia Insight (ISP Health)",
+      "description": "Real-time ISP × Inbound connection health matrix, hourly trends, user/IP drill-down events, smart config blueprints, probing radar, and ISP-aware subscription simulation."
+    },
+    {
       "name": "WebSocket",
       "description": "Real-time status updates via WebSocket. Connect once at <code>ws://<panel>/ws</code> to receive a stream of JSON messages without polling. Requires an authenticated session cookie (Bearer token auth is not supported). Each message has a <code>type</code> field that identifies the payload shape."
     }
@@ -18713,6 +18717,394 @@
           },
           "500": {
             "description": "Subscription generation failed."
+          }
+        }
+      }
+    },
+    "/panel/api/insight/matrix": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Return the aggregated ISP × Inbound health matrix for the requested window.",
+        "operationId": "get_panel_api_insight_matrix",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/cell-detail": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Return hourly health trend points and recent 24h user/IP/app drill-down events for a single matrix cell.",
+        "operationId": "get_panel_api_insight_cell_detail",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/blueprints": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Synthesize top-scoring protocol/port/transport/security/node config blueprints overall and per ISP.",
+        "operationId": "get_panel_api_insight_blueprints",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/alerts": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Return active ISP outage, UDP/QUIC whitelisting, throttling, probing radar alerts, node link health, and MikroTik gateway ping.",
+        "operationId": "get_panel_api_insight_alerts",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/sub-preview": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Simulate the exact ISP-aware subscription ordering and auto-quarantine status for a given ISP.",
+        "operationId": "get_panel_api_insight_sub_preview",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/user-lookup": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Look up a subscriber by username/email to inspect their observed ISP, provinces, inbounds, traffic, and drop/switch-away events.",
+        "operationId": "get_panel_api_insight_user_lookup",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/settings": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Read Mikrozia Insight automation toggles (Telegram smart alerts, auto-quarantine) and ASN DB status.",
+        "operationId": "get_panel_api_insight_settings",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Save Mikrozia Insight automation toggles.",
+        "operationId": "post_panel_api_insight_settings",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/apply-blueprint": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Create a new inbound from a recommended blueprint, optionally attach a client group, and schedule Xray reload.",
+        "operationId": "post_panel_api_insight_apply_blueprint",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/rotate-inbound": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Rotate a local inbound port and/or REALITY/TLS SNI in one click and schedule Xray reload.",
+        "operationId": "post_panel_api_insight_rotate_inbound",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/reset-telemetry": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Clear stored ISP health buckets and 24h events for one inbound or all inbounds.",
+        "operationId": "post_panel_api_insight_reset_telemetry",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/collect": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Trigger an immediate on-demand local telemetry collection and remote-node rollup sync.",
+        "operationId": "post_panel_api_insight_collect",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/node-export": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Export local hourly ISP health buckets from a remote node for Master aggregation (node-sync scope).",
+        "operationId": "get_panel_api_insight_node_export",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
           }
         }
       }

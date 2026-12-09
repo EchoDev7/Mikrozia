@@ -1449,7 +1449,18 @@
       "showScanners": "Show scanners ({count})",
       "expandMatrix": "Fullscreen",
       "exitFullscreen": "Exit Fullscreen",
-      "hourlyBarLabel": "24h Health"
+      "hourlyBarLabel": "24h Health",
+      "ispSortToggle": "ISP-Aware Sub Sort",
+      "ispSortHint": "Automatically sorts each subscriber's subscription configs so the highest-scoring inbounds on their current ISP appear first.",
+      "trendDeltaLabel": "6h vs 24h trend",
+      "userLookupBtn": "User Lookup",
+      "userLookupTitle": "Per-User ISP Health Lookup",
+      "userLookupSearchBtn": "Lookup",
+      "userLookupPlaceholder": "Enter username / email (e.g. Mehdi)...",
+      "userLookupHint": "Search any subscriber username to see their ISP, province, connected inbounds, traffic, and recent drops or switch-aways.",
+      "userLookupEmpty": "No recent subscriber telemetry matched this username.",
+      "userLookupIssues": "Issues",
+      "userLookupTraffic": "Traffic"
     },
     "nodes": {
       "addNode": "Add Node",

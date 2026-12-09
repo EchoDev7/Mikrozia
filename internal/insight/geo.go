@@ -87,7 +87,11 @@ func (g *GeoResolver) Lookup(rawIP string) GeoInfo {
 	info, found := g.cache[p24]
 	g.mu.RUnlock()
 	if found {
-		return info
+		// Retry failed/empty cache entries after 5 minutes so transient
+		// provider timeouts or rate limits do not stick permanently.
+		if info.Province != "" || time.Now().Unix()-info.UpdatedAt < 300 {
+			return info
+		}
 	}
 	g.enqueue(p24, ipStr)
 	return GeoInfo{}
@@ -99,16 +103,16 @@ func (g *GeoResolver) enqueue(p24, ipStr string) {
 		g.mu.Unlock()
 		return
 	}
-	if _, ok := g.cache[p24]; ok {
+	if info, ok := g.cache[p24]; ok && (info.Province != "" || time.Now().Unix()-info.UpdatedAt < 300) {
 		g.mu.Unlock()
 		return
 	}
-	if _, busy := g.inFlight[p24]; busy || len(g.inFlight) >= 2 {
+	if _, busy := g.inFlight[p24]; busy || len(g.inFlight) >= 4 {
 		g.mu.Unlock()
 		return
 	}
-	// Respect ip-api.com free-tier rate limit (~45 req/min -> 1 req / 1.6s).
-	if time.Since(g.lastReq) < 1600*time.Millisecond {
+	// Light pacing to stay well within free-tier GeoIP provider rate limits.
+	if time.Since(g.lastReq) < 600*time.Millisecond {
 		g.mu.Unlock()
 		return
 	}
@@ -157,6 +161,38 @@ func ipv4Prefix24(rawIP string) (string, string, bool) {
 }
 
 func fetchGeoIP(p24, ipStr string) (GeoInfo, bool) {
+	if info, ok := fetchGeoIPFromIPAPI(p24, ipStr); ok {
+		return info, true
+	}
+	if info, ok := fetchGeoIPFromIPWhoIs(p24, ipStr); ok {
+		return info, true
+	}
+	return fetchGeoIPFromIPAPICo(p24, ipStr)
+}
+
+func buildGeoInfo(p24, country, region, city string) (GeoInfo, bool) {
+	prov := strings.TrimSpace(region)
+	if prov == "" {
+		prov = strings.TrimSpace(city)
+	}
+	if prov == "" {
+		return GeoInfo{}, false
+	}
+	provFa := IranProvinceFa(prov)
+	if provFa == "" {
+		provFa = prov
+	}
+	return GeoInfo{
+		Prefix24:   p24,
+		Country:    strings.ToUpper(strings.TrimSpace(country)),
+		Province:   prov,
+		ProvinceFa: provFa,
+		City:       strings.TrimSpace(city),
+		UpdatedAt:  time.Now().Unix(),
+	}, true
+}
+
+func fetchGeoIPFromIPAPI(p24, ipStr string) (GeoInfo, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	url := "http://ip-api.com/json/" + ipStr + "?fields=status,countryCode,regionName,city"
@@ -185,19 +221,73 @@ func fetchGeoIP(p24, ipStr string) (GeoInfo, bool) {
 	if payload.Status != "success" {
 		return GeoInfo{}, false
 	}
-	prov := strings.TrimSpace(payload.RegionName)
-	provFa := IranProvinceFa(prov)
-	if provFa == "" {
-		provFa = prov
+	return buildGeoInfo(p24, payload.CountryCode, payload.RegionName, payload.City)
+}
+
+// fetchGeoIPFromIPWhoIs is an HTTPS fallback when ip-api.com is rate-limited or unreachable.
+func fetchGeoIPFromIPWhoIs(p24, ipStr string) (GeoInfo, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	url := "https://ipwho.is/" + ipStr
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return GeoInfo{}, false
 	}
-	return GeoInfo{
-		Prefix24:   p24,
-		Country:    strings.ToUpper(strings.TrimSpace(payload.CountryCode)),
-		Province:   prov,
-		ProvinceFa: provFa,
-		City:       strings.TrimSpace(payload.City),
-		UpdatedAt:  time.Now().Unix(),
-	}, true
+	req.Header.Set("User-Agent", "Mikrozia-Insight/1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return GeoInfo{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return GeoInfo{}, false
+	}
+	var payload struct {
+		Success     bool   `json:"success"`
+		CountryCode string `json:"country_code"`
+		Region      string `json:"region"`
+		City        string `json:"city"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&payload); err != nil {
+		return GeoInfo{}, false
+	}
+	if !payload.Success {
+		return GeoInfo{}, false
+	}
+	return buildGeoInfo(p24, payload.CountryCode, payload.Region, payload.City)
+}
+
+// fetchGeoIPFromIPAPICo is a secondary HTTPS fallback for /24 province resolution.
+func fetchGeoIPFromIPAPICo(p24, ipStr string) (GeoInfo, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	url := "https://ipapi.co/" + ipStr + "/json/"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return GeoInfo{}, false
+	}
+	req.Header.Set("User-Agent", "Mikrozia-Insight/1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return GeoInfo{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return GeoInfo{}, false
+	}
+	var payload struct {
+		Error       bool   `json:"error"`
+		CountryCode string `json:"country_code"`
+		Region      string `json:"region"`
+		City        string `json:"city"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&payload); err != nil {
+		return GeoInfo{}, false
+	}
+	if payload.Error {
+		return GeoInfo{}, false
+	}
+	return buildGeoInfo(p24, payload.CountryCode, payload.Region, payload.City)
 }
 
 // IranProvinceFa maps English GeoIP region names to canonical Persian names
