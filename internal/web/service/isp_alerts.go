@@ -185,8 +185,14 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 	}
 	ispGroups := map[string]*ispGroup{}
 
+	verifiedASNs, verifiedNames := loadVerifiedSubscriberISPs(db)
+	hasVerified := len(verifiedASNs) > 0 || len(verifiedNames) > 0
+
 	for _, b := range allBuckets {
 		if b.Samples <= 0 {
+			continue
+		}
+		if hasVerified && !isVerifiedSubscriberISP(b.Asn, b.IspName, verifiedASNs, verifiedNames) {
 			continue
 		}
 		nodeName := b.NodeName
@@ -466,7 +472,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 					throttledEvs++
 				}
 			}
-			if throttledEvs >= 3 && ev.sc.Status != insight.StatusBlocked {
+			if throttledEvs >= 5 && ev.sc.Score < 85 && ev.sc.Status != insight.StatusBlocked {
 				alerts = append(alerts, IspAlert{
 					Id:            fmt.Sprintf("throttling:%s:%d:%d", ispKey, ev.p.nodeId, ev.p.inboundId),
 					Kind:          "throttling",

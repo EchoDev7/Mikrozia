@@ -41,8 +41,9 @@ func (a *InsightController) getMatrix(c *gin.Context) {
 	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
 	transport := c.DefaultQuery("transport", "all")
 	country := c.DefaultQuery("country", "all")
+	includeScanners := c.Query("includeScanners") == "true"
 
-	matrix, err := a.ispHealthService.GetMatrix(hours, transport, country)
+	matrix, err := a.ispHealthService.GetMatrixFiltered(hours, transport, country, includeScanners)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return

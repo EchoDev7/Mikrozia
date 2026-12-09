@@ -30,6 +30,7 @@ interface ConnectionEvent {
   clientEmail?: string;
   clientIp: string;
   clientApp?: string;
+  province?: string;
   signal: 'healthy' | 'unreplied' | 'early_drop' | 'throttled' | 'switch_away' | 'sub_retry';
   detail?: string;
   bytes?: number;
@@ -193,9 +194,16 @@ export default function IspCellDetailModal({
       render: (_, rec) => (
         <div style={{ fontSize: 12 }}>
           {rec.clientEmail && <div style={{ fontWeight: 600 }}>{rec.clientEmail}</div>}
-          <span dir="ltr" style={{ opacity: 0.78 }}>
-            {rec.clientIp}
-          </span>
+          <Space size={4} wrap>
+            <span dir="ltr" style={{ opacity: 0.78 }}>
+              {rec.clientIp}
+            </span>
+            {rec.province && (
+              <Tag color="geekblue" style={{ margin: 0, fontSize: 10.5 }}>
+                {rec.province}
+              </Tag>
+            )}
+          </Space>
         </div>
       ),
     },

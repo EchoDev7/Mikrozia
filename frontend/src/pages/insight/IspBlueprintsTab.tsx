@@ -298,9 +298,10 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 size="small"
                 column={{ xs: 1, sm: 2 }}
                 bordered
+                style={{ tableLayout: 'fixed', width: '100%' }}
                 styles={{
-                  label: { whiteSpace: 'nowrap' },
-                  content: { wordBreak: 'normal', overflowWrap: 'break-word' },
+                  label: { whiteSpace: 'nowrap', width: '1%' },
+                  content: { wordBreak: 'normal', overflowWrap: 'anywhere' },
                 }}
               >
                 <Descriptions.Item label={t('pages.insight.specNode')}>
@@ -333,14 +334,16 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 </Descriptions.Item>
                 {bp.spec.flow && (
                   <Descriptions.Item label="Flow">
-                    <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                    <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
                       {bp.spec.flow}
                     </span>
                   </Descriptions.Item>
                 )}
                 {bp.spec.sni && (
                   <Descriptions.Item label="SNI" span={2}>
-                    <span dir="ltr">{bp.spec.sni}</span>
+                    <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
+                      {bp.spec.sni}
+                    </span>
                   </Descriptions.Item>
                 )}
                 {bp.spec.fingerprint && (

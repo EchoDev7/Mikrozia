@@ -305,7 +305,17 @@ func guessLineType(desc string) string {
 	switch {
 	case strings.Contains(low, "mobile") || strings.Contains(low, "cellular") || strings.Contains(low, "mci") || strings.Contains(low, "irancell") || strings.Contains(low, "rightel"):
 		return "mobile"
-	case strings.Contains(low, "amazon") || strings.Contains(low, "aws") || strings.Contains(low, "google") || strings.Contains(low, "cloudflare") || strings.Contains(low, "hetzner") || strings.Contains(low, "digitalocean") || strings.Contains(low, "ovh"):
+	case strings.Contains(low, "amazon") || strings.Contains(low, "aws") || strings.Contains(low, "google") ||
+		strings.Contains(low, "cloudflare") || strings.Contains(low, "hetzner") || strings.Contains(low, "digitalocean") ||
+		strings.Contains(low, "ovh") || strings.Contains(low, "censys") || strings.Contains(low, "akamai") ||
+		strings.Contains(low, "linode") || strings.Contains(low, "microsoft") || strings.Contains(low, "tencent") ||
+		strings.Contains(low, "ucloud") || strings.Contains(low, "shadowserver") || strings.Contains(low, "driftnet") ||
+		strings.Contains(low, "scaleway") || strings.Contains(low, "ionos") || strings.Contains(low, "netcup") ||
+		strings.Contains(low, "zenlayer") || strings.Contains(low, "godaddy") || strings.Contains(low, "colocrossing") ||
+		strings.Contains(low, "hydra") || strings.Contains(low, "modat") || strings.Contains(low, "hyonix") ||
+		strings.Contains(low, "arbor") || strings.Contains(low, "rethem") || strings.Contains(low, "vultr") ||
+		strings.Contains(low, "contabo") || strings.Contains(low, "alibaba") || strings.Contains(low, "oracle") ||
+		strings.Contains(low, "hosting") || strings.Contains(low, "datacenter") || strings.Contains(low, "cloud"):
 		return "datacenter"
 	default:
 		return "fixed"

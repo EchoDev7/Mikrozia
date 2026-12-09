@@ -68,14 +68,26 @@
 }
 
 .isp-matrix-wrap {
-  overflow-x: auto;
+  position: relative;
+  overflow: auto;
+  max-height: calc(100vh - 280px);
+  min-height: 300px;
   border-radius: 10px;
   border: 1px solid var(--ant-color-border-secondary, rgba(148, 163, 184, 0.22));
-  background: var(--ant-color-bg-container, transparent);
+  background: var(--ant-color-bg-container, #141414);
+}
+
+.isp-matrix-wrap--fullscreen {
+  position: fixed;
+  inset: 16px;
+  max-height: calc(100vh - 32px);
+  z-index: 1050;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
 }
 
 .isp-matrix-table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
@@ -92,24 +104,59 @@
 .isp-matrix-table thead th {
   position: sticky;
   top: 0;
-  z-index: 2;
-  background: var(--ant-color-fill-alter, rgba(148, 163, 184, 0.08));
+  z-index: 3;
+  background: var(--ant-color-bg-elevated, var(--ant-color-bg-container, #1f1f1f));
   font-weight: 600;
   text-align: start;
   white-space: nowrap;
+  box-shadow: 0 1px 0 var(--ant-color-border-secondary, rgba(148, 163, 184, 0.28));
 }
 
 .isp-matrix-sticky {
   position: sticky;
   inset-inline-start: 0;
-  z-index: 1;
-  min-width: 210px;
-  background: var(--ant-color-bg-container, inherit);
+  z-index: 2;
+  min-width: 220px;
+  max-width: 260px;
+  background: var(--ant-color-bg-container, #141414);
+  box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.18);
 }
 
 .isp-matrix-table thead .isp-matrix-sticky {
-  z-index: 3;
-  background: var(--ant-color-fill-alter, rgba(148, 163, 184, 0.08));
+  z-index: 4;
+  background: var(--ant-color-bg-elevated, var(--ant-color-bg-container, #1f1f1f));
+}
+
+.isp-hourly-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ant-color-border-secondary, rgba(148, 163, 184, 0.22));
+  background: var(--ant-color-bg-container, transparent);
+  overflow-x: auto;
+}
+
+.isp-hourly-pills {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  flex: 1;
+  min-width: 180px;
+  height: 24px;
+}
+
+.isp-hourly-pill {
+  flex: 1;
+  min-width: 8px;
+  max-width: 22px;
+  border-radius: 3px;
+  transition: opacity 0.15s ease;
+}
+
+.isp-hourly-pill:hover {
+  opacity: 0.78;
 }
 
 .isp-col-head {

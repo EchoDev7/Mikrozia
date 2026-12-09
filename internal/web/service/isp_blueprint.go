@@ -294,8 +294,14 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		labelFa string
 	}{}
 
+	verifiedASNs, verifiedNames := loadVerifiedSubscriberISPs(db)
+	hasVerified := len(verifiedASNs) > 0 || len(verifiedNames) > 0
+
 	for _, b := range buckets {
 		if b.Samples <= 0 {
+			continue
+		}
+		if hasVerified && !isVerifiedSubscriberISP(b.Asn, b.IspName, verifiedASNs, verifiedNames) {
 			continue
 		}
 		var spec BlueprintSpec
@@ -440,6 +446,9 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		})
 
 		best := list[0]
+		if scope == "isp" && (best.sc.Score < 50 || best.agg.samples < 5) {
+			return nil
+		}
 		spec := best.agg.spec
 		prefix := "Stable"
 		if scope == "isp" && ispName != "" {

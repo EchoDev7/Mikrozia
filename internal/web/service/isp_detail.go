@@ -11,15 +11,19 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var eventPersistOnce sync.Once
 
 // ensureEventStorePersistence wires SQLite persistence into the process-wide
-// EventStore and hydrates the last 24h of events so drill-down tables survive
-// container restarts and upgrades.
+// EventStore and GeoResolver and hydrates recent rows so drill-down tables and
+// province labels survive container restarts and upgrades.
 func ensureEventStorePersistence() {
 	store := insight.DefaultEventStore()
+	geo := insight.DefaultGeoResolver()
 	eventPersistOnce.Do(func() {
 		store.SetPersistHook(func(ev insight.ConnectionEvent) {
 			db := database.GetDB()
@@ -38,9 +42,27 @@ func ensureEventStorePersistence() {
 				ClientEmail: ev.ClientEmail,
 				ClientIp:    ev.ClientIP,
 				ClientApp:   ev.ClientApp,
+				Province:    ev.Province,
 				Signal:      ev.Signal,
 				Detail:      ev.Detail,
 				Bytes:       ev.Bytes,
+			}).Error
+		})
+		geo.SetPersistHook(func(info insight.GeoInfo) {
+			db := database.GetDB()
+			if db == nil || info.Prefix24 == "" {
+				return
+			}
+			_ = db.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "prefix24"}},
+				DoUpdates: clause.AssignmentColumns([]string{"country", "province", "province_fa", "city", "updated_at"}),
+			}).Create(&model.IspGeoCache{
+				Prefix24:   info.Prefix24,
+				Country:    info.Country,
+				Province:   info.Province,
+				ProvinceFa: info.ProvinceFa,
+				City:       info.City,
+				UpdatedAt:  info.UpdatedAt,
 			}).Error
 		})
 	})
@@ -68,6 +90,7 @@ func ensureEventStorePersistence() {
 				ClientEmail: r.ClientEmail,
 				ClientIP:    r.ClientIp,
 				ClientApp:   r.ClientApp,
+				Province:    r.Province,
 				Signal:      r.Signal,
 				Detail:      r.Detail,
 				Bytes:       r.Bytes,
@@ -75,6 +98,66 @@ func ensureEventStorePersistence() {
 		}
 		return out
 	})
+	geo.HydrateOnce(func() []insight.GeoInfo {
+		db := database.GetDB()
+		if db == nil {
+			return nil
+		}
+		cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
+		var rows []model.IspGeoCache
+		if err := db.Where("updated_at >= ?", cutoff).Find(&rows).Error; err != nil {
+			return nil
+		}
+		out := make([]insight.GeoInfo, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, insight.GeoInfo{
+				Prefix24:   r.Prefix24,
+				Country:    r.Country,
+				Province:   r.Province,
+				ProvinceFa: r.ProvinceFa,
+				City:       r.City,
+				UpdatedAt:  r.UpdatedAt,
+			})
+		}
+		return out
+	})
+}
+
+// loadVerifiedSubscriberISPs returns the set of ASNs and ISP names that have at
+// least one authenticated subscriber session (Xray / AmneziaWG / Node Relay) in
+// isp_health_buckets, allowing Matrix, Blueprints, and Alerts to filter out
+// unsolicited internet port-scanner noise without losing Conntrack block signals
+// on real subscriber ISPs.
+func loadVerifiedSubscriberISPs(db *gorm.DB) (map[int]bool, map[string]bool) {
+	asns := make(map[int]bool)
+	names := make(map[string]bool)
+	if db == nil {
+		return asns, names
+	}
+	var rows []struct {
+		Asn     int
+		IspName string
+	}
+	_ = db.Model(&model.IspHealthBucket{}).
+		Select("DISTINCT asn, isp_name").
+		Where("(source_mask & ?) != 0", insight.SourceXray).
+		Scan(&rows).Error
+	for _, r := range rows {
+		if r.Asn > 0 {
+			asns[r.Asn] = true
+		}
+		if r.IspName != "" {
+			names[r.IspName] = true
+		}
+	}
+	return asns, names
+}
+
+func isVerifiedSubscriberISP(asn int, ispName string, asns map[int]bool, names map[string]bool) bool {
+	if asn > 0 && asns[asn] {
+		return true
+	}
+	return ispName != "" && names[ispName]
 }
 
 // IspHourlyPoint represents one hourly bucket in a cell's 24h/7d trend chart.

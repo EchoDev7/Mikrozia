@@ -54,6 +54,7 @@ type IspHealthEvent struct {
 	ClientEmail string `json:"clientEmail" gorm:"size:128"`
 	ClientIp    string `json:"clientIp" gorm:"size:64"`
 	ClientApp   string `json:"clientApp" gorm:"size:64"`
+	Province    string `json:"province" gorm:"size:64"`
 	Signal      string `json:"signal" gorm:"size:32"`
 	Detail      string `json:"detail" gorm:"size:255"`
 	Bytes       int64  `json:"bytes"`
@@ -61,4 +62,21 @@ type IspHealthEvent struct {
 
 func (IspHealthEvent) TableName() string {
 	return "isp_health_events"
+}
+
+// IspGeoCache caches /24 prefix -> Province/City metadata (30-day TTL) for
+// verified subscriber IPs so Iranian province breakdowns work without external
+// lookups on every request.
+type IspGeoCache struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Prefix24   string `json:"prefix24" gorm:"size:32;uniqueIndex"`
+	Country    string `json:"country" gorm:"size:8"`
+	Province   string `json:"province" gorm:"size:64"`
+	ProvinceFa string `json:"provinceFa" gorm:"size:64"`
+	City       string `json:"city" gorm:"size:64"`
+	UpdatedAt  int64  `json:"updatedAt" gorm:"index"`
+}
+
+func (IspGeoCache) TableName() string {
+	return "isp_geo_cache"
 }

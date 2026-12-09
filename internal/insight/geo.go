@@ -1,0 +1,256 @@
+package insight
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+)
+
+// GeoInfo describes the cached province/city for a verified subscriber /24.
+type GeoInfo struct {
+	Prefix24   string `json:"prefix24"`
+	Country    string `json:"country"`
+	Province   string `json:"province"`
+	ProvinceFa string `json:"provinceFa"`
+	City       string `json:"city"`
+	UpdatedAt  int64  `json:"updatedAt"`
+}
+
+// GeoResolver resolves verified subscriber IPv4 /24 prefixes to Province/City
+// (with Persian labels for all 31 Iranian provinces) using a non-blocking,
+// rate-limited background lookup cached in memory + SQLite (30-day TTL).
+type GeoResolver struct {
+	mu          sync.RWMutex
+	cache       map[string]GeoInfo
+	inFlight    map[string]struct{}
+	lastReq     time.Time
+	onPersist   func(GeoInfo)
+	hydrated    bool
+	lookupAllow bool
+}
+
+var defaultGeoResolver = &GeoResolver{
+	cache:       make(map[string]GeoInfo),
+	inFlight:    make(map[string]struct{}),
+	lookupAllow: true,
+}
+
+// DefaultGeoResolver returns the process-wide subscriber GeoIP resolver.
+func DefaultGeoResolver() *GeoResolver {
+	return defaultGeoResolver
+}
+
+// SetPersistHook registers a callback to save newly resolved /24 entries in SQLite.
+func (g *GeoResolver) SetPersistHook(fn func(GeoInfo)) {
+	g.mu.Lock()
+	g.onPersist = fn
+	g.mu.Unlock()
+}
+
+// HydrateOnce loads cached /24 GeoIP entries from SQLite once at startup.
+func (g *GeoResolver) HydrateOnce(loader func() []GeoInfo) {
+	g.mu.Lock()
+	if g.hydrated {
+		g.mu.Unlock()
+		return
+	}
+	g.hydrated = true
+	g.mu.Unlock()
+
+	items := loader()
+	if len(items) == 0 {
+		return
+	}
+	g.mu.Lock()
+	for _, it := range items {
+		if it.Prefix24 != "" {
+			g.cache[it.Prefix24] = it
+		}
+	}
+	g.mu.Unlock()
+}
+
+// Lookup returns the cached GeoInfo for rawIP (or empty GeoInfo while a
+// non-blocking background lookup is enqueued for verified subscriber IPs).
+func (g *GeoResolver) Lookup(rawIP string) GeoInfo {
+	p24, ipStr, ok := ipv4Prefix24(rawIP)
+	if !ok {
+		return GeoInfo{}
+	}
+	g.mu.RLock()
+	info, found := g.cache[p24]
+	g.mu.RUnlock()
+	if found {
+		return info
+	}
+	g.enqueue(p24, ipStr)
+	return GeoInfo{}
+}
+
+func (g *GeoResolver) enqueue(p24, ipStr string) {
+	g.mu.Lock()
+	if !g.lookupAllow {
+		g.mu.Unlock()
+		return
+	}
+	if _, ok := g.cache[p24]; ok {
+		g.mu.Unlock()
+		return
+	}
+	if _, busy := g.inFlight[p24]; busy || len(g.inFlight) >= 2 {
+		g.mu.Unlock()
+		return
+	}
+	// Respect ip-api.com free-tier rate limit (~45 req/min -> 1 req / 1.6s).
+	if time.Since(g.lastReq) < 1600*time.Millisecond {
+		g.mu.Unlock()
+		return
+	}
+	g.lastReq = time.Now()
+	g.inFlight[p24] = struct{}{}
+	g.mu.Unlock()
+
+	go func() {
+		defer func() {
+			g.mu.Lock()
+			delete(g.inFlight, p24)
+			g.mu.Unlock()
+		}()
+		info, ok := fetchGeoIP(p24, ipStr)
+		if !ok {
+			info = GeoInfo{Prefix24: p24, UpdatedAt: time.Now().Unix()}
+		}
+		g.mu.Lock()
+		if len(g.cache) > 4096 {
+			g.cache = make(map[string]GeoInfo, 256)
+		}
+		g.cache[p24] = info
+		hook := g.onPersist
+		g.mu.Unlock()
+		if ok && hook != nil {
+			hook(info)
+		}
+	}()
+}
+
+func ipv4Prefix24(rawIP string) (string, string, bool) {
+	clean := strings.TrimSpace(rawIP)
+	if host, _, ok := strings.Cut(clean, ":"); ok && strings.Count(clean, ":") == 1 {
+		clean = host
+	}
+	addr, err := netip.ParseAddr(strings.Trim(clean, "[]"))
+	if err != nil {
+		return "", "", false
+	}
+	addr = addr.Unmap()
+	if !addr.Is4() || addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() {
+		return "", "", false
+	}
+	b := addr.As4()
+	return fmt.Sprintf("%d.%d.%d.0/24", b[0], b[1], b[2]), addr.String(), true
+}
+
+func fetchGeoIP(p24, ipStr string) (GeoInfo, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	url := "http://ip-api.com/json/" + ipStr + "?fields=status,countryCode,regionName,city"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return GeoInfo{}, false
+	}
+	req.Header.Set("User-Agent", "Mikrozia-Insight/1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return GeoInfo{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return GeoInfo{}, false
+	}
+	var payload struct {
+		Status      string `json:"status"`
+		CountryCode string `json:"countryCode"`
+		RegionName  string `json:"regionName"`
+		City        string `json:"city"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&payload); err != nil {
+		return GeoInfo{}, false
+	}
+	if payload.Status != "success" {
+		return GeoInfo{}, false
+	}
+	prov := strings.TrimSpace(payload.RegionName)
+	provFa := IranProvinceFa(prov)
+	if provFa == "" {
+		provFa = prov
+	}
+	return GeoInfo{
+		Prefix24:   p24,
+		Country:    strings.ToUpper(strings.TrimSpace(payload.CountryCode)),
+		Province:   prov,
+		ProvinceFa: provFa,
+		City:       strings.TrimSpace(payload.City),
+		UpdatedAt:  time.Now().Unix(),
+	}, true
+}
+
+// IranProvinceFa maps English GeoIP region names to canonical Persian names
+// for all 31 Iranian provinces.
+func IranProvinceFa(region string) string {
+	key := strings.ToLower(strings.TrimSpace(region))
+	key = strings.ReplaceAll(key, " province", "")
+	key = strings.ReplaceAll(key, " ostan", "")
+	key = strings.ReplaceAll(key, "-", " ")
+	if fa, ok := iranProvincesFa[key]; ok {
+		return fa
+	}
+	for k, fa := range iranProvincesFa {
+		if strings.Contains(key, k) {
+			return fa
+		}
+	}
+	return ""
+}
+
+var iranProvincesFa = map[string]string{
+	"tehran":                    "تهران",
+	"isfahan":                   "اصفهان",
+	"esfahan":                   "اصفهان",
+	"fars":                      "فارس",
+	"razavi khorasan":           "خراسان رضوی",
+	"khorasan e razavi":         "خراسان رضوی",
+	"east azerbaijan":           "آذربایجان شرقی",
+	"west azerbaijan":           "آذربایجان غربی",
+	"alborz":                    "البرز",
+	"khuzestan":                 "خوزستان",
+	"mazandaran":                "مازندران",
+	"gilan":                     "گیلان",
+	"qom":                       "قم",
+	"kerman":                    "کرمان",
+	"yazd":                      "یزد",
+	"hamadan":                   "همدان",
+	"hamedan":                   "همدان",
+	"kermanshah":                "کرمانشاه",
+	"lorestan":                  "لرستان",
+	"golestan":                  "گلستان",
+	"ardabil":                   "اردبیل",
+	"kurdistan":                 "کردستان",
+	"hormozgan":                 "هرمزگان",
+	"sistan and baluchestan":    "سیستان و بلوچستان",
+	"bushehr":                   "بوشهر",
+	"zanjan":                    "زنجان",
+	"qazvin":                    "قزوین",
+	"markazi":                   "مرکزی",
+	"semnan":                    "سمنان",
+	"chaharmahal and bakhtiari": "چهارمحال و بختیاری",
+	"kohgiluyeh":                "کهگیلویه و بویراحمد",
+	"ilam":                      "ایلام",
+	"north khorasan":            "خراسان شمالی",
+	"south khorasan":            "خراسان جنوبی",
+}

@@ -24,6 +24,7 @@ type ConnectionEvent struct {
 	ClientEmail string `json:"clientEmail,omitempty"`
 	ClientIP    string `json:"clientIp"`
 	ClientApp   string `json:"clientApp,omitempty"`
+	Province    string `json:"province,omitempty"`
 	Signal      string `json:"signal"` // "healthy", "unreplied", "early_drop", "throttled", "switch_away", "sub_retry"
 	Detail      string `json:"detail,omitempty"`
 	Bytes       int64  `json:"bytes,omitempty"`

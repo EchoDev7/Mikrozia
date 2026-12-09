@@ -73,6 +73,8 @@ type IspHealthRow struct {
 	TotalSamples  int                      `json:"totalSamples"`
 	BestColumnKey string                   `json:"bestColumnKey"`
 	BestScore     int                      `json:"bestScore"`
+	Provinces     []string                 `json:"provinces,omitempty"`
+	ProvincesFa   []string                 `json:"provincesFa,omitempty"`
 	Cells         map[string]IspHealthCell `json:"cells"`
 }
 
@@ -80,6 +82,7 @@ type IspHealthRow struct {
 type IspHealthSummary struct {
 	Hours              int   `json:"hours"`
 	TotalIsps          int   `json:"totalIsps"`
+	ScannerIspsHidden  int   `json:"scannerIspsHidden"`
 	TotalPaths         int   `json:"totalPaths"`
 	HealthyPaths       int   `json:"healthyPaths"`
 	DegradedPaths      int   `json:"degradedPaths"`
@@ -94,9 +97,10 @@ type IspHealthSummary struct {
 
 // IspHealthMatrixResponse is returned by GET /panel/api/insight/matrix.
 type IspHealthMatrixResponse struct {
-	Summary IspHealthSummary  `json:"summary"`
-	Columns []IspHealthColumn `json:"columns"`
-	Rows    []IspHealthRow    `json:"rows"`
+	Summary        IspHealthSummary  `json:"summary"`
+	Columns        []IspHealthColumn `json:"columns"`
+	Rows           []IspHealthRow    `json:"rows"`
+	HourlyTimeline []IspHourlyPoint  `json:"hourlyTimeline,omitempty"`
 }
 
 // IspHealthCollectResult is returned by POST /panel/api/insight/collect.
@@ -440,6 +444,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			}
 			res.XraySamples++
 
+			geoInfo := insight.DefaultGeoResolver().Lookup(peerIP)
 			events.Record(insight.ConnectionEvent{
 				Timestamp:   now.Unix(),
 				NodeId:      0,
@@ -451,6 +456,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				ISPName:     isp.Name,
 				ClientEmail: peer.Email,
 				ClientIP:    peerIP,
+				Province:    geoInfo.Province,
 				Signal:      signal,
 				Detail:      detail,
 				Bytes:       totalBytes,
@@ -497,6 +503,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						targets = append(targets, m)
 					}
 				}
+				geoInfo := insight.DefaultGeoResolver().Lookup(entry.IP)
 				for _, m := range targets {
 					d := getDelta(m, isp)
 					d.samples++
@@ -516,6 +523,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						ISPName:     isp.Name,
 						ClientEmail: u.Email,
 						ClientIP:    entry.IP,
+						Province:    geoInfo.Province,
 						Signal:      "healthy",
 						Detail:      "Xray active session",
 					})
@@ -676,8 +684,17 @@ func (s *IspHealthService) ExportLocalBuckets(hours int) ([]model.IspHealthBucke
 }
 
 // GetMatrix aggregates isp_health_buckets over the requested window and returns
-// the complete ISP × (Node + Inbound) health heatmap matrix.
+// the verified-subscriber ISP × (Node + Inbound) health heatmap matrix.
 func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter string) (*IspHealthMatrixResponse, error) {
+	return s.GetMatrixFiltered(hours, transportFilter, countryFilter, false)
+}
+
+// GetMatrixFiltered aggregates isp_health_buckets over the requested window.
+// When includeScanners is false (default), unauthenticated Conntrack-only
+// scanner/bot ISPs are hidden while keeping all verified subscriber ISPs (and
+// node-relay IPs with authenticated sessions) plus their Conntrack signals.
+func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, countryFilter string, includeScanners bool) (*IspHealthMatrixResponse, error) {
+	ensureEventStorePersistence()
 	if hours <= 0 || hours > 168 {
 		hours = 24
 	}
@@ -691,6 +708,36 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 	if err := db.Where("bucket_hour >= ?", cutoff).Find(&buckets).Error; err != nil {
 		return nil, err
 	}
+
+	verifiedASNs, verifiedNames := loadVerifiedSubscriberISPs(db)
+	hasVerified := len(verifiedASNs) > 0 || len(verifiedNames) > 0
+	hiddenScannerSet := make(map[string]struct{})
+
+	// Build province list per ISP from persisted 24h subscriber events.
+	provincesByISP := make(map[string]map[string]struct{})
+	var evProvRows []struct {
+		Asn      int
+		IspName  string
+		Province string
+	}
+	_ = db.Model(&model.IspHealthEvent{}).
+		Select("DISTINCT asn, isp_name, province").
+		Where("timestamp >= ? AND province != ''", time.Now().Add(-24*time.Hour).Unix()).
+		Scan(&evProvRows).Error
+	for _, r := range evProvRows {
+		rk := fmt.Sprintf("%d:%s", r.Asn, r.IspName)
+		if provincesByISP[rk] == nil {
+			provincesByISP[rk] = make(map[string]struct{})
+		}
+		provincesByISP[rk][r.Province] = struct{}{}
+	}
+
+	// Hourly overall health timeline across visible buckets.
+	type hourAgg struct {
+		samples, healthy, unreplied, earlyDrop, switchAway int
+		bytes                                              int64
+	}
+	hourlyMap := make(map[int64]*hourAgg)
 
 	// Load current enabled inbounds (local + remote) so columns always show
 	// all active paths even before traffic arrives.
@@ -768,6 +815,24 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 		if countryFilter == "OTHER" && strings.EqualFold(b.Country, "IR") {
 			continue
 		}
+		if hasVerified && !isVerifiedSubscriberISP(b.Asn, b.IspName, verifiedASNs, verifiedNames) {
+			hiddenScannerSet[fmt.Sprintf("%d:%s", b.Asn, b.IspName)] = struct{}{}
+			if !includeScanners {
+				continue
+			}
+		}
+
+		ha := hourlyMap[b.BucketHour]
+		if ha == nil {
+			ha = &hourAgg{}
+			hourlyMap[b.BucketHour] = ha
+		}
+		ha.samples += b.Samples
+		ha.healthy += b.HealthySamples
+		ha.unreplied += b.UnrepliedSamples
+		ha.earlyDrop += b.EarlyDropSamples
+		ha.switchAway += b.SwitchAwayCount
+		ha.bytes += b.BytesTotal
 
 		if b.NodeId > 0 || (b.SourceMask&insight.SourceNodeSync) != 0 {
 			hasMultiNode = true
@@ -932,6 +997,22 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 		if bestScore < 0 {
 			bestScore = 0
 		}
+		var provs, provsFa []string
+		if pset := provincesByISP[rowKey]; len(pset) > 0 {
+			provs = make([]string, 0, len(pset))
+			for p := range pset {
+				provs = append(provs, p)
+			}
+			sort.Strings(provs)
+			provsFa = make([]string, 0, len(provs))
+			for _, p := range provs {
+				if fa := insight.IranProvinceFa(p); fa != "" {
+					provsFa = append(provsFa, fa)
+				} else {
+					provsFa = append(provsFa, p)
+				}
+			}
+		}
 		rows = append(rows, IspHealthRow{
 			Key:           rowKey,
 			Asn:           ra.asn,
@@ -942,6 +1023,8 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 			TotalSamples:  ra.totalSamples,
 			BestColumnKey: bestKey,
 			BestScore:     bestScore,
+			Provinces:     provs,
+			ProvincesFa:   provsFa,
 			Cells:         cells,
 		})
 	}
@@ -953,11 +1036,39 @@ func (s *IspHealthService) GetMatrix(hours int, transportFilter, countryFilter s
 		return rows[i].IspName < rows[j].IspName
 	})
 	summary.TotalIsps = len(rows)
+	summary.ScannerIspsHidden = len(hiddenScannerSet)
+
+	hKeys := make([]int64, 0, len(hourlyMap))
+	for hk := range hourlyMap {
+		hKeys = append(hKeys, hk)
+	}
+	sort.Slice(hKeys, func(i, j int) bool { return hKeys[i] < hKeys[j] })
+	timeline := make([]IspHourlyPoint, 0, len(hKeys))
+	for _, hk := range hKeys {
+		a := hourlyMap[hk]
+		sc := insight.ComputeScore(insight.MetricsInput{
+			Samples:          a.samples,
+			HealthySamples:   a.healthy,
+			UnrepliedSamples: a.unreplied,
+			EarlyDropSamples: a.earlyDrop,
+			SwitchAwayCount:  a.switchAway,
+		})
+		timeline = append(timeline, IspHourlyPoint{
+			BucketHour:    hk,
+			Score:         sc.Score,
+			Samples:       a.samples,
+			PassRate:      sc.PassRate,
+			UnrepliedRate: sc.UnrepliedRate,
+			EarlyDropRate: sc.EarlyDropRate,
+			BytesTotal:    a.bytes,
+		})
+	}
 
 	return &IspHealthMatrixResponse{
-		Summary: summary,
-		Columns: columns,
-		Rows:    rows,
+		Summary:        summary,
+		Columns:        columns,
+		Rows:           rows,
+		HourlyTimeline: timeline,
 	}, nil
 }
 

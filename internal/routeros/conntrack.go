@@ -51,17 +51,20 @@ func (e ConntrackEntry) Classify() (healthy, unreplied, earlyDrop bool) {
 	return false, false, true
 }
 
-// IsThrottled returns true when an established/assured flow has exchanged many
-// packets (>= 25) yet transferred abnormally few bytes (< 24 KB total, i.e.,
-// < ~960 bytes/packet average), a classic indicator of aggressive DPI bandwidth
-// throttling on active tunnels.
+// IsThrottled returns true when an established/assured flow has sustained
+// bidirectional packet exchange (>= 40 packets each direction) yet transferred
+// abnormally few bytes (< 280 bytes/packet average and < 20 KB total), avoiding
+// false positives on idle keepalive/heartbeat VPN sessions.
 func (e ConntrackEntry) IsThrottled() bool {
 	if !e.SeenReply || !e.Assured {
 		return false
 	}
+	if e.OrigPackets < 40 || e.ReplPackets < 40 {
+		return false
+	}
 	totalPkts := e.OrigPackets + e.ReplPackets
 	totalBytes := e.OrigBytes + e.ReplBytes
-	return totalPkts >= 25 && totalBytes > 0 && totalBytes < 24*1024
+	return totalBytes > 0 && totalBytes < 20*1024 && (totalBytes/totalPkts) < 280
 }
 
 // ReadConntrackSummary reads active connections from RouterOS

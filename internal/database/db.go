@@ -90,6 +90,7 @@ func allModels() []any {
 		&model.ClientChangeLog{},
 		&model.IspHealthBucket{},
 		&model.IspHealthEvent{},
+		&model.IspGeoCache{},
 	}
 }
 

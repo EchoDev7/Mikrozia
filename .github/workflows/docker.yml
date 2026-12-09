@@ -162,6 +162,8 @@ jobs:
           load: true
           push: false
           tags: ${{ env.SMOKE_IMAGE }}
+          cache-from: type=gha,scope=mikrozia-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=mikrozia-${{ matrix.arch }}
           build-args: |
             MIKROZIA_VERSION=${{ env.RELEASE_TAG }}
             XRAY_VERSION=${{ env.XRAY_VERSION }}
@@ -307,6 +309,10 @@ jobs:
           platforms: ${{ env.SUPPORTED_PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: |
+            type=gha,scope=mikrozia-amd64
+            type=gha,scope=mikrozia-arm64
+            type=gha,scope=mikrozia-armv7
           build-args: |
             MIKROZIA_VERSION=${{ env.RELEASE_TAG }}
             XRAY_VERSION=${{ env.XRAY_VERSION }}

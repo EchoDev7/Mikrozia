@@ -4,11 +4,14 @@ import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Button,
+  Checkbox,
   ConfigProvider,
   Empty,
+  Input,
   Layout,
   Popconfirm,
   Segmented,
+  Select,
   Space,
   Spin,
   Switch,
@@ -23,12 +26,16 @@ import {
   BulbOutlined,
   CheckCircleOutlined,
   ClusterOutlined,
+  CompressOutlined,
   CopyOutlined,
   DeleteOutlined,
+  EnvironmentOutlined,
+  ExpandOutlined,
   EyeOutlined,
   RadarChartOutlined,
   ReloadOutlined,
   SafetyOutlined,
+  SearchOutlined,
   StopOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
@@ -87,13 +94,23 @@ export interface IspHealthRow {
   totalSamples: number;
   bestColumnKey: string;
   bestScore: number;
+  provinces?: string[];
+  provincesFa?: string[];
   cells: Record<string, IspHealthCell>;
+}
+
+export interface IspHourlyTimelinePoint {
+  bucketHour: number;
+  score: number;
+  samples: number;
+  passRate: number;
 }
 
 export interface IspHealthMatrixResponse {
   summary: {
     hours: number;
     totalIsps: number;
+    scannerIspsHidden?: number;
     totalPaths: number;
     healthyPaths: number;
     degradedPaths: number;
@@ -107,6 +124,7 @@ export interface IspHealthMatrixResponse {
   };
   columns: IspHealthColumn[];
   rows: IspHealthRow[];
+  hourlyTimeline?: IspHourlyTimelinePoint[];
 }
 
 interface CollectResult {
@@ -175,6 +193,12 @@ export default function IspHealthPage() {
   const [selected, setSelected] = useState<SelectedCell | null>(null);
   const [subPreviewOpen, setSubPreviewOpen] = useState<boolean>(false);
   const [lastScanBanner, setLastScanBanner] = useState<string | null>(null);
+  const [includeScanners, setIncludeScanners] = useState<boolean>(false);
+  const [nodeFilter, setNodeFilter] = useState<string>('all');
+  const [provinceFilter, setProvinceFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [hideEmptyCols, setHideEmptyCols] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
     try {
@@ -274,15 +298,15 @@ export default function IspHealthPage() {
   };
 
   const queryKey = useMemo(
-    () => ['insight-matrix', hours, transport, country],
-    [hours, transport, country],
+    () => ['insight-matrix', hours, transport, country, includeScanners],
+    [hours, transport, country, includeScanners],
   );
 
   const { data, isLoading, isFetching } = useQuery<IspHealthMatrixResponse>({
     queryKey,
     queryFn: async () => {
       const res = await HttpUtil.get<IspHealthMatrixResponse>(
-        `/panel/api/insight/matrix?hours=${hours}&transport=${transport}&country=${country}`,
+        `/panel/api/insight/matrix?hours=${hours}&transport=${transport}&country=${country}&includeScanners=${includeScanners}`,
       );
       if (!res.success || !res.obj) {
         throw new Error(res.msg || 'Failed to load ISP health matrix');
@@ -320,7 +344,36 @@ export default function IspHealthPage() {
   const summary = data?.summary;
   const columns = data?.columns ?? [];
   const rows = data?.rows ?? [];
+  const hourlyTimeline = data?.hourlyTimeline ?? [];
   const columnByKey = new Map<string, IspHealthColumn>(columns.map((col) => [col.key, col]));
+
+  const nodeNames = Array.from(new Set(columns.map((c) => c.nodeName).filter(Boolean)));
+  const allProvinces = Array.from(
+    new Set(
+      rows.flatMap((r) => (isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []))),
+    ),
+  ).sort();
+
+  const searchLower = searchQuery.trim().toLowerCase();
+  const visibleRows = rows.filter((r) => {
+    const provList = isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []);
+    if (provinceFilter !== 'all' && !provList.includes(provinceFilter)) {
+      return false;
+    }
+    if (searchLower !== '') {
+      const hay = `${r.ispName} ${r.ispLabelFa} AS${r.asn} ${provList.join(' ')}`.toLowerCase();
+      if (!hay.includes(searchLower)) return false;
+    }
+    return true;
+  });
+
+  const visibleColumns = columns.filter((col) => {
+    if (nodeFilter !== 'all' && col.nodeName !== nodeFilter) return false;
+    if (hideEmptyCols) {
+      return visibleRows.some((r) => (r.cells[col.key]?.samples ?? 0) > 0);
+    }
+    return true;
+  });
 
   const ispDisplayName = (row: IspHealthRow) =>
     isFa && row.ispLabelFa ? row.ispLabelFa : row.ispName;
@@ -567,6 +620,34 @@ export default function IspHealthPage() {
                     </div>
                   </div>
 
+                  {hourlyTimeline.length > 0 && (
+                    <div className="isp-hourly-bar">
+                      <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        {t('pages.insight.hourlyBarLabel')}
+                      </span>
+                      <div className="isp-hourly-pills">
+                        {hourlyTimeline.slice(-24).map((pt) => {
+                          const dt = new Date(pt.bucketHour * 1000);
+                          const hh = `${String(dt.getHours()).padStart(2, '0')}:00`;
+                          const bg =
+                            pt.score >= 75 ? '#10b981' : pt.score >= 45 ? '#f59e0b' : '#ef4444';
+                          const hPx = Math.max(6, Math.round((pt.score / 100) * 24));
+                          return (
+                            <Tooltip
+                              key={pt.bucketHour}
+                              title={`${hh} — ${pt.score}/100 (${pt.samples} ${t('pages.insight.samplesUnit')})`}
+                            >
+                              <div
+                                className="isp-hourly-pill"
+                                style={{ height: hPx, background: bg }}
+                              />
+                            </Tooltip>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="isp-health-toolbar">
                     <div className="isp-health-filters">
                       <Segmented
@@ -597,14 +678,85 @@ export default function IspHealthPage() {
                           { label: t('pages.insight.countryOther'), value: 'OTHER' },
                         ]}
                       />
+                      {nodeNames.length > 1 && (
+                        <Select
+                          size="small"
+                          aria-label={t('pages.insight.filterAllNodes')}
+                          style={{ minWidth: 130 }}
+                          value={nodeFilter}
+                          onChange={setNodeFilter}
+                          options={[
+                            { label: t('pages.insight.filterAllNodes'), value: 'all' },
+                            ...nodeNames.map((n) => ({ label: n, value: n })),
+                          ]}
+                        />
+                      )}
+                      {allProvinces.length > 0 && (
+                        <Select
+                          size="small"
+                          aria-label={t('pages.insight.filterAllProvinces')}
+                          style={{ minWidth: 135 }}
+                          value={provinceFilter}
+                          onChange={setProvinceFilter}
+                          options={[
+                            { label: t('pages.insight.filterAllProvinces'), value: 'all' },
+                            ...allProvinces.map((p) => ({ label: p, value: p })),
+                          ]}
+                        />
+                      )}
+                      <Input
+                        size="small"
+                        allowClear
+                        aria-label={t('pages.insight.searchIspPlaceholder')}
+                        prefix={<SearchOutlined aria-hidden />}
+                        placeholder={t('pages.insight.searchIspPlaceholder')}
+                        style={{ width: 175 }}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
                     </div>
+                    <Space wrap size={10}>
+                      <Checkbox
+                        checked={hideEmptyCols}
+                        onChange={(e) => setHideEmptyCols(e.target.checked)}
+                      >
+                        <span style={{ fontSize: 12.5 }}>{t('pages.insight.hideEmptyCols')}</span>
+                      </Checkbox>
+                      {(summary?.scannerIspsHidden ?? 0) > 0 && (
+                        <Checkbox
+                          checked={includeScanners}
+                          onChange={(e) => setIncludeScanners(e.target.checked)}
+                        >
+                          <span style={{ fontSize: 12.5 }}>
+                            {t('pages.insight.showScanners', {
+                              count: summary?.scannerIspsHidden ?? 0,
+                            })}
+                          </span>
+                        </Checkbox>
+                      )}
+                      <Button
+                        size="small"
+                        icon={
+                          isFullscreen ? (
+                            <CompressOutlined aria-hidden />
+                          ) : (
+                            <ExpandOutlined aria-hidden />
+                          )
+                        }
+                        onClick={() => setIsFullscreen((v) => !v)}
+                      >
+                        {isFullscreen
+                          ? t('pages.insight.exitFullscreen')
+                          : t('pages.insight.expandMatrix')}
+                      </Button>
+                    </Space>
                   </div>
 
                   {isLoading ? (
                     <div style={{ padding: 48, textAlign: 'center' }}>
                       <Spin size="large" />
                     </div>
-                  ) : rows.length === 0 ? (
+                  ) : visibleRows.length === 0 ? (
                     <Empty
                       description={t('pages.insight.emptyMatrix')}
                       style={{ padding: '48px 16px' }}
@@ -619,12 +771,33 @@ export default function IspHealthPage() {
                       </Button>
                     </Empty>
                   ) : (
-                    <div className="isp-matrix-wrap">
+                    <div
+                      className={`isp-matrix-wrap${isFullscreen ? ' isp-matrix-wrap--fullscreen' : ''}`}
+                    >
+                      {isFullscreen && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'flex-end',
+                            padding: '8px 12px',
+                            borderBottom:
+                              '1px solid var(--ant-color-border-secondary, rgba(148,163,184,0.22))',
+                          }}
+                        >
+                          <Button
+                            size="small"
+                            icon={<CompressOutlined aria-hidden />}
+                            onClick={() => setIsFullscreen(false)}
+                          >
+                            {t('pages.insight.exitFullscreen')}
+                          </Button>
+                        </div>
+                      )}
                       <table className="isp-matrix-table">
                         <thead>
                           <tr>
                             <th className="isp-matrix-sticky">{t('pages.insight.colIsp')}</th>
-                            {columns.map((col) => (
+                            {visibleColumns.map((col) => (
                               <th key={col.key} scope="col" aria-label={col.remark || col.tag}>
                                 <div className="isp-col-head">
                                   <span className="isp-col-remark" title={col.remark}>
@@ -645,10 +818,13 @@ export default function IspHealthPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {rows.map((row) => {
+                          {visibleRows.map((row) => {
                             const bestCol = row.bestColumnKey
                               ? columnByKey.get(row.bestColumnKey)
                               : undefined;
+                            const provList = isFa
+                              ? (row.provincesFa ?? row.provinces ?? [])
+                              : (row.provinces ?? []);
                             return (
                               <tr key={row.key}>
                                 <td className="isp-matrix-sticky">
@@ -660,6 +836,22 @@ export default function IspHealthPage() {
                                       {row.totalSamples} {t('pages.insight.samplesUnit')}
                                     </span>
                                   </div>
+                                  {provList.length > 0 && (
+                                    <div
+                                      style={{
+                                        marginTop: 3,
+                                        fontSize: 11,
+                                        opacity: 0.82,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      <EnvironmentOutlined aria-hidden />
+                                      <span>{provList.slice(0, 3).join(' · ')}</span>
+                                    </div>
+                                  )}
                                   {bestCol && (
                                     <div style={{ marginTop: 4 }}>
                                       <Tag
@@ -672,7 +864,7 @@ export default function IspHealthPage() {
                                     </div>
                                   )}
                                 </td>
-                                {columns.map((col) => {
+                                {visibleColumns.map((col) => {
                                   const cell = row.cells[col.key];
                                   if (!cell || cell.samples === 0) {
                                     return (
