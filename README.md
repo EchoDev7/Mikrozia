@@ -4,34 +4,52 @@
   <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="300" />
 </p>
 
-<h1 align="center">Mikrozia — RouterOS-Native Xray &amp; AmneziaWG Control Panel</h1>
+<h1 align="center">Mikrozia — RouterOS-Native Xray, AmneziaWG &amp; ISP Health Panel</h1>
 
 <p align="center">
-  <strong>An independent, immutable, multi-architecture control panel for Xray-core, AmneziaWG, and MTProto — purpose-built for MikroTik RouterOS Container (CHR &amp; ARM).</strong>
+  <strong>An independent, immutable, multi-architecture control panel for Xray-core, AmneziaWG, and MTProto — purpose-built for MikroTik RouterOS Container (CHR &amp; ARM) with real-time <em>Mikrozia Insight</em> ISP Health intelligence.</strong>
 </p>
 
 <p align="center">
+  <a href="https://github.com/EchoDev7/Mikrozia/stargazers"><img src="https://img.shields.io/github/stars/EchoDev7/Mikrozia?style=for-the-badge&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/docker/pulls/echodev7/mikrozia?style=for-the-badge&logo=docker&color=2496ED" alt="Docker Pulls" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.16.3--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.16.3-mikrozia" /></a>
   <a href="https://echodev7.github.io/Mikrozia/"><img src="https://img.shields.io/badge/Docs-Official%20Guide-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Official Docs" /></a>
-  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.5.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-2EA043.svg?style=for-the-badge" alt="License GPL-3.0" /></a>
 </p>
 
 <p align="center">
+  <a href="#-flagship-mikrozia-insight-real-time-isp-health"><strong>🎯 ISP Health (Insight)</strong></a> ·
   <a href="https://echodev7.github.io/Mikrozia/docs/guide/installation/">Install on RouterOS</a> ·
   <a href="https://echodev7.github.io/Mikrozia/docs/panel-guide/">Complete Panel Guide</a> ·
   <a href="https://echodev7.github.io/Mikrozia/fa/">مستندات فارسی</a> ·
-  <a href="https://github.com/EchoDev7/Mikrozia/discussions">Discussions</a> ·
   <a href="https://t.me/mikrozia_bot">Support Bot (@mikrozia_bot)</a>
 </p>
+
+> **⭐ If Mikrozia helps you run faster, more resilient RouterOS tunnels, please star this repository!** Stars help more MikroTik and self-hosted engineers discover the project and keep development moving fast.
 
 <p align="center">
   <a href="https://echodev7.github.io/Mikrozia/">
     <img src="docs/public/images/guide/01-overview-dark.png" alt="Mikrozia RouterOS-Native Overview Dashboard" width="920" />
   </a>
 </p>
+
+---
+
+## 🎯 Flagship: Mikrozia Insight (Real-Time ISP Health)
+
+**Stop guessing which protocol, port, or server still works on your users' ISPs.** Built natively into Mikrozia (`/panel/isp-health`), **Mikrozia Insight** correlates live passive telemetry across **every enabled inbound** (local & remote nodes) with zero RouterOS firewall modifications:
+
+| Insight Module | What It Does Automatically |
+| --- | --- |
+| **📊 Live ISP × Inbound Health Matrix** | Real-time `0–100` score per operator & inbound, **6h-vs-24h trend deltas (`▲` / `▼`)**, 24h hourly health bar, 2-axis freeze panes, fullscreen mode, automatic internet scanner filtering (`Show scanners`), and regional/province tagging. |
+| **🔌 Read-Only MikroTik Conntrack + Xray + AmneziaWG** | Reads live RouterOS Conntrack over a single persistent API session (plus automatic Linux `/proc/net/nf_conntrack` fallback on VPS/Docker nodes) to detect UDP blackholing (`!seen-reply`), TCP SYN drops, DPI early resets, speed throttling, and client switch-aways. |
+| **🔎 Per-User Health Lookup** | Search any subscriber username (e.g., `Mehdi`) to immediately see their ISP, region/province, client app (`Happ`, `v2rayNG`, `V2Box`, `Hiddify`, `Clash`), connected inbounds, traffic volume, and recent drops or switch-aways. |
+| **💡 Smart Config Blueprints (1-Click Deploy)** | Synthesizes the highest-scoring protocol, port, transport, REALITY/TLS SNI, and node combination overall and per ISP — with **1-Click Create Inbound** and optional client-group attachment. |
+| **📡 Probing Radar & Smart Alerts** | Detects pre-block probing bursts, **UDP/QUIC protocol whitelisting**, **speed throttling**, ISP-wide outages vs. single-node blocks, Master ↔ Remote Node link latency, and MikroTik gateway ping — with **30m-cooldown Telegram alerts** and **1-Click Port/SNI Rotation**. |
+| **⚡ 1-Click ISP-Aware Sub Sorting & Auto-Quarantine** | Ranks every subscriber's subscription configs by live health on their current ISP, optionally hides confirmed-blocked paths (always keeping a fallback), and includes a live **ISP Subscription Order Simulator**. |
 
 ---
 
@@ -53,8 +71,9 @@ Mikrozia is engineered from the ground up around the **MikroTik RouterOS Contain
   <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="Mikrozia Architecture on MikroTik RouterOS" width="840" />
 </p>
 
-| Capability | What Mikrozia Gives You in `v2.5.0-mikrozia` |
+| Capability | What Mikrozia Gives You in `v2.16.3-mikrozia` |
 | --- | --- |
+| **Mikrozia Insight (ISP Health)** | Real-time ISP × Inbound heatmap, 6h-vs-24h trend deltas (`▲`/`▼`), Per-User Health Lookup, Smart Config Blueprints, Probing Radar, 1-click ISP-Aware Sub Sorting, Auto-Quarantine, and Telegram Smart Alerts. |
 | **RouterOS-Native Telemetry** | 2×3 KPI grid (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL`), live 60s `veth` throughput sparkline from `/interface/monitor-traffic`, RouterOS health bar, and actionable drift/expiry alerts. |
 | **Opt-in Managed NAT &amp; Diagnostics** | Automatic `dst-nat` sync scoped strictly to `mikrozia:managed:*` rules with live RouterOS counters, plus read-only Pre-flight Diagnostics for disk, Conntrack, VETH, and port conflicts. |
 | **In-Panel ACME SSL (`Let's Encrypt`)** | One-click `HTTP-01` (with temporary Port 80 handling) and auto-renewed `Cloudflare DNS-01` stored under `/root/cert`, supporting separate Panel &amp; Subscription domains. |
@@ -68,7 +87,7 @@ Mikrozia is engineered from the ground up around the **MikroTik RouterOS Contain
 ## Current Release
 
 ```text
-echodev7/mikrozia:v2.5.0-mikrozia
+echodev7/mikrozia:v2.16.3-mikrozia
 ```
 
 Published multi-architecture OCI images (built, started, and smoke-tested in CI):
@@ -137,7 +156,7 @@ Run the following steps in **RouterOS Terminal** or **WinBox**. If `172.16.10.0/
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.16.3-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.16.3-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 Wait for extraction to finish, then start:

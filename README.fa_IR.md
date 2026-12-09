@@ -4,34 +4,52 @@
   <img src="media/mikrozia-readme.svg" alt="Mikrozia" width="300" />
 </p>
 
-<h1 align="center">Mikrozia — پنل مدیریت Xray و AmneziaWG بومیِ RouterOS</h1>
+<h1 align="center">Mikrozia — پنل مدیریت Xray، AmneziaWG و پایش هوشمند سلامت اپراتورها در RouterOS</h1>
 
 <p align="center">
-  <strong>یک پنل کنترل مستقل، تغییرناپذیر (Immutable) و چندمعماری برای Xray-core، AmneziaWG و MTProto — طراحی‌شده به‌طور اختصاصی برای MikroTik RouterOS Container (CHR و ARM).</strong>
+  <strong>یک پنل کنترل مستقل، تغییرناپذیر (Immutable) و چندمعماری برای Xray-core، AmneziaWG و MTProto — طراحی‌شده به‌طور اختصاصی برای MikroTik RouterOS Container (CHR و ARM) به همراه موتور هوشمند <em>Mikrozia Insight (ISP Health)</em>.</strong>
 </p>
 
 <p align="center">
+  <a href="https://github.com/EchoDev7/Mikrozia/stargazers"><img src="https://img.shields.io/github/stars/EchoDev7/Mikrozia?style=for-the-badge&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/docker/pulls/echodev7/mikrozia?style=for-the-badge&logo=docker&color=2496ED" alt="Docker Pulls" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.16.3--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.16.3-mikrozia" /></a>
   <a href="https://echodev7.github.io/Mikrozia/fa/"><img src="https://img.shields.io/badge/مستندات-راهنمای%20فارسی-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="مستندات فارسی" /></a>
-  <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/badge/Docker%20Hub-echodev7%2Fmikrozia-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Hub" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v2.5.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v2.5.0-mikrozia" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="کانال تلگرام" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-2EA043.svg?style=for-the-badge" alt="License GPL-3.0" /></a>
 </p>
 
 <p align="center">
+  <a href="#-ویژگی-شاخص-mikrozia-insight-پایش-هوشمند-سلامت-اپراتورها"><strong>🎯 سلامت اپراتورها (ISP Health)</strong></a> ·
   <a href="https://echodev7.github.io/Mikrozia/fa/docs/guide/installation/">نصب از صفر روی میکروتیک</a> ·
   <a href="https://echodev7.github.io/Mikrozia/fa/docs/panel-guide/">راهنمای کامل پنل</a> ·
   <a href="https://echodev7.github.io/Mikrozia/">English Docs</a> ·
-  <a href="https://github.com/EchoDev7/Mikrozia/discussions">Discussions</a> ·
   <a href="https://t.me/mikrozia_bot">ربات پشتیبانی (@mikrozia_bot)</a>
 </p>
+
+> **⭐ اگر میکروزیا کارتان را راحت‌تر کرده، با دادن یک ستاره (Star) در گیت‌هاب از پروژه حمایت کنید!** ستاره‌های شما باعث دیده شدن بیشتر پروژه و سرعت گرفتن توسعه قابلیت‌های جدید می‌شود.
 
 <p align="center">
   <a href="https://echodev7.github.io/Mikrozia/fa/">
     <img src="docs/public/images/guide/01-overview-dark.png" alt="داشبورد بومی Mikrozia در RouterOS" width="920" />
   </a>
 </p>
+
+---
+
+## 🎯 ویژگی شاخص: Mikrozia Insight (پایش هوشمند سلامت اپراتورها)
+
+**دیگر لازم نیست حدس بزنید کدام پروتکل، پورت یا سرور روی همراه اول، ایرانسل یا مخابرات بهتر کار می‌کند!** موتور داخلی **Mikrozia Insight** (`/panel/isp-health`) تله‌متری زنده را روی **همه اینباندهای فعال** (لوکال و نودهای ریموت) بدون هیچ تغییری در فایروال میکروتیک تحلیل می‌کند:
+
+| ماژول Insight | کارکرد خودکار |
+| --- | --- |
+| **📊 ماتریس زنده اپراتور × اینباند** | امتیاز سلامت `۰ تا ۱۰۰` برای هر اپراتور و اینباند، **نشانگر روند ۶ ساعت نسبت به ۲۴ ساعت (`▲`/`▼`)**، نوار ۲۴ ساعته سلامت، فریز دوجهته (Freeze Panes)، حالت تمام‌صفحه، فیلتر خودکار اسکنرهای اینترنتی و نمایش **استان‌های ایران**. |
+| **🔌 Conntrack خواندنی میکروتیک + Xray + AmneziaWG** | خواندن زنده Conntrack روتر از طریق سشن پایدار API (به‌همراه جایگزین خودکار `/proc/net/nf_conntrack` روی VPSهای لینوکسی) برای تشخیص بلاک UDP (`!seen-reply`)، دراپ SYN، قطع زودهنگام DPI، محدودیت سرعت (Throttling) و پرش کاربر (Switch-Away). |
+| **🔎 جست‌وجوی مستقیم بر اساس نام کاربر** | اسم هر کاربر (مثلاً `Mehdi`) را بزنید تا بلافاصله اپراتور، استان، اپ کلاینت (`Happ`، `v2rayNG`، `V2Box`، `Hiddify`)، اینباندهای متصل، حجم مصرفی و قطعی‌های اخیرش را ببینید. |
+| **💡 طراح هوشمند کانفیگ پایدار (ساخت تک‌کلیکی)** | پیشنهاد بهترین ترکیب پروتکل، پورت، ترنسپورت، SNI و نود برای کل کاربران و هر اپراتور به همراه **ساخت تک‌کلیکی اینباند** و اتصال اختیاری به گروه کاربری. |
+| **📡 رادار پروب و هشدارهای هوشمند** | تشخیص پروب پیش از فیلتر، **فیلترینگ سراسری UDP/QUIC**، **محدودیت سرعت**، تفکیک اختلال سراسری اپراتور از بلاک یک سرور، پینگ گیت‌وی میکروتیک و وضعیت لینک مستر به نودها — با **هشدار هوشمند تلگرام** و **تغییر تک‌کلیکی پورت/SNI**. |
+| **⚡ مرتب‌سازی تک‌کلیکی ساب و قرنطینه خودکار** | مرتب‌سازی خودکار لینک اشتراک هر کاربر بر اساس بهترین اینباند روی اپراتور فعلی او، مخفی‌سازی موقت کانفیگ‌های مسدودشده (با حفظ کانفیگ جایگزین) و **شبیه‌ساز زنده ترتیب ساب**. |
 
 ---
 
@@ -53,8 +71,9 @@
   <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="معماری Mikrozia روی MikroTik RouterOS" width="840" />
 </p>
 
-| بخش | امکانات کلیدی در `v2.5.0-mikrozia` |
+| بخش | امکانات کلیدی در `v2.16.3-mikrozia` |
 | --- | --- |
+| **Mikrozia Insight (سلامت اپراتورها)** | ماتریس زنده اپراتور × اینباند، روند ۶ساعته (`▲`/`▼`)، جست‌وجوی کاربر، استان‌های ایران، طراح هوشمند کانفیگ، رادار پروب، مرتب‌سازی تک‌کلیکی ساب و قرنطینه خودکار. |
 | **پایش بومی RouterOS** | کارت‌های ۲×۳ (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL`)، نمودار زنده ۶۰ ثانیه‌ای `veth` از `/interface/monitor-traffic` و نوار سلامت روتر. |
 | **NAT خودکار و عیب‌یابی** | همگام‌سازی اختیاری فقط برای رول‌های `mikrozia:managed:*` به‌همراه شمارنده ترافیک میکروتیک و عیب‌یابی پیش از پرواز دیسک، `Conntrack`، `VETH` و تداخل پورت. |
 | **گواهی‌ساز داخلی ACME** | صدور یک‌کلیکی `HTTP-01` (با مدیریت موقت پورت ۸۰) و تمدید خودکار `Cloudflare DNS-01` روی مانت `/root/cert` با تفکیک دامنه پنل و اشتراک. |
@@ -68,7 +87,7 @@
 ## نسخهٔ فعلی
 
 ```text
-echodev7/mikrozia:v2.5.0-mikrozia
+echodev7/mikrozia:v2.16.3-mikrozia
 ```
 
 ایمیج‌های چندمعماری منتشرشده (ساخته، اجرا و تست‌شده در CI):
@@ -137,7 +156,7 @@ Always pin a versioned tag in production instead of `latest`. (در محیط ع�
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.5.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.5.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.16.3-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.16.3-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 پس از پایان استخراج (extraction)، کانتینر را استارت کنید:
