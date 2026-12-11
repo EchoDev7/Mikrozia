@@ -16,8 +16,8 @@ geoip.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/2026
 geosite.dat https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/202611142203/geosite.dat 0eb5e3cc3ced44a4dd36eb198b4ad4252a4017971979d7faa16d5c5e184c7462
 #
 # Chocolate4U/Iran-v2ray-rules — geoip_IR/geosite_IR.
-geoip_IR.dat https://github.com/Chocolate4U/Iran-v2ray-rules/releases/download/202611301605/geoip.dat b89846b197f8b55a99cbe44dbf38dafa1a69655cbd3b2f96a14d6160664bd5a0
-geosite_IR.dat https://github.com/Chocolate4U/Iran-v2ray-rules/releases/download/202611301605/geosite.dat f8dfced35767eab1a3def7590109bf2b878add97fb4f151ebabdd97359b002d8
+geoip_IR.dat https://github.com/Chocolate4U/Iran-v2ray-rules/releases/download/202612102006/geoip.dat c0d28739b9d8f3dc17ed38d340b075e40d586afe20c89638fa652f14d116afe5
+geosite_IR.dat https://github.com/Chocolate4U/Iran-v2ray-rules/releases/download/202612102006/geosite.dat 517bbd0f9136bc3a6dbccab3292cf6b92e00e1e38c594f8eb7b86864615ba65c
 #
 # runetfreedom/russia-v2ray-rules-dat — geoip_RU/geosite_RU.
 geoip_RU.dat https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/download/202611150112/geoip.dat b3fdc5e24ac7d6620f2bd47e743610c78637efde68796e7ea339fee5852df500
