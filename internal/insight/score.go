@@ -108,6 +108,20 @@ func clamp01(v float64) float64 {
 	return v
 }
 
+// EffectiveRankScore applies Bayesian shrinkage toward a neutral prior (70)
+// so a high-score path with only 3-4 samples does not outrank a proven path
+// with hundreds or thousands of samples.
+func EffectiveRankScore(score, samples int) float64 {
+	const (
+		priorScore  = 70.0
+		priorWeight = 15.0
+	)
+	if samples <= 0 {
+		return 0
+	}
+	return (float64(score)*float64(samples) + priorScore*priorWeight) / (float64(samples) + priorWeight)
+}
+
 // SwitchAwayEvent is emitted when the same client rapidly abandons one inbound
 // for another within switchAwayWindow (the "User Switch-Away" golden signal).
 type SwitchAwayEvent struct {

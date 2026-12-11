@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, Empty, Input, Modal, Space, Spin, Table, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Card,
+  Empty,
+  Input,
+  Modal,
+  Segmented,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import { EnvironmentOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
@@ -21,6 +33,7 @@ interface UserLookupInbound {
   nodeId: number;
   nodeName: string;
   inboundId: number;
+  remark?: string;
   port: number;
   protocol: string;
   samples: number;
@@ -101,14 +114,15 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
   const isFa = i18n.language.startsWith('fa');
   const [inputVal, setInputVal] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
+  const [windowHours, setWindowHours] = useState<number>(hours === 168 ? 168 : 24);
 
   const { data, isFetching, error } = useQuery<UserLookupResponse>({
-    queryKey: ['insight-user-lookup', submittedQuery, hours],
+    queryKey: ['insight-user-lookup', submittedQuery, windowHours],
     enabled: open && submittedQuery.trim().length > 0,
     queryFn: async () => {
       const q = encodeURIComponent(submittedQuery.trim());
       const res = await HttpUtil.get<UserLookupResponse>(
-        `/panel/api/insight/user-lookup?q=${q}&hours=${hours}`,
+        `/panel/api/insight/user-lookup?q=${q}&hours=${windowHours}`,
       );
       if (!res.success || !res.obj) {
         throw new Error(res.msg || 'User lookup failed');
@@ -136,17 +150,28 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Input.Search
-          allowClear
-          autoFocus
-          aria-label={t('pages.insight.userLookupPlaceholder')}
-          enterButton={t('pages.insight.userLookupSearchBtn')}
-          prefix={<SearchOutlined aria-hidden />}
-          placeholder={t('pages.insight.userLookupPlaceholder')}
-          value={inputVal}
-          onChange={(e) => setInputVal(e.target.value)}
-          onSearch={handleSearch}
-        />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Input.Search
+            allowClear
+            autoFocus
+            aria-label={t('pages.insight.userLookupPlaceholder')}
+            enterButton={t('pages.insight.userLookupSearchBtn')}
+            prefix={<SearchOutlined aria-hidden />}
+            placeholder={t('pages.insight.userLookupPlaceholder')}
+            value={inputVal}
+            onChange={(e) => setInputVal(e.target.value)}
+            onSearch={handleSearch}
+            style={{ flex: 1 }}
+          />
+          <Segmented
+            value={windowHours}
+            onChange={(v) => setWindowHours(Number(v))}
+            options={[
+              { label: '24h', value: 24 },
+              { label: '7d', value: 168 },
+            ]}
+          />
+        </div>
 
         {error && <Alert type="error" showIcon title={t('pages.insight.loadFailed')} />}
 
@@ -237,6 +262,9 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
                         {ip}
                       </Tag>
                     ))}
+                    {(u.clientIps?.length ?? 0) > 3 && (
+                      <Tag dir="ltr">+{(u.clientIps?.length ?? 0) - 3}</Tag>
+                    )}
                   </Space>
 
                   {u.inbounds.length > 0 && (
@@ -250,11 +278,16 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
                           title: t('pages.insight.colNodeInbound'),
                           key: 'inbound',
                           render: (_, r) => (
-                            <Space size={6}>
+                            <Space size={6} wrap>
                               <Tag style={{ margin: 0 }}>{r.nodeName}</Tag>
-                              <span dir="ltr">
-                                {r.protocol.toUpperCase()}:{r.port}
+                              <span style={{ fontWeight: 600 }}>
+                                {r.remark || `${r.protocol.toUpperCase()}:${r.port}`}
                               </span>
+                              {r.remark && (
+                                <Text type="secondary" style={{ fontSize: 11.5 }} dir="ltr">
+                                  ({r.protocol.toUpperCase()}:{r.port})
+                                </Text>
+                              )}
                             </Space>
                           ),
                         },

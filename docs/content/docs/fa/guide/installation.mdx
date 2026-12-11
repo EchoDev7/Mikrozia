@@ -276,15 +276,15 @@ flowchart TD
 
 ## گام ۸: دانلود ایمیج از `Docker Hub` و اجرای کانتینر
 
-حالا آدرس `Docker Hub` و پوشه موقت `tmpdir` را تنظیم کرده و کانتینر `Mikrozia` (نسخه پایدار `v2.16.3-mikrozia`) را اضافه می‌کنیم:
+حالا آدرس `Docker Hub` و پوشه موقت `tmpdir` را تنظیم کرده و کانتینر `Mikrozia` (نسخه پایدار `v2.16.4-mikrozia`) را اضافه می‌کنیم:
 
 ```text
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v2.16.3-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.16.3-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v2.16.4-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v2.16.4-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 ### توضیح پارامترهای دستور بالا
-- `remote-image`: ایمیج رسمی و نسخه‌دار `echodev7/mikrozia:v2.16.3-mikrozia` را از `Docker Hub` دریافت می‌کند (در آزمایش پذیرش `P1-CHR-01` روی `CHR x86_64` با `RouterOS 7.25.1`، دریافت ایمیج، استارت، شبکه داخلی و مانت‌های پایدار به‌صورت واقعی آزموده شده است).
+- `remote-image`: ایمیج رسمی و نسخه‌دار `echodev7/mikrozia:v2.16.4-mikrozia` را از `Docker Hub` دریافت می‌کند (در آزمایش پذیرش `P1-CHR-01` روی `CHR x86_64` با `RouterOS 7.25.1`، دریافت ایمیج، استارت، شبکه داخلی و مانت‌های پایدار به‌صورت واقعی آزموده شده است).
 - `root-dir`: مسیر فایل‌های سیستم‌عامل کانتینر که در هر ارتقای نسخه تغییر می‌کند (در حالی که `data` و `cert` دست‌نخورده می‌مانند).
 - `memory-high=512M` و `memory-max=1024M`: سقف مصرف حافظه را برای جلوگیری از فشار روی `RAM` روتر کنترل می‌کند.
 - `start-on-boot=yes`: تضمین می‌کند پس از هر ریبوت روتر، کانتینر خودکار روشن شود.

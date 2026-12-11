@@ -372,6 +372,7 @@ type SubPreviewItem struct {
 	Port        int    `json:"port"`
 	NetProto    string `json:"netProto"`
 	Score       int    `json:"score"`
+	Samples     int    `json:"samples"`
 	Confidence  int    `json:"confidence"`
 	Status      string `json:"status"`
 	Recommended bool   `json:"recommended"`
@@ -465,7 +466,9 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		m := extractInboundMeta(ib)
 		colKey := buildPreviewKey(nodeID, m.protocol, m.port)
 		sc := insight.ScoreResult{Status: insight.StatusInsufficient}
+		sampleCount := 0
 		if a, ok := byKey[colKey]; ok && a.samples >= 3 {
+			sampleCount = a.samples
 			sc = insight.ComputeScore(insight.MetricsInput{
 				Samples:          a.samples,
 				HealthySamples:   a.healthy,
@@ -483,12 +486,13 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 			Port:       m.port,
 			NetProto:   m.netProto,
 			Score:      sc.Score,
+			Samples:    sampleCount,
 			Confidence: sc.Confidence,
 			Status:     string(sc.Status),
 		})
 	}
 
-	// Sort identical to internal/sub/isp_sort.go
+	// Sort identical to internal/sub/isp_sort.go (confidence-weighted rank)
 	sort.SliceStable(items, func(i, j int) bool {
 		okI := items[i].Status != string(insight.StatusInsufficient)
 		okJ := items[j].Status != string(insight.StatusInsufficient)
@@ -497,6 +501,11 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		}
 		if !okI {
 			return false
+		}
+		rI := insight.EffectiveRankScore(items[i].Score, items[i].Samples)
+		rJ := insight.EffectiveRankScore(items[j].Score, items[j].Samples)
+		if rI != rJ {
+			return rI > rJ
 		}
 		return items[i].Score > items[j].Score
 	})
@@ -660,6 +669,7 @@ type UserLookupInbound struct {
 	NodeId    int    `json:"nodeId"`
 	NodeName  string `json:"nodeName"`
 	InboundId int    `json:"inboundId"`
+	Remark    string `json:"remark,omitempty"`
 	Port      int    `json:"port"`
 	Protocol  string `json:"protocol"`
 	Samples   int    `json:"samples"`
@@ -722,6 +732,21 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		Limit(500).
 		Find(&rows).Error; err != nil {
 		return nil, err
+	}
+
+	// Load inbound remarks and node names for friendly User Lookup labels and
+	// remote-node traffic enrichment.
+	nodeNameByID := map[int]string{0: "Local"}
+	var allNodes []model.Node
+	_ = db.Find(&allNodes).Error
+	for _, n := range allNodes {
+		nodeNameByID[n.Id] = n.Name
+	}
+	inboundByID := make(map[int]model.Inbound)
+	var allInbounds []model.Inbound
+	_ = db.Find(&allInbounds).Error
+	for _, ib := range allInbounds {
+		inboundByID[ib.Id] = ib
 	}
 
 	resolver := insight.DefaultResolver()
@@ -800,7 +825,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 			prov = geoResolver.Lookup(r.ClientIp).Province
 		}
 
-		ispName := r.IspName
+		ispName := insight.CleanISPName(r.IspName)
 		ispLabelFa := r.IspName
 		country := ""
 		if canon, ok := insight.CanonicalISP(r.Asn); ok {
@@ -810,12 +835,12 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		} else if r.ClientIp != "" {
 			info := resolver.Lookup(r.ClientIp)
 			if ispName == "" {
-				ispName = info.Name
+				ispName = insight.CleanISPName(info.Name)
 			}
 			ispLabelFa = info.LabelFa
 			country = info.Country
 		}
-		if ispLabelFa == "" {
+		if ispLabelFa == "" || ispLabelFa == r.IspName {
 			ispLabelFa = ispName
 		}
 		ik := fmt.Sprintf("%d:%s", r.Asn, ispName)
@@ -840,12 +865,23 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 			if !ok {
 				nodeName := r.NodeName
 				if nodeName == "" {
+					nodeName = nodeNameByID[r.NodeId]
+				}
+				if nodeName == "" {
 					nodeName = "Local"
+				}
+				remark := ""
+				if mib, exists := inboundByID[r.InboundId]; exists {
+					remark = strings.TrimSpace(mib.Remark)
+					if remark == "" {
+						remark = mib.Tag
+					}
 				}
 				ib = &UserLookupInbound{
 					NodeId:    r.NodeId,
 					NodeName:  nodeName,
 					InboundId: r.InboundId,
+					Remark:    remark,
 					Port:      r.Port,
 					Protocol:  r.Protocol,
 				}
@@ -884,40 +920,144 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		}
 	}
 
-	// Fallback: also surface subscribers from inbound_client_ips if they had no
-	// recent event rows yet (e.g. quiet remote-node or older session).
-	if len(byEmail) == 0 {
-		var ipRows []model.InboundClientIps
-		_ = db.Where("LOWER(client_email) LIKE ?", like).Limit(10).Find(&ipRows).Error
-		for _, r := range ipRows {
-			email := strings.TrimSpace(r.ClientEmail)
-			if email == "" {
+	// Enrich and discover subscribers from both inbound_client_ips (Local) and
+	// node_client_ips (Remote Nodes) plus real client_traffics totals so remote
+	// node users (e.g. se-stockholm-1) and actual per-inbound traffic always appear.
+	addUserIP := func(a *userAcc, rawIP string) {
+		info := resolver.Lookup(rawIP)
+		if info.LineType == "private" {
+			return
+		}
+		a.ips[rawIP] = struct{}{}
+		prov := geoResolver.Lookup(rawIP).Province
+		name := insight.CleanISPName(info.Name)
+		labelFa := info.LabelFa
+		country := info.Country
+		if canon, ok := insight.CanonicalISP(info.ASN); ok {
+			name = canon.Name
+			labelFa = canon.LabelFa
+			country = canon.Country
+		} else if labelFa == "" || labelFa == info.Name {
+			labelFa = name
+		}
+		ik := fmt.Sprintf("%d:%s", info.ASN, name)
+		ia, ok := a.isps[ik]
+		if !ok {
+			ia = &ispAcc{
+				asn:       info.ASN,
+				name:      name,
+				labelFa:   labelFa,
+				country:   country,
+				provinces: make(map[string]struct{}),
+			}
+			a.isps[ik] = ia
+		}
+		if prov != "" {
+			ia.provinces[prov] = struct{}{}
+		}
+	}
+
+	var ipRows []model.InboundClientIps
+	_ = db.Where("LOWER(client_email) LIKE ?", like).Limit(10).Find(&ipRows).Error
+	for _, r := range ipRows {
+		email := strings.TrimSpace(r.ClientEmail)
+		if email == "" {
+			continue
+		}
+		a := getAcc(email)
+		for _, rawIP := range parseStoredIPList(r.Ips) {
+			addUserIP(a, rawIP)
+		}
+	}
+
+	var nodeIPRows []model.NodeClientIp
+	_ = db.Where("LOWER(email) LIKE ?", like).Limit(20).Find(&nodeIPRows).Error
+	for _, r := range nodeIPRows {
+		email := strings.TrimSpace(r.Email)
+		if email == "" {
+			continue
+		}
+		a := getAcc(email)
+		for _, rawIP := range parseStoredIPList(r.Ips) {
+			addUserIP(a, rawIP)
+		}
+	}
+
+	// Merge real per-inbound traffic & lastOnline from client_traffics for matched users.
+	var ctRows []struct {
+		Email      string
+		InboundId  int
+		Up         int64
+		Down       int64
+		LastOnline int64
+	}
+	_ = db.Table("client_traffics").
+		Select("email, inbound_id, up, down, last_online").
+		Where("LOWER(email) LIKE ? AND (up > 0 OR down > 0 OR last_online > 0)", like).
+		Limit(100).
+		Scan(&ctRows).Error
+	for _, ct := range ctRows {
+		email := strings.TrimSpace(ct.Email)
+		if email == "" {
+			continue
+		}
+		a := getAcc(email)
+		used := ct.Up + ct.Down
+		loSec := ct.LastOnline / 1000
+		if loSec > a.lastSeen {
+			a.lastSeen = loSec
+		}
+		mib, ok := inboundByID[ct.InboundId]
+		if !ok {
+			continue
+		}
+		nid := 0
+		if mib.NodeID != nil {
+			nid = *mib.NodeID
+		}
+		nodeName := nodeNameByID[nid]
+		if nodeName == "" {
+			nodeName = "Local"
+		}
+		proto := strings.ToLower(string(mib.Protocol))
+		remark := strings.TrimSpace(mib.Remark)
+		if remark == "" {
+			remark = mib.Tag
+		}
+		ibk := fmt.Sprintf("%d:%d:%s:%d", nid, mib.Id, proto, mib.Port)
+		ib, exists := a.inbounds[ibk]
+		if !exists {
+			if used == 0 && loSec < cutoff {
 				continue
 			}
-			a := getAcc(email)
-			for _, rawIP := range parseStoredIPList(r.Ips) {
-				info := resolver.Lookup(rawIP)
-				if info.LineType == "private" {
-					continue
-				}
-				a.ips[rawIP] = struct{}{}
-				prov := geoResolver.Lookup(rawIP).Province
-				ik := fmt.Sprintf("%d:%s", info.ASN, info.Name)
-				ia, ok := a.isps[ik]
-				if !ok {
-					ia = &ispAcc{
-						asn:       info.ASN,
-						name:      info.Name,
-						labelFa:   info.LabelFa,
-						country:   info.Country,
-						provinces: make(map[string]struct{}),
-					}
-					a.isps[ik] = ia
-				}
-				if prov != "" {
-					ia.provinces[prov] = struct{}{}
-				}
+			ib = &UserLookupInbound{
+				NodeId:    nid,
+				NodeName:  nodeName,
+				InboundId: mib.Id,
+				Remark:    remark,
+				Port:      mib.Port,
+				Protocol:  proto,
 			}
+			a.inbounds[ibk] = ib
+		}
+		if ib.Remark == "" {
+			ib.Remark = remark
+		}
+		if used > ib.Bytes {
+			ib.Bytes = used
+		}
+		if loSec > ib.LastSeen {
+			ib.LastSeen = loSec
+		}
+	}
+	// Ensure totalBytes reflects at least the sum of observed per-inbound traffic.
+	for _, a := range byEmail {
+		var ibSum int64
+		for _, ib := range a.inbounds {
+			ibSum += ib.Bytes
+		}
+		if ibSum > a.totalBytes {
+			a.totalBytes = ibSum
 		}
 	}
 

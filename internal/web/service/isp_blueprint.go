@@ -363,13 +363,12 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		gp.earlyDrop += b.EarlyDropSamples
 		gp.switchAway += b.SwitchAwayCount
 
-		ispName := b.IspName
+		ispName := insight.CleanISPName(b.IspName)
 		labelFa := b.IspLabelFa
 		if canon, ok := insight.CanonicalISP(b.Asn); ok {
 			ispName = canon.Name
 			labelFa = canon.LabelFa
-		}
-		if labelFa == "" {
+		} else if labelFa == b.IspName || labelFa == "" {
 			labelFa = ispName
 		}
 		ispKey := fmt.Sprintf("%d:%s", b.Asn, ispName)

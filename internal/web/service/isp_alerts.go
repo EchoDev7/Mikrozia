@@ -229,13 +229,12 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			pa.recentSamples += b.Samples
 			pa.recentUnrep += b.UnrepliedSamples
 			pa.recentEarly += b.EarlyDropSamples
-			ispName := b.IspName
+			ispName := insight.CleanISPName(b.IspName)
 			labelFa := b.IspLabelFa
 			if canon, ok := insight.CanonicalISP(b.Asn); ok {
 				ispName = canon.Name
 				labelFa = canon.LabelFa
-			}
-			if labelFa == "" {
+			} else if labelFa == b.IspName || labelFa == "" {
 				labelFa = ispName
 			}
 			ispKey := fmt.Sprintf("%d:%s", b.Asn, ispName)

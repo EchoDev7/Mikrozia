@@ -305,29 +305,27 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 }}
               >
                 <Descriptions.Item label={t('pages.insight.specNode')}>
-                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                  <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
                     {bp.spec.nodeName}
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specProtocol')}>
-                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
-                    {bp.spec.protocol.toUpperCase()}
-                  </span>
+                  <span dir="ltr">{bp.spec.protocol.toUpperCase()}</span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specPort')}>
-                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                  <span dir="ltr">
                     {bp.spec.port}/{bp.spec.netProto.toUpperCase()}
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specTransport')}>
-                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                  <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
                     {bp.spec.transport.toUpperCase()}
                     {bp.spec.xhttpMode ? ` (${bp.spec.xhttpMode})` : ''}
                     {bp.spec.xmuxEnabled ? ' + XMUX' : ''}
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specSecurity')}>
-                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                  <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
                     {(bp.spec.security || 'none').toUpperCase()}
                     {bp.spec.salamander ? ' + Salamander' : ''}
                   </span>

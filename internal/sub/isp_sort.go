@@ -113,7 +113,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		}
 	}
 
-	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, bool) {
+	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, int, bool) {
 		var c *aggCounters
 		if ib.NodeID == nil || *ib.NodeID == 0 {
 			c = byLocalID[ib.Id]
@@ -126,7 +126,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			c = byNodeProtoPort[k]
 		}
 		if c == nil || c.samples < ispRecommendMinSamples {
-			return insight.ScoreResult{Status: insight.StatusInsufficient}, false
+			return insight.ScoreResult{Status: insight.StatusInsufficient}, 0, false
 		}
 		avgRtt := 0.0
 		if c.rttCount > 0 {
@@ -140,19 +140,22 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			SwitchAwayCount:  c.switchAway,
 			AvgRttMs:         avgRtt,
 		})
-		return sc, sc.Status != insight.StatusInsufficient
+		return sc, c.samples, sc.Status != insight.StatusInsufficient
 	}
 
 	scores := make(map[int]insight.ScoreResult, len(inbounds))
+	sampleCounts := make(map[int]int, len(inbounds))
 	hasScore := make(map[int]bool, len(inbounds))
-	bestScore := -1
+	bestRank := -1.0
 	bestRemark := ""
 	for _, ib := range inbounds {
-		if sc, ok := scoreForInbound(ib); ok {
+		if sc, cnt, ok := scoreForInbound(ib); ok {
 			scores[ib.Id] = sc
+			sampleCounts[ib.Id] = cnt
 			hasScore[ib.Id] = true
-			if sc.Score >= ispRecommendMinScore && sc.Score > bestScore {
-				bestScore = sc.Score
+			rank := insight.EffectiveRankScore(sc.Score, cnt)
+			if sc.Score >= ispRecommendMinScore && rank > bestRank {
+				bestRank = rank
 				remark := strings.TrimSpace(ib.Remark)
 				if remark == "" {
 					remark = ib.Tag
@@ -175,6 +178,11 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		}
 		if !okI {
 			return false
+		}
+		rI := insight.EffectiveRankScore(scores[idI].Score, sampleCounts[idI])
+		rJ := insight.EffectiveRankScore(scores[idJ].Score, sampleCounts[idJ])
+		if rI != rJ {
+			return rI > rJ
 		}
 		return scores[idI].Score > scores[idJ].Score
 	})

@@ -99,3 +99,21 @@ func TestBuildGeoInfo_IranProvinces(t *testing.T) {
 		t.Fatalf("expected empty region and city to return false")
 	}
 }
+
+func TestCleanISPNameAndEffectiveRankScore(t *testing.T) {
+	if got := CleanISPName("COGENT-174 - Cogent Communications, LLC"); got != "Cogent Communications, LLC" {
+		t.Fatalf("CleanISPName(COGENT) = %q", got)
+	}
+	if got := CleanISPName("awasr Awaser Oman LLC"); got != "Awaser Oman LLC" {
+		t.Fatalf("CleanISPName(awasr) = %q", got)
+	}
+	if got := CleanISPName("YOTTASRC YottaSrc"); got != "YottaSrc" {
+		t.Fatalf("CleanISPName(YOTTASRC) = %q", got)
+	}
+	// Proven 3000-sample 89% path must outrank a 4-sample 96% path.
+	proven := EffectiveRankScore(89, 3000)
+	tiny := EffectiveRankScore(96, 4)
+	if proven <= tiny {
+		t.Fatalf("expected proven (%.2f) > tiny (%.2f)", proven, tiny)
+	}
+}

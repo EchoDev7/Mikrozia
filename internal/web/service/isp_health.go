@@ -114,6 +114,19 @@ type IspHealthCollectResult struct {
 	CollectedAt      int64 `json:"collectedAt"`
 }
 
+type conntrackFlowSnap struct {
+	bytes  int64
+	seenAt int64
+}
+
+type awgPeerSnap struct {
+	lastHandshake int64
+	rxBytes       uint64
+	txBytes       uint64
+	staleRecorded bool
+	seenAt        int64
+}
+
 var (
 	ispHealthSwitchTracker     = insight.NewSwitchAwayTracker(35 * time.Second)
 	ispHealthStateMu           sync.RWMutex
@@ -121,7 +134,41 @@ var (
 	ispHealthLastConntrack     bool
 	ispHealthLastXray          bool
 	ispHealthPrivateIpOnlySeen int
+
+	ispHealthFlowMu      sync.Mutex
+	conntrackFlowHistory = make(map[string]conntrackFlowSnap)
+	awgPeerHistory       = make(map[string]awgPeerSnap)
 )
+
+// computeConntrackByteDelta converts cumulative RouterOS Conntrack byte
+// counters into per-poll deltas so long-lived flows are not double-counted
+// across 30s polling ticks.
+func computeConntrackByteDelta(key string, curBytes, nowUnix int64) int64 {
+	if curBytes <= 0 {
+		return 0
+	}
+	ispHealthFlowMu.Lock()
+	defer ispHealthFlowMu.Unlock()
+	if len(conntrackFlowHistory) > 8192 {
+		cutoff := nowUnix - 600
+		for k, v := range conntrackFlowHistory {
+			if v.seenAt < cutoff {
+				delete(conntrackFlowHistory, k)
+			}
+		}
+	}
+	prev, ok := conntrackFlowHistory[key]
+	conntrackFlowHistory[key] = conntrackFlowSnap{bytes: curBytes, seenAt: nowUnix}
+	if !ok {
+		return curBytes
+	}
+	delta := curBytes - prev.bytes
+	if delta < 0 {
+		// Flow tuple reused by a new connection.
+		return curBytes
+	}
+	return delta
+}
 
 // IspHealthService collects passive Xray + RouterOS Conntrack + remote Node
 // connection telemetry and aggregates it into an ISP × Inbound health matrix.
@@ -236,6 +283,41 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 		return d
 	}
 
+	// Preload IP -> Email mapping from persisted inbound_client_ips and live
+	// Xray online sessions so Conntrack events can be attributed to real users.
+	ipToEmail := make(map[string]string)
+	var persistedIPRows []model.InboundClientIps
+	_ = db.Find(&persistedIPRows).Error
+	for _, r := range persistedIPRows {
+		if strings.TrimSpace(r.ClientEmail) == "" {
+			continue
+		}
+		for _, ip := range parseStoredIPList(r.Ips) {
+			ipToEmail[ip] = r.ClientEmail
+		}
+	}
+	var liveOnlineUsers []struct {
+		Email string
+		IPs   []string
+	}
+	xrayOK := false
+	if onlineUsers, ok, err := s.xrayService.GetOnlineUsers(); err == nil && ok {
+		xrayOK = true
+		for _, u := range onlineUsers {
+			ips := make([]string, 0, len(u.IPs))
+			for _, e := range u.IPs {
+				if e.IP != "" {
+					ipToEmail[e.IP] = u.Email
+					ips = append(ips, e.IP)
+				}
+			}
+			liveOnlineUsers = append(liveOnlineUsers, struct {
+				Email string
+				IPs   []string
+			}{Email: u.Email, IPs: ips})
+		}
+	}
+
 	// 1. MikroTik RouterOS Conntrack (read-only over persistent API session),
 	// or Linux /proc/net/{nf_conntrack,tcp,tcp6} on non-MikroTik hosts (e.g. AWS/VPS).
 	conntrackOK := false
@@ -295,25 +377,34 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						detail = "Early drop (<200B reply)"
 					}
 				}
-				totalBytes := int64(e.OrigBytes + e.ReplBytes)
-				d.bytes += totalBytes
+				curBytes := int64(e.OrigBytes + e.ReplBytes)
+				flowKey := fmt.Sprintf("%s:%s:%d", e.Protocol, e.SrcIP, e.DstPort)
+				deltaBytes := computeConntrackByteDelta(flowKey, curBytes, now.Unix())
+				d.bytes += deltaBytes
 				d.uniqueSet[e.SrcIP] = struct{}{}
 				d.sourceMask |= insight.SourceConntrack
 				res.ConntrackSamples++
 
+				clientEmail := ipToEmail[e.SrcIP]
+				prov := ""
+				if clientEmail != "" {
+					prov = insight.DefaultGeoResolver().Lookup(e.SrcIP).Province
+				}
 				events.Record(insight.ConnectionEvent{
-					Timestamp: now.Unix(),
-					NodeId:    0,
-					NodeName:  "Local",
-					InboundId: m.id,
-					Port:      m.port,
-					Protocol:  m.protocol,
-					ASN:       isp.ASN,
-					ISPName:   isp.Name,
-					ClientIP:  e.SrcIP,
-					Signal:    signal,
-					Detail:    detail,
-					Bytes:     totalBytes,
+					Timestamp:   now.Unix(),
+					NodeId:      0,
+					NodeName:    "Local",
+					InboundId:   m.id,
+					Port:        m.port,
+					Protocol:    m.protocol,
+					ASN:         isp.ASN,
+					ISPName:     isp.Name,
+					ClientEmail: clientEmail,
+					ClientIP:    e.SrcIP,
+					Province:    prov,
+					Signal:      signal,
+					Detail:      detail,
+					Bytes:       deltaBytes,
 				})
 
 				// Track rapid IP-based switch-away across ports when healthy.
@@ -325,17 +416,19 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 							pd.sourceMask |= insight.SourceConntrack
 							res.SwitchAways++
 							events.Record(insight.ConnectionEvent{
-								Timestamp: now.Unix(),
-								NodeId:    0,
-								NodeName:  "Local",
-								InboundId: prevMeta.id,
-								Port:      prevMeta.port,
-								Protocol:  prevMeta.protocol,
-								ASN:       sw.ISP.ASN,
-								ISPName:   sw.ISP.Name,
-								ClientIP:  e.SrcIP,
-								Signal:    "switch_away",
-								Detail:    fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
+								Timestamp:   now.Unix(),
+								NodeId:      0,
+								NodeName:    "Local",
+								InboundId:   prevMeta.id,
+								Port:        prevMeta.port,
+								Protocol:    prevMeta.protocol,
+								ASN:         sw.ISP.ASN,
+								ISPName:     sw.ISP.Name,
+								ClientEmail: clientEmail,
+								ClientIP:    e.SrcIP,
+								Province:    prov,
+								Signal:      "switch_away",
+								Detail:      fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
 							})
 						}
 					}
@@ -419,30 +512,75 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			if isp.LineType == "private" {
 				continue
 			}
+			age := now.Sub(peer.LastHandshake)
+			hsUnix := peer.LastHandshake.Unix()
+			peerKey := fmt.Sprintf("%d:%s", ib.Id, peer.Endpoint)
+			totalBytes := int64(peer.RxBytes + peer.TxBytes)
+
+			ispHealthFlowMu.Lock()
+			prevSnap, hadSnap := awgPeerHistory[peerKey]
+			var deltaBytes int64
+			if hadSnap && peer.RxBytes >= prevSnap.rxBytes && peer.TxBytes >= prevSnap.txBytes {
+				deltaBytes = int64((peer.RxBytes - prevSnap.rxBytes) + (peer.TxBytes - prevSnap.txBytes))
+			} else if peer.Connected() && age <= 5*time.Minute {
+				deltaBytes = totalBytes
+			}
+
+			skipPeer := false
+			signal := "healthy"
+			detail := "AmneziaWG handshake active"
+			if peer.Connected() && age <= 5*time.Minute && totalBytes > 0 {
+				awgPeerHistory[peerKey] = awgPeerSnap{
+					lastHandshake: hsUnix, rxBytes: peer.RxBytes, txBytes: peer.TxBytes,
+					staleRecorded: false, seenAt: now.Unix(),
+				}
+			} else if peer.TxBytes > 0 && peer.RxBytes == 0 {
+				if hadSnap && peer.TxBytes == prevSnap.txBytes {
+					skipPeer = true
+				} else {
+					signal = "unreplied"
+					detail = "AmneziaWG Tx>0 / Rx=0 (UDP blocked)"
+					awgPeerHistory[peerKey] = awgPeerSnap{
+						lastHandshake: hsUnix, rxBytes: peer.RxBytes, txBytes: peer.TxBytes,
+						staleRecorded: true, seenAt: now.Unix(),
+					}
+				}
+			} else {
+				// Disconnected peer whose old handshake remains cached by wg show:
+				// record at most once when it first goes stale (5m..10m), never loop.
+				if (hadSnap && prevSnap.staleRecorded && prevSnap.lastHandshake == hsUnix && prevSnap.rxBytes == peer.RxBytes && prevSnap.txBytes == peer.TxBytes) || age > 10*time.Minute {
+					skipPeer = true
+				} else {
+					signal = "early_drop"
+					detail = "AmneziaWG stale handshake"
+					deltaBytes = 0
+					awgPeerHistory[peerKey] = awgPeerSnap{
+						lastHandshake: hsUnix, rxBytes: peer.RxBytes, txBytes: peer.TxBytes,
+						staleRecorded: true, seenAt: now.Unix(),
+					}
+				}
+			}
+			ispHealthFlowMu.Unlock()
+			if skipPeer {
+				continue
+			}
+
 			d := getDelta(m, isp)
 			d.samples++
-			totalBytes := int64(peer.RxBytes + peer.TxBytes)
-			d.bytes += totalBytes
+			d.bytes += deltaBytes
 			key := peer.Email
 			if key == "" {
 				key = peerIP
 			}
 			d.uniqueSet[key] = struct{}{}
 			d.sourceMask |= insight.SourceXray
-
-			age := now.Sub(peer.LastHandshake)
-			signal := "healthy"
-			detail := "AmneziaWG handshake active"
-			if peer.Connected() && age <= 5*time.Minute && totalBytes > 0 {
+			switch signal {
+			case "healthy":
 				d.healthy++
-			} else if peer.TxBytes > 0 && peer.RxBytes == 0 {
+			case "unreplied":
 				d.unreplied++
-				signal = "unreplied"
-				detail = "AmneziaWG Tx>0 / Rx=0 (UDP blocked)"
-			} else {
+			default:
 				d.earlyDrop++
-				signal = "early_drop"
-				detail = "AmneziaWG stale handshake"
 			}
 			res.XraySamples++
 
@@ -461,20 +599,18 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				Province:    geoInfo.Province,
 				Signal:      signal,
 				Detail:      detail,
-				Bytes:       totalBytes,
+				Bytes:       deltaBytes,
 			})
 		}
 	}
 
 	// 2. Local Xray Online Users (access-log-free gRPC online-stats API),
 	// correlated against live Conntrack ports for exact per-inbound attribution.
-	xrayOK := false
 	privateOnlyCount := 0
 	seenLocalEmails := make(map[string]bool)
-	if onlineUsers, ok, err := s.xrayService.GetOnlineUsers(); err == nil && ok {
-		xrayOK = true
+	if xrayOK {
 		emailInbounds := loadEmailInboundMap(db, metaByID)
-		for _, u := range onlineUsers {
+		for _, u := range liveOnlineUsers {
 			ibIDs := emailInbounds[u.Email]
 			if len(ibIDs) == 0 {
 				continue
@@ -485,8 +621,8 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			}
 			userHasPublic := false
 			userHasPrivate := false
-			for _, entry := range u.IPs {
-				isp := resolver.Lookup(entry.IP)
+			for _, ipStr := range u.IPs {
+				isp := resolver.Lookup(ipStr)
 				if isp.LineType == "private" {
 					userHasPrivate = true
 					continue
@@ -495,7 +631,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				// Prefer exact inbound(s) observed in Conntrack for this IP;
 				// fall back to the client's first allowed local inbound.
 				var targets []inboundMeta
-				for _, cm := range conntrackInboundsByIP[entry.IP] {
+				for _, cm := range conntrackInboundsByIP[ipStr] {
 					if allowedSet[cm.id] {
 						targets = append(targets, cm)
 					}
@@ -505,7 +641,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						targets = append(targets, m)
 					}
 				}
-				geoInfo := insight.DefaultGeoResolver().Lookup(entry.IP)
+				geoInfo := insight.DefaultGeoResolver().Lookup(ipStr)
 				for _, m := range targets {
 					d := getDelta(m, isp)
 					d.samples++
@@ -524,7 +660,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						ASN:         isp.ASN,
 						ISPName:     isp.Name,
 						ClientEmail: u.Email,
-						ClientIP:    entry.IP,
+						ClientIP:    ipStr,
 						Province:    geoInfo.Province,
 						Signal:      "healthy",
 						Detail:      "Xray active session",
@@ -739,7 +875,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		if prov == "" {
 			continue
 		}
-		evName := r.IspName
+		evName := insight.CleanISPName(r.IspName)
 		if canon, ok := insight.CanonicalISP(r.Asn); ok {
 			evName = canon.Name
 		}
@@ -893,7 +1029,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 		}
 
-		ispName := b.IspName
+		ispName := insight.CleanISPName(b.IspName)
 		labelFa := b.IspLabelFa
 		country := b.Country
 		lineType := b.LineType
@@ -902,8 +1038,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			labelFa = canon.LabelFa
 			country = canon.Country
 			lineType = canon.LineType
-		}
-		if labelFa == "" {
+		} else if labelFa == b.IspName || labelFa == "" {
 			labelFa = ispName
 		}
 		rowKey := fmt.Sprintf("%d:%s", b.Asn, ispName)
@@ -1000,13 +1135,14 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			})
 			scoreDelta := 0
 			hasDelta := false
-			if hours >= 12 && sc.Status != insight.StatusInsufficient && ca.rSamples >= 3 {
+			if hours >= 12 && sc.Status != insight.StatusInsufficient && ca.rSamples >= 10 {
 				rSc := insight.ComputeScore(insight.MetricsInput{
 					Samples:          ca.rSamples,
 					HealthySamples:   ca.rHealthy,
 					UnrepliedSamples: ca.rUnreplied,
 					EarlyDropSamples: ca.rEarlyDrop,
 					SwitchAwayCount:  ca.rSwitchAway,
+					AvgRttMs:         avgRtt,
 				})
 				if rSc.Status != insight.StatusInsufficient {
 					scoreDelta = rSc.Score - sc.Score

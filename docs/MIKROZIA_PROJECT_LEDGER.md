@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.3-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.4-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.3-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.3-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.4-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.4-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
-- **Last reconciled date:** `2026-12-09`
-- **Active workstream:** Released **`v2.16.3-mikrozia`** — adds HTTPS GeoIP fallbacks (`ipwho.is`, `ipapi.co`) + query-time province enrichment for pre-`v2.16.2` events, canonical `AS49100` (`Pishgaman`) label merging across Matrix/Blueprints/Alerts/Sub-Preview, edge-to-edge Fullscreen matrix backdrop (`inset: 0`), relative CSS font URLs (`renderBuiltUrl` `hostType === 'css'`) fixing `webBasePath` font 404s, **Per-User Health Lookup** (`GET /panel/api/insight/user-lookup` + `IspUserLookupModal`), **6h-vs-24h cell trend delta (`▲`/`▼`)**, **1-click `ISP-Aware Sub Sort` toggle** in the Insight automation bar, synced `docs/public/openapi.json` + regenerated API reference, `ContainerMetrics.stories.tsx` fix (`/^CT:/`), and native `ubuntu-24.04-arm` runner for `linux/arm64/v8` in `.github/workflows/docker.yml`.
+- **Last reconciled date:** `2026-12-12`
+- **Active workstream:** Released **`v2.16.4-mikrozia`** — 48h live telemetry accuracy release: deduplicates AmneziaWG disconnected stale handshakes (eliminating false degraded alerts & phantom traffic), converts cumulative RouterOS Conntrack byte counters to per-poll deltas, attributes Conntrack flows to real subscriber emails & provinces, enriches `User Lookup` with remote-node `node_client_ips`, `client_traffics` totals, friendly inbound remarks, `24h`/`7d` selector & `+N` IP badges, introduces Bayesian confidence-weighted `EffectiveRankScore` in `isp_sort.go` & `GetSubPreview`, tightens 6h-vs-24h trend delta threshold (`>= 10` samples), suppresses redundant `Better alternative` banner on `>= 98/100` cells, cleans raw ASN handle prefixes (`CleanISPName` + `Vodafone Oman` / `Awaser Oman` / `Shabakieh Isfahan` / `YottaSrc`), fixes Tab 2 `XHTTP (packet-up)` card overflow, adds `Escape` to exit Fullscreen, and pauses matrix polling when on Tab 2/3 or inside modals.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

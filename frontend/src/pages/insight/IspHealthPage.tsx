@@ -207,6 +207,17 @@ export default function IspHealthPage() {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(
         FILTER_STORAGE_KEY,
@@ -323,7 +334,8 @@ export default function IspHealthPage() {
       }
       return res.obj;
     },
-    refetchInterval: 30_000,
+    refetchInterval:
+      activeTab === 'matrix' && !selected && !subPreviewOpen && !userLookupOpen ? 30_000 : false,
   });
 
   const collectMutation = useMutation({
@@ -968,6 +980,8 @@ export default function IspHealthPage() {
                     ispDisplayName={ispDisplayName}
                     betterAlt={
                       selected &&
+                      selected.cell.score < 98 &&
+                      selected.row.bestScore > selected.cell.score &&
                       selected.row.bestColumnKey &&
                       selected.row.bestColumnKey !== selected.col.key &&
                       columnByKey.has(selected.row.bestColumnKey)

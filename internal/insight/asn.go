@@ -338,6 +338,31 @@ func CanonicalISP(asn int) (ISPInfo, bool) {
 	return info, ok
 }
 
+// CleanISPName strips redundant RIPE/ARIN handle prefixes (e.g. "COGENT-174 - ",
+// "awasr Awaser Oman LLC", "YOTTASRC YottaSrc") from raw iptoasn descriptions
+// so non-curated ISP names render cleanly in the matrix and blueprint cards.
+func CleanISPName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return s
+	}
+	// Strip "HANDLE - Organization Name" prefixes (e.g. "COGENT-174 - Cogent Communications, LLC").
+	if left, right, ok := strings.Cut(s, " - "); ok && len(strings.TrimSpace(right)) >= 4 && !strings.Contains(left, " ") {
+		s = strings.TrimSpace(right)
+	}
+	// Strip duplicate handle token when first word is a short prefix/alias of the second
+	// (e.g. "awasr Awaser Oman LLC", "YOTTASRC YottaSrc", "shabakieh-Esfahan Shabakieh Isfahan...").
+	fields := strings.Fields(s)
+	if len(fields) >= 2 {
+		f0 := strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(fields[0]))
+		f1 := strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(fields[1]))
+		if f0 == f1 || (len(f0) >= 4 && (strings.HasPrefix(f1, f0[:4]) || strings.HasPrefix(f0, f1))) {
+			s = strings.Join(fields[1:], " ")
+		}
+	}
+	return truncateLabel(s, 42)
+}
+
 // knownASNs holds canonical English & Persian display labels for major Iranian
 // mobile/fixed ISPs plus common global networks.
 var knownASNs = map[int]ISPInfo{
@@ -359,6 +384,12 @@ var knownASNs = map[int]ISPInfo{
 	25184:  {ASN: 25184, Name: "Afranet", LabelFa: "افرانت (Afranet)", Country: "IR", LineType: "fixed"},
 	206065: {ASN: 206065, Name: "FDI (Fanava)", LabelFa: "فناوا (FDI)", Country: "IR", LineType: "fixed"},
 	51468:  {ASN: 51468, Name: "Zitel", LabelFa: "زیتل (Zitel)", Country: "IR", LineType: "fixed"},
+	204834: {ASN: 204834, Name: "Shabakieh Isfahan", LabelFa: "شبکیه اصفهان", Country: "IR", LineType: "fixed"},
+	212661: {ASN: 212661, Name: "Vodafone Oman", LabelFa: "وودافون عمان (Vodafone)", Country: "OM", LineType: "mobile"},
+	204170: {ASN: 204170, Name: "Awaser Oman", LabelFa: "اواصر عمان (Awaser)", Country: "OM", LineType: "fixed"},
+	213535: {ASN: 213535, Name: "YottaSrc", LabelFa: "YottaSrc", Country: "US", LineType: "fixed"},
+	174:    {ASN: 174, Name: "Cogent", LabelFa: "Cogent", Country: "US", LineType: "fixed"},
+	21928:  {ASN: 21928, Name: "T-Mobile USA", LabelFa: "T-Mobile USA", Country: "US", LineType: "mobile"},
 	13335:  {ASN: 13335, Name: "Cloudflare", LabelFa: "کلودفلر (Cloudflare)", Country: "US", LineType: "datacenter"},
 	16509:  {ASN: 16509, Name: "Amazon AWS", LabelFa: "آمازون (AWS)", Country: "US", LineType: "datacenter"},
 	24940:  {ASN: 24940, Name: "Hetzner", LabelFa: "هتزنر (Hetzner)", Country: "DE", LineType: "datacenter"},
