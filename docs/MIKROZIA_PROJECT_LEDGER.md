@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.5-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.6-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.5-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.5-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.6-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.6-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-13`
-- **Active workstream:** Released **`v2.16.5-mikrozia`** — adds remote-node live event export & Master sync (`GET /panel/api/insight/node-events` + `ExportIspHealthEvents` so Sweden/remote cells & `User Lookup` show live remote-node sessions), Linux `/proc/net` socket byte deltas & user attribution, **App Bulk Ping/URL-Test burst filter** (`>= 3` distinct inbounds within 10s suppressed from `Switch-Away`), **Sub-Bypass / Pre-Server Blackhole detector** (`ObserveSubTopOffer` + `CheckSubBypass` when `#1` offered sub config is skipped within 5m, with `sub_bypass` UI badge), real score penalty for `Throttled` flows, `AS34369` (`Shatel Mobile`), and diacritic Iran province normalization (`Ostān-e Tehrān` → `Tehran` / `تهران`).
+- **Active workstream:** Released **`v2.16.6-mikrozia`** — deep-audit ISP Health accuracy & UX release: concurrent multi-inbound `switch_away` ping-pong suppression (`ObserveWithActive`), 4-tuple `(proto, srcIP, srcPort, dstPort)` Conntrack & Linux `/proc/net` flow byte deltas, end-to-end Iran province normalization (`buildGeoInfo`, `HydrateOnce`, `GetCellDetail`, `LookupUserHealth`), SQL `GROUP BY` User Lookup aggregation (removing the `LIMIT 500` cap), deterministic non-zero-byte/higher-sample `bestColumnKey` tie-breaker, `AS213535 (YottaSrc)` datacenter classification + `Hide VPS / datacenters` filter, Subscription Preview sample/confidence display, `Export JSON` report download, and Tab 1 / Tab 2 RTL wrapping polish.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

@@ -186,14 +186,26 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
                   fontSize: 12.5,
                   marginBottom: 2,
                 }}
               >
-                <span dir="ltr" style={{ fontWeight: 600 }}>
+                <span
+                  dir="ltr"
+                  title={item.value}
+                  style={{
+                    fontWeight: 600,
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {item.value}
                 </span>
-                <span style={{ opacity: 0.78 }}>
+                <span style={{ opacity: 0.78, whiteSpace: 'nowrap', flexShrink: 0 }}>
                   {item.avgScore}/100 · {item.samples} {t('pages.insight.samplesUnit')}
                 </span>
               </div>
@@ -305,7 +317,18 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 }}
               >
                 <Descriptions.Item label={t('pages.insight.specNode')}>
-                  <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
+                  <span
+                    dir="ltr"
+                    title={bp.spec.nodeName}
+                    style={{
+                      display: 'inline-block',
+                      maxWidth: '100%',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      verticalAlign: 'bottom',
+                    }}
+                  >
                     {bp.spec.nodeName}
                   </span>
                 </Descriptions.Item>

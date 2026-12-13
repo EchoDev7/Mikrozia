@@ -87,8 +87,12 @@ func TestBuildGeoInfo_IranProvinces(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected buildGeoInfo to succeed")
 	}
-	if info.Country != "IR" || info.Province != "Tehran Province" || info.ProvinceFa != "تهران" {
+	if info.Country != "IR" || info.Province != "Tehran" || info.ProvinceFa != "تهران" {
 		t.Fatalf("unexpected GeoInfo: %+v", info)
+	}
+	infoQom, ok := buildGeoInfo("37.148.77.0/24", "IR", "Qom Province", "Qom")
+	if !ok || infoQom.Province != "Qom" || infoQom.ProvinceFa != "قم" {
+		t.Fatalf("unexpected Qom GeoInfo: ok=%v info=%+v", ok, infoQom)
 	}
 	// Falls back to city when region is empty.
 	info2, ok := buildGeoInfo("5.115.10.0/24", "IR", "", "Isfahan")
@@ -150,5 +154,24 @@ func TestAppBulkProbeAndSubBypassAndProvinceNorm(t *testing.T) {
 	}
 	if info, ok := CanonicalISP(34369); !ok || info.Name != "Shatel Mobile" {
 		t.Fatalf("expected CanonicalISP(34369) Shatel Mobile, got ok=%v info=%+v", ok, info)
+	}
+	if info, ok := CanonicalISP(213535); !ok || info.LineType != "datacenter" {
+		t.Fatalf("expected CanonicalISP(213535) datacenter, got ok=%v info=%+v", ok, info)
+	}
+
+	// 4. Concurrent multi-inbound client (V2Box/Happ active on 2 inbounds in same tick)
+	// must NOT emit Switch-Away ping-pong.
+	tr2 := NewSwitchAwayTracker(35 * time.Second)
+	_ = tr2.ObserveWithActive("ip:5.106.1.1", 9, 2096, mci, t0, map[int]bool{9: true})
+	concurrent := map[int]bool{9: true, 12: true}
+	if ev := tr2.ObserveWithActive("ip:5.106.1.1", 12, 8443, mci, t0.Add(30*time.Second), concurrent); ev != nil {
+		t.Fatalf("expected concurrent multi-inbound active set to suppress Switch-Away, got %+v", ev)
+	}
+	if ev := tr2.ObserveWithActive("ip:5.106.1.1", 9, 2096, mci, t0.Add(30*time.Second), concurrent); ev != nil {
+		t.Fatalf("expected same-tick return to inbound 9 to suppress Switch-Away, got %+v", ev)
+	}
+	// True abandonment (only inbound 12 active now, inbound 9 gone) SHOULD emit Switch-Away.
+	if ev := tr2.ObserveWithActive("ip:5.106.1.1", 12, 8443, mci, t0.Add(45*time.Second), map[int]bool{12: true}); ev == nil || ev.AbandonedInboundID != 9 || ev.NewInboundID != 12 {
+		t.Fatalf("expected genuine single-inbound Switch-Away 9->12, got %+v", ev)
 	}
 }

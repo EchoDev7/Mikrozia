@@ -289,6 +289,9 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 				cellEvents[i].Province = prov
 			}
 		}
+		if cellEvents[i].Province != "" {
+			cellEvents[i].Province = insight.NormalizeProvince(cellEvents[i].Province)
+		}
 	}
 
 	return &IspCellDetailResponse{
@@ -726,13 +729,49 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
 	like := "%" + strings.ToLower(q) + "%"
 
-	var rows []model.IspHealthEvent
-	if err := db.Where("timestamp >= ? AND LOWER(client_email) LIKE ?", cutoff, like).
-		Order("timestamp DESC").
-		Limit(500).
-		Find(&rows).Error; err != nil {
+	// 1. Aggregate exact totals & per-inbound breakdown in SQL across the full
+	// requested window (no 500-row cap) so heavy users show true 24h/7d counts.
+	var aggRows []struct {
+		ClientEmail string
+		NodeId      int
+		NodeName    string
+		InboundId   int
+		Protocol    string
+		Port        int
+		Signal      string
+		Cnt         int
+		TotalBytes  int64
+		LastSeen    int64
+	}
+	if err := db.Model(&model.IspHealthEvent{}).
+		Select("client_email, node_id, node_name, inbound_id, protocol, port, signal, COUNT(*) AS cnt, COALESCE(SUM(bytes), 0) AS total_bytes, MAX(timestamp) AS last_seen").
+		Where("timestamp >= ? AND LOWER(client_email) LIKE ?", cutoff, like).
+		Group("client_email, node_id, node_name, inbound_id, protocol, port, signal").
+		Scan(&aggRows).Error; err != nil {
 		return nil, err
 	}
+
+	// 2. Fetch distinct ISP / province / IP / app metadata across the window.
+	var metaRows []struct {
+		ClientEmail string
+		Asn         int
+		IspName     string
+		Province    string
+		ClientIp    string
+		ClientApp   string
+	}
+	_ = db.Model(&model.IspHealthEvent{}).
+		Select("DISTINCT client_email, asn, isp_name, province, client_ip, client_app").
+		Where("timestamp >= ? AND LOWER(client_email) LIKE ?", cutoff, like).
+		Limit(2000).
+		Scan(&metaRows).Error
+
+	// 3. Fetch only the newest events for the per-user recentEvents table.
+	var recentRows []model.IspHealthEvent
+	_ = db.Where("timestamp >= ? AND LOWER(client_email) LIKE ?", cutoff, like).
+		Order("timestamp DESC").
+		Limit(200).
+		Find(&recentRows).Error
 
 	// Load inbound remarks and node names for friendly User Lookup labels and
 	// remote-node traffic enrichment.
@@ -790,29 +829,77 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		return a
 	}
 
-	for _, r := range rows {
+	for _, r := range aggRows {
 		email := strings.TrimSpace(r.ClientEmail)
 		if email == "" {
 			continue
 		}
 		a := getAcc(email)
-		a.total++
-		a.totalBytes += r.Bytes
-		if r.Timestamp > a.lastSeen {
-			a.lastSeen = r.Timestamp
+		a.total += r.Cnt
+		a.totalBytes += r.TotalBytes
+		if r.LastSeen > a.lastSeen {
+			a.lastSeen = r.LastSeen
 		}
 		switch r.Signal {
 		case "healthy":
-			a.healthy++
+			a.healthy += r.Cnt
 		case "switch_away":
-			a.switchAway++
-			a.issues++
+			a.switchAway += r.Cnt
+			a.issues += r.Cnt
 		case "sub_retry":
-			a.subRetry++
-			a.issues++
+			a.subRetry += r.Cnt
+			a.issues += r.Cnt
 		default:
-			a.issues++
+			a.issues += r.Cnt
 		}
+
+		if r.InboundId > 0 || r.Port > 0 {
+			ibk := fmt.Sprintf("%d:%d:%s:%d", r.NodeId, r.InboundId, r.Protocol, r.Port)
+			ib, ok := a.inbounds[ibk]
+			if !ok {
+				nodeName := r.NodeName
+				if nodeName == "" {
+					nodeName = nodeNameByID[r.NodeId]
+				}
+				if nodeName == "" {
+					nodeName = "Local"
+				}
+				remark := ""
+				if mib, exists := inboundByID[r.InboundId]; exists {
+					remark = strings.TrimSpace(mib.Remark)
+					if remark == "" {
+						remark = mib.Tag
+					}
+				}
+				ib = &UserLookupInbound{
+					NodeId:    r.NodeId,
+					NodeName:  nodeName,
+					InboundId: r.InboundId,
+					Remark:    remark,
+					Port:      r.Port,
+					Protocol:  r.Protocol,
+				}
+				a.inbounds[ibk] = ib
+			}
+			ib.Samples += r.Cnt
+			if r.Signal == "healthy" {
+				ib.Healthy += r.Cnt
+			} else {
+				ib.Issues += r.Cnt
+			}
+			ib.Bytes += r.TotalBytes
+			if r.LastSeen > ib.LastSeen {
+				ib.LastSeen = r.LastSeen
+			}
+		}
+	}
+
+	for _, r := range metaRows {
+		email := strings.TrimSpace(r.ClientEmail)
+		if email == "" {
+			continue
+		}
+		a := getAcc(email)
 		if r.ClientApp != "" {
 			a.apps[r.ClientApp] = struct{}{}
 		}
@@ -859,66 +946,43 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		if prov != "" {
 			ia.provinces[prov] = struct{}{}
 		}
+	}
 
-		if r.InboundId > 0 || r.Port > 0 {
-			ibk := fmt.Sprintf("%d:%d:%s:%d", r.NodeId, r.InboundId, r.Protocol, r.Port)
-			ib, ok := a.inbounds[ibk]
-			if !ok {
-				nodeName := r.NodeName
-				if nodeName == "" {
-					nodeName = nodeNameByID[r.NodeId]
-				}
-				if nodeName == "" {
-					nodeName = "Local"
-				}
-				remark := ""
-				if mib, exists := inboundByID[r.InboundId]; exists {
-					remark = strings.TrimSpace(mib.Remark)
-					if remark == "" {
-						remark = mib.Tag
-					}
-				}
-				ib = &UserLookupInbound{
-					NodeId:    r.NodeId,
-					NodeName:  nodeName,
-					InboundId: r.InboundId,
-					Remark:    remark,
-					Port:      r.Port,
-					Protocol:  r.Protocol,
-				}
-				a.inbounds[ibk] = ib
-			}
-			ib.Samples++
-			if r.Signal == "healthy" {
-				ib.Healthy++
-			} else {
-				ib.Issues++
-			}
-			ib.Bytes += r.Bytes
-			if r.Timestamp > ib.LastSeen {
-				ib.LastSeen = r.Timestamp
-			}
+	for _, r := range recentRows {
+		email := strings.TrimSpace(r.ClientEmail)
+		if email == "" {
+			continue
 		}
-
-		if len(a.recentEvs) < 20 {
-			a.recentEvs = append(a.recentEvs, insight.ConnectionEvent{
-				Timestamp:   r.Timestamp,
-				NodeId:      r.NodeId,
-				NodeName:    r.NodeName,
-				InboundId:   r.InboundId,
-				Port:        r.Port,
-				Protocol:    r.Protocol,
-				ASN:         r.Asn,
-				ISPName:     ispName,
-				ClientEmail: email,
-				ClientIP:    r.ClientIp,
-				ClientApp:   r.ClientApp,
-				Province:    prov,
-				Signal:      r.Signal,
-				Detail:      r.Detail,
-				Bytes:       r.Bytes,
-			})
+		a := getAcc(email)
+		if len(a.recentEvs) >= 20 {
+			continue
 		}
+		prov := strings.TrimSpace(r.Province)
+		if prov == "" && r.ClientIp != "" {
+			prov = geoResolver.Lookup(r.ClientIp).Province
+		}
+		prov = insight.NormalizeProvince(prov)
+		ispName := insight.CleanISPName(r.IspName)
+		if canon, ok := insight.CanonicalISP(r.Asn); ok {
+			ispName = canon.Name
+		}
+		a.recentEvs = append(a.recentEvs, insight.ConnectionEvent{
+			Timestamp:   r.Timestamp,
+			NodeId:      r.NodeId,
+			NodeName:    r.NodeName,
+			InboundId:   r.InboundId,
+			Port:        r.Port,
+			Protocol:    r.Protocol,
+			ASN:         r.Asn,
+			ISPName:     ispName,
+			ClientEmail: email,
+			ClientIP:    r.ClientIp,
+			ClientApp:   r.ClientApp,
+			Province:    prov,
+			Signal:      r.Signal,
+			Detail:      r.Detail,
+			Bytes:       r.Bytes,
+		})
 	}
 
 	// Enrich and discover subscribers from both inbound_client_ips (Local) and
@@ -930,7 +994,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 			return
 		}
 		a.ips[rawIP] = struct{}{}
-		prov := geoResolver.Lookup(rawIP).Province
+		prov := insight.NormalizeProvince(geoResolver.Lookup(rawIP).Province)
 		name := insight.CleanISPName(info.Name)
 		labelFa := info.LabelFa
 		country := info.Country

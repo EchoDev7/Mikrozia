@@ -174,7 +174,9 @@
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 170px;
+  white-space: nowrap;
+  max-width: 210px;
+  text-align: start;
 }
 
 .isp-col-meta {

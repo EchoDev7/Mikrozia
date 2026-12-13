@@ -341,6 +341,27 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 		cancel()
 		if state == "ok" {
 			conntrackOK = true
+			// First pass: map each public client IP to all inbounds where it currently
+			// holds a healthy, non-throttled connection in this tick so concurrent
+			// multi-inbound apps (V2Box/Happ) do not trigger false switch_away ping-pong.
+			activeHealthyByIP := make(map[string]map[int]bool)
+			for _, e := range entries {
+				m, ok := metaByProtoPort[e.Protocol+":"+strconv.Itoa(e.DstPort)]
+				if !ok {
+					continue
+				}
+				if resolver.Lookup(e.SrcIP).LineType == "private" {
+					continue
+				}
+				if healthy, _, _ := e.Classify(); healthy && !e.IsThrottled() {
+					if activeHealthyByIP[e.SrcIP] == nil {
+						activeHealthyByIP[e.SrcIP] = make(map[int]bool, 2)
+					}
+					activeHealthyByIP[e.SrcIP][m.id] = true
+				}
+			}
+			observedSwitchPair := make(map[string]bool)
+
 			for _, e := range entries {
 				m, ok := metaByProtoPort[e.Protocol+":"+strconv.Itoa(e.DstPort)]
 				if !ok {
@@ -382,7 +403,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 					}
 				}
 				curBytes := int64(e.OrigBytes + e.ReplBytes)
-				flowKey := fmt.Sprintf("%s:%s:%d", e.Protocol, e.SrcIP, e.DstPort)
+				flowKey := fmt.Sprintf("%s:%s:%d:%d", e.Protocol, e.SrcIP, e.SrcPort, e.DstPort)
 				deltaBytes := computeConntrackByteDelta(flowKey, curBytes, now.Unix())
 				d.bytes += deltaBytes
 				d.uniqueSet[e.SrcIP] = struct{}{}
@@ -392,7 +413,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				clientEmail := ipToEmail[e.SrcIP]
 				prov := ""
 				if clientEmail != "" {
-					prov = insight.DefaultGeoResolver().Lookup(e.SrcIP).Province
+					prov = insight.NormalizeProvince(insight.DefaultGeoResolver().Lookup(e.SrcIP).Province)
 				}
 				events.Record(insight.ConnectionEvent{
 					Timestamp:   now.Unix(),
@@ -411,29 +432,34 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 					Bytes:       deltaBytes,
 				})
 
-				// Track rapid IP-based switch-away and #1 subscription bypass when healthy.
+				// Track rapid IP-based switch-away and #1 subscription bypass when healthy
+				// (once per distinct (SrcIP, inboundID) in this tick).
 				if healthy && !e.IsThrottled() {
-					if sw := ispHealthSwitchTracker.Observe("ip:"+e.SrcIP, m.id, m.port, isp, now); sw != nil {
-						if prevMeta, ok := metaByID[sw.AbandonedInboundID]; ok {
-							pd := getDelta(prevMeta, sw.ISP)
-							pd.switchAway++
-							pd.sourceMask |= insight.SourceConntrack
-							res.SwitchAways++
-							events.Record(insight.ConnectionEvent{
-								Timestamp:   now.Unix(),
-								NodeId:      0,
-								NodeName:    "Local",
-								InboundId:   prevMeta.id,
-								Port:        prevMeta.port,
-								Protocol:    prevMeta.protocol,
-								ASN:         sw.ISP.ASN,
-								ISPName:     sw.ISP.Name,
-								ClientEmail: clientEmail,
-								ClientIP:    e.SrcIP,
-								Province:    prov,
-								Signal:      "switch_away",
-								Detail:      fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
-							})
+					pairKey := e.SrcIP + ":" + strconv.Itoa(m.id)
+					if !observedSwitchPair[pairKey] {
+						observedSwitchPair[pairKey] = true
+						if sw := ispHealthSwitchTracker.ObserveWithActive("ip:"+e.SrcIP, m.id, m.port, isp, now, activeHealthyByIP[e.SrcIP]); sw != nil {
+							if prevMeta, ok := metaByID[sw.AbandonedInboundID]; ok {
+								pd := getDelta(prevMeta, sw.ISP)
+								pd.switchAway++
+								pd.sourceMask |= insight.SourceConntrack
+								res.SwitchAways++
+								events.Record(insight.ConnectionEvent{
+									Timestamp:   now.Unix(),
+									NodeId:      0,
+									NodeName:    "Local",
+									InboundId:   prevMeta.id,
+									Port:        prevMeta.port,
+									Protocol:    prevMeta.protocol,
+									ASN:         sw.ISP.ASN,
+									ISPName:     sw.ISP.Name,
+									ClientEmail: clientEmail,
+									ClientIP:    e.SrcIP,
+									Province:    prov,
+									Signal:      "switch_away",
+									Detail:      fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
+								})
+							}
 						}
 					}
 					if bp := events.CheckSubBypass(e.SrcIP, 0, m.id, now); bp != nil && bp.BypassedNodeID == 0 {
@@ -491,7 +517,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				signal = "early_drop"
 				detail = "Linux socket SYN_RECV / early drop"
 			}
-			flowKey := fmt.Sprintf("linux:%s:%s:%d", e.Protocol, e.SrcIP, e.DstPort)
+			flowKey := fmt.Sprintf("linux:%s:%s:%d:%d", e.Protocol, e.SrcIP, e.SrcPort, e.DstPort)
 			deltaBytes := computeConntrackByteDelta(flowKey, int64(e.Bytes), now.Unix())
 			d.bytes += deltaBytes
 			d.uniqueSet[e.SrcIP] = struct{}{}
@@ -501,7 +527,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			clientEmail := ipToEmail[e.SrcIP]
 			prov := ""
 			if clientEmail != "" {
-				prov = insight.DefaultGeoResolver().Lookup(e.SrcIP).Province
+				prov = insight.NormalizeProvince(insight.DefaultGeoResolver().Lookup(e.SrcIP).Province)
 			}
 			events.Record(insight.ConnectionEvent{
 				Timestamp:   now.Unix(),
@@ -906,7 +932,7 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 					ClientEmail: re.ClientEmail,
 					ClientIP:    re.ClientIp,
 					ClientApp:   re.ClientApp,
-					Province:    re.Province,
+					Province:    insight.NormalizeProvince(re.Province),
 					Signal:      re.Signal,
 					Detail:      re.Detail,
 					Bytes:       re.Bytes,
@@ -1251,6 +1277,9 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		cells := make(map[string]IspHealthCell, len(ra.cells))
 		bestKey := ""
 		bestScore := -1
+		bestHasBytes := false
+		bestSamples := -1
+		bestBytes := int64(-1)
 
 		for colKey, ca := range ra.cells {
 			avgRtt := 0.0
@@ -1313,9 +1342,30 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 				summary.InsufficientPaths++
 			}
 
-			if sc.Status != insight.StatusInsufficient && sc.Score > bestScore {
-				bestScore = sc.Score
-				bestKey = colKey
+			if sc.Status != insight.StatusInsufficient {
+				hasBytes := ca.bytesTotal > 0
+				better := false
+				switch {
+				case bestKey == "":
+					better = true
+				case sc.Score != bestScore:
+					better = sc.Score > bestScore
+				case hasBytes != bestHasBytes:
+					better = hasBytes
+				case ca.samples != bestSamples:
+					better = ca.samples > bestSamples
+				case ca.bytesTotal != bestBytes:
+					better = ca.bytesTotal > bestBytes
+				default:
+					better = colKey < bestKey
+				}
+				if better {
+					bestScore = sc.Score
+					bestHasBytes = hasBytes
+					bestSamples = ca.samples
+					bestBytes = ca.bytesTotal
+					bestKey = colKey
+				}
 			}
 		}
 

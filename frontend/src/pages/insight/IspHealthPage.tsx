@@ -29,6 +29,7 @@ import {
   CompressOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EnvironmentOutlined,
   ExpandOutlined,
   EyeOutlined,
@@ -178,6 +179,23 @@ function loadSavedFilters(): { tab: string; hours: number; transport: string; co
   }
 }
 
+function buildIspHealthExportJson(payload: {
+  hours: number;
+  summary: IspHealthMatrixResponse['summary'] | undefined;
+  columns: IspHealthColumn[];
+  rows: IspHealthRow[];
+  hourlyTimeline: IspHourlyTimelinePoint[];
+}): string {
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      ...payload,
+    },
+    null,
+    2,
+  );
+}
+
 export default function IspHealthPage() {
   const { t, i18n } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
@@ -204,6 +222,7 @@ export default function IspHealthPage() {
   const [provinceFilter, setProvinceFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [hideEmptyCols, setHideEmptyCols] = useState<boolean>(false);
+  const [hideDatacenters, setHideDatacenters] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -318,6 +337,26 @@ export default function IspHealthPage() {
     }
   };
 
+  const exportJsonReport = () => {
+    const json = buildIspHealthExportJson({
+      hours,
+      summary,
+      columns: visibleColumns,
+      rows: visibleRows,
+      hourlyTimeline,
+    });
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mikrozia-isp-health-${hours}h.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    void messageApi.success(t('pages.insight.reportExported'), 3);
+  };
+
   const queryKey = useMemo(
     () => ['insight-matrix', hours, transport, country, includeScanners],
     [hours, transport, country, includeScanners],
@@ -376,8 +415,12 @@ export default function IspHealthPage() {
     ),
   ).sort();
 
+  const datacenterCount = rows.filter((r) => r.lineType === 'datacenter').length;
   const searchLower = searchQuery.trim().toLowerCase();
   const visibleRows = rows.filter((r) => {
+    if (hideDatacenters && r.lineType === 'datacenter') {
+      return false;
+    }
     const provList = isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []);
     if (provinceFilter !== 'all' && !provList.includes(provinceFilter)) {
       return false;
@@ -577,6 +620,14 @@ export default function IspHealthPage() {
                   >
                     {t('pages.insight.copyReportBtn')}
                   </Button>
+                  <Button
+                    size="small"
+                    icon={<DownloadOutlined aria-hidden />}
+                    disabled={rows.length === 0}
+                    onClick={exportJsonReport}
+                  >
+                    {t('pages.insight.exportJsonBtn')}
+                  </Button>
                   <Popconfirm
                     title={t('pages.insight.resetConfirmTitle')}
                     onConfirm={() => resetHistoryMutation.mutate()}
@@ -770,6 +821,16 @@ export default function IspHealthPage() {
                       >
                         <span style={{ fontSize: 12.5 }}>{t('pages.insight.hideEmptyCols')}</span>
                       </Checkbox>
+                      {datacenterCount > 0 && (
+                        <Checkbox
+                          checked={hideDatacenters}
+                          onChange={(e) => setHideDatacenters(e.target.checked)}
+                        >
+                          <span style={{ fontSize: 12.5 }}>
+                            {t('pages.insight.hideDatacenters', { count: datacenterCount })}
+                          </span>
+                        </Checkbox>
+                      )}
                       {(summary?.scannerIspsHidden ?? 0) > 0 && (
                         <Checkbox
                           checked={includeScanners}
@@ -848,7 +909,11 @@ export default function IspHealthPage() {
                             {visibleColumns.map((col) => (
                               <th key={col.key} scope="col" aria-label={col.remark || col.tag}>
                                 <div className="isp-col-head">
-                                  <span className="isp-col-remark" title={col.remark}>
+                                  <span
+                                    className="isp-col-remark"
+                                    dir="ltr"
+                                    title={col.remark || col.tag}
+                                  >
                                     {col.remark || col.tag}
                                   </span>
                                   <div className="isp-col-meta">

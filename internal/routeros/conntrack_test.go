@@ -92,12 +92,12 @@ func TestReadConntrackSummary(t *testing.T) {
 	}
 
 	h0, u0, e0 := entries[0].Classify()
-	if !h0 || u0 || e0 || entries[0].SrcIP != "5.115.10.20" || entries[0].DstPort != 443 {
+	if !h0 || u0 || e0 || entries[0].SrcIP != "5.115.10.20" || entries[0].SrcPort != 51234 || entries[0].DstPort != 443 {
 		t.Fatalf("entry 0 mismatch: %+v -> healthy=%v unreplied=%v earlyDrop=%v", entries[0], h0, u0, e0)
 	}
 
 	h1, u1, e1 := entries[1].Classify()
-	if h1 || !u1 || e1 || entries[1].SrcIP != "5.122.44.88" || entries[1].DstPort != 8444 {
+	if h1 || !u1 || e1 || entries[1].SrcIP != "5.122.44.88" || entries[1].SrcPort != 41000 || entries[1].DstPort != 8444 {
 		t.Fatalf("entry 1 mismatch: %+v -> healthy=%v unreplied=%v earlyDrop=%v", entries[1], h1, u1, e1)
 	}
 }

@@ -18,6 +18,7 @@ interface SubPreviewItem {
   port: number;
   netProto: string;
   score: number;
+  samples: number;
   confidence: number;
   status: string;
   recommended: boolean;
@@ -101,7 +102,7 @@ export default function IspSubPreviewModal({
     {
       title: t('pages.insight.healthScore'),
       key: 'score',
-      width: 170,
+      width: 235,
       render: (_, rec) => {
         if (rec.quarantined) {
           return <Tag color="red">{t('pages.insight.quarantinedBadge')}</Tag>;
@@ -110,12 +111,18 @@ export default function IspSubPreviewModal({
           return <Tag>{t('pages.insight.waitingTraffic')}</Tag>;
         }
         return (
-          <Space size={4}>
-            <Tag color={rec.score >= 75 ? 'green' : rec.score >= 45 ? 'orange' : 'red'}>
+          <Space wrap size={4}>
+            <Tag
+              color={rec.score >= 75 ? 'green' : rec.score >= 45 ? 'orange' : 'red'}
+              style={{ margin: 0 }}
+            >
               {rec.score}/100
             </Tag>
+            <span style={{ fontSize: 11.5, opacity: 0.72, whiteSpace: 'nowrap' }}>
+              ({rec.samples} {t('pages.insight.samplesUnit')} · {rec.confidence}%)
+            </span>
             {rec.recommended && (
-              <Tag color="green" icon={<CheckCircleOutlined aria-hidden />}>
+              <Tag color="green" icon={<CheckCircleOutlined aria-hidden />} style={{ margin: 0 }}>
                 {t('pages.insight.bestInbound')}
               </Tag>
             )}

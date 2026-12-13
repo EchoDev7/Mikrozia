@@ -1,12 +1,12 @@
 ---
 title: ISP Health & Mikrozia Insight
-description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.5-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
+description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.6-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
 icon: Radar
 ---
 
 # Chapter 8: ISP Health & Mikrozia Insight
 
-**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.5-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
+**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.6-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
 
 <Callout type="info">
   **Zero RouterOS Firewall Changes:** `Mikrozia Insight` reads MikroTik `Conntrack` strictly **read-only** over a single persistent `RouterOS API` session and never creates or modifies RouterOS firewall or NAT rules.
@@ -75,9 +75,9 @@ Based on real telemetry over the selected window, `Insight` synthesizes the high
 
 - **1-Click ISP-Aware Sub Sort:** Toggle **`ISP-Aware Sub Sort`** directly in the Insight header (equivalent to `Host Sort Mode = ISP Health` in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so every subscriber automatically receives their healthiest configs first.
 - **Auto-Quarantine Blocked:** Temporarily hides confirmed-blocked inbounds from subscriptions for that specific ISP (always preserving at least one fallback inbound) and restores them automatically once health recovers.
-- **ISP Subscription Order Simulator (`Preview Sub Order`):** Live preview of the exact config ranking any ISP will receive right now.
+- **ISP Subscription Order Simulator (`Preview Sub Order`):** Live preview of the exact config ranking any ISP will receive right now, including sample counts and confidence percentages.
 - **Telegram Smart Alerts:** Sends concise admin notifications on critical blocks or UDP whitelisting events with a 30-minute cooldown to prevent alert spam.
-- **Copy Report & Reset History:** Copy a plain-text summary of all ISPs to the clipboard, or clear stored telemetry after major infrastructure changes.
+- **VPS / Datacenter Filter, Copy Report, Export JSON & Reset History:** Optionally hide VPS/datacenter relay ASNs from the matrix, copy a plain-text summary, download a full `JSON` snapshot for day-to-day comparisons, or clear stored telemetry after major infrastructure changes.
 
 ---
 

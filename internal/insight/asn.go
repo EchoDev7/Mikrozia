@@ -388,7 +388,7 @@ var knownASNs = map[int]ISPInfo{
 	204834: {ASN: 204834, Name: "Shabakieh Isfahan", LabelFa: "شبکیه اصفهان", Country: "IR", LineType: "fixed"},
 	212661: {ASN: 212661, Name: "Vodafone Oman", LabelFa: "وودافون عمان (Vodafone)", Country: "OM", LineType: "mobile"},
 	204170: {ASN: 204170, Name: "Awaser Oman", LabelFa: "اواصر عمان (Awaser)", Country: "OM", LineType: "fixed"},
-	213535: {ASN: 213535, Name: "YottaSrc", LabelFa: "YottaSrc", Country: "US", LineType: "fixed"},
+	213535: {ASN: 213535, Name: "YottaSrc", LabelFa: "YottaSrc", Country: "US", LineType: "datacenter"},
 	174:    {ASN: 174, Name: "Cogent", LabelFa: "Cogent", Country: "US", LineType: "fixed"},
 	21928:  {ASN: 21928, Name: "T-Mobile USA", LabelFa: "T-Mobile USA", Country: "US", LineType: "mobile"},
 	13335:  {ASN: 13335, Name: "Cloudflare", LabelFa: "کلودفلر (Cloudflare)", Country: "US", LineType: "datacenter"},

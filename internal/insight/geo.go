@@ -70,6 +70,12 @@ func (g *GeoResolver) HydrateOnce(loader func() []GeoInfo) {
 	g.mu.Lock()
 	for _, it := range items {
 		if it.Prefix24 != "" {
+			if norm := NormalizeProvince(it.Province); norm != "" {
+				it.Province = norm
+				if fa := IranProvinceFa(norm); fa != "" {
+					it.ProvinceFa = fa
+				}
+			}
 			g.cache[it.Prefix24] = it
 		}
 	}
@@ -171,9 +177,9 @@ func fetchGeoIP(p24, ipStr string) (GeoInfo, bool) {
 }
 
 func buildGeoInfo(p24, country, region, city string) (GeoInfo, bool) {
-	prov := strings.TrimSpace(region)
+	prov := NormalizeProvince(region)
 	if prov == "" {
-		prov = strings.TrimSpace(city)
+		prov = NormalizeProvince(city)
 	}
 	if prov == "" {
 		return GeoInfo{}, false

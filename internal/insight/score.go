@@ -169,6 +169,21 @@ func NewSwitchAwayTracker(window time.Duration) *SwitchAwayTracker {
 // inbound within the window (and is not running an automated multi-inbound app
 // ping/URL-test burst), it returns a SwitchAwayEvent for the abandoned inbound.
 func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp ISPInfo, now time.Time) *SwitchAwayEvent {
+	return t.ObserveWithActive(clientKey, inboundID, port, isp, now, nil)
+}
+
+// ObserveWithActive is like Observe but also accepts activeInboundIDs — the set
+// of all inbounds on which clientKey currently has healthy traffic in this same
+// polling tick. When a client holds concurrent connections across multiple
+// inbounds (e.g. V2Box/Happ auto-select or split tunnels) or is still active on
+// its previous inbound, no false Switch-Away penalty is emitted.
+func (t *SwitchAwayTracker) ObserveWithActive(
+	clientKey string,
+	inboundID, port int,
+	isp ISPInfo,
+	now time.Time,
+	activeInboundIDs map[int]bool,
+) *SwitchAwayEvent {
 	if clientKey == "" || inboundID <= 0 {
 		return nil
 	}
@@ -192,9 +207,13 @@ func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp I
 	distinct[inboundID] = struct{}{}
 	isAppBulkProbe := len(distinct) >= 3
 
+	isConcurrentMulti := len(activeInboundIDs) >= 2
+	stillOnPrev := hadPrev && activeInboundIDs != nil && activeInboundIDs[prev.inboundID]
+
 	var ev *SwitchAwayEvent
-	if hadPrev && !isAppBulkProbe {
-		if prev.inboundID != inboundID && now.Sub(prev.seenAt) <= t.window && now.Sub(prev.seenAt) >= 0 {
+	if hadPrev && !isAppBulkProbe && !isConcurrentMulti && !stillOnPrev {
+		dt := now.Sub(prev.seenAt)
+		if prev.inboundID != inboundID && dt > 0 && dt <= t.window {
 			ev = &SwitchAwayEvent{
 				AbandonedInboundID: prev.inboundID,
 				AbandonedPort:      prev.port,
@@ -203,12 +222,18 @@ func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp I
 			}
 		}
 	}
-	t.last[clientKey] = clientLastInbound{
-		inboundID:    inboundID,
-		port:         port,
-		isp:          isp,
-		seenAt:       now,
-		recentProbes: probes,
+	if !isConcurrentMulti {
+		t.last[clientKey] = clientLastInbound{
+			inboundID:    inboundID,
+			port:         port,
+			isp:          isp,
+			seenAt:       now,
+			recentProbes: probes,
+		}
+	} else if hadPrev {
+		prev.recentProbes = probes
+		prev.seenAt = now
+		t.last[clientKey] = prev
 	}
 
 	// Keep memory bounded.

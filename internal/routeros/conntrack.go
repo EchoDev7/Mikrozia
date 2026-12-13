@@ -15,6 +15,7 @@ const maxConntrackRecords = 25000
 // detect UDP blackholing (!SeenReply), TCP SYN drops, and DPI early resets.
 type ConntrackEntry struct {
 	SrcIP       string
+	SrcPort     int
 	Protocol    string // "tcp" or "udp"
 	DstPort     int
 	TCPState    string
@@ -84,7 +85,7 @@ func (c Client) ReadConntrackSummary(
 	state := c.withNATSession(parent, cfg, func(conn net.Conn, r *bufio.Reader) bool {
 		if writeSentence(conn, []string{
 			"/ip/firewall/connection/print",
-			"=.proplist=src-address,dst-address,dst-port,reply-src-address,reply-src-port,protocol,tcp-state,seen-reply,assured,orig-bytes,repl-bytes,orig-packets,repl-packets",
+			"=.proplist=src-address,src-port,dst-address,dst-port,reply-src-address,reply-src-port,protocol,tcp-state,seen-reply,assured,orig-bytes,repl-bytes,orig-packets,repl-packets",
 		}) != nil {
 			resState = "unreachable"
 			return false
@@ -143,7 +144,10 @@ func parseConntrackRow(row map[string]string, targetIP string, trackedPorts map[
 		return ConntrackEntry{}, false
 	}
 
-	srcIP, _ := splitHostPortLoose(row["src-address"])
+	srcIP, srcPort := splitHostPortLoose(row["src-address"])
+	if srcPort <= 0 && row["src-port"] != "" {
+		srcPort, _ = strconv.Atoi(strings.TrimSpace(row["src-port"]))
+	}
 	if srcIP == "" {
 		return ConntrackEntry{}, false
 	}
@@ -186,6 +190,7 @@ func parseConntrackRow(row map[string]string, targetIP string, trackedPorts map[
 
 	return ConntrackEntry{
 		SrcIP:       srcIP,
+		SrcPort:     srcPort,
 		Protocol:    proto,
 		DstPort:     port,
 		TCPState:    strings.TrimSpace(row["tcp-state"]),

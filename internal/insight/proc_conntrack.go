@@ -14,6 +14,7 @@ import (
 // Docker/VPS nodes such as AWS EC2 where RouterOS API is unavailable).
 type SocketSample struct {
 	SrcIP     string
+	SrcPort   int
 	Protocol  string // "tcp" or "udp"
 	DstPort   int
 	Healthy   bool
@@ -76,6 +77,7 @@ func parseNFConntrackLine(line string, trackedPorts map[string]bool) (SocketSamp
 	}
 
 	var srcIP string
+	var srcPort int
 	var dstPort int
 	var tcpState string
 	var totalBytes uint64
@@ -90,6 +92,9 @@ func parseNFConntrackLine(line string, trackedPorts map[string]bool) (SocketSamp
 			assured = true
 		case srcIP == "" && strings.HasPrefix(tok, "src="):
 			srcIP = strings.TrimPrefix(tok, "src=")
+		case srcPort == 0 && strings.HasPrefix(tok, "sport="):
+			p, _ := strconv.Atoi(strings.TrimPrefix(tok, "sport="))
+			srcPort = p
 		case dstPort == 0 && strings.HasPrefix(tok, "dport="):
 			p, _ := strconv.Atoi(strings.TrimPrefix(tok, "dport="))
 			dstPort = p
@@ -113,6 +118,7 @@ func parseNFConntrackLine(line string, trackedPorts map[string]bool) (SocketSamp
 
 	s := SocketSample{
 		SrcIP:    srcIP,
+		SrcPort:  srcPort,
 		Protocol: proto,
 		DstPort:  dstPort,
 		Bytes:    totalBytes,
