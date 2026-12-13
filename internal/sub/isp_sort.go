@@ -187,6 +187,23 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		return scores[idI].Score > scores[idJ].Score
 	})
 
+	if len(inbounds) > 0 {
+		topIB := inbounds[0]
+		topNodeID := 0
+		if topIB.NodeID != nil {
+			topNodeID = *topIB.NodeID
+		}
+		insight.DefaultEventStore().ObserveSubTopOffer(
+			s.clientIP,
+			topNodeID,
+			topIB.Id,
+			topIB.Port,
+			strings.ToLower(string(topIB.Protocol)),
+			isp,
+			time.Now(),
+		)
+	}
+
 	// Optional Auto-Quarantine: temporarily hide confirmed-blocked inbounds for
 	// this ISP while always keeping at least one fallback inbound.
 	var quarantineSetting model.Setting

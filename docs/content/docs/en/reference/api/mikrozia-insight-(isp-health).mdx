@@ -59,6 +59,10 @@ _openapi:
       title: Export local hourly ISP health buckets from a remote node for Master
         aggregation (node-sync scope).
       url: '#export-local-hourly-isp-health-buckets-from-a-remote-node-for-master-aggregation-node-sync-scope'
+    - depth: 2
+      title: Export recent local per-user/IP ISP health events from a remote node for
+        Master Cell Detail and User Lookup (node-sync scope).
+      url: '#export-recent-local-per-userip-isp-health-events-from-a-remote-node-for-master-cell-detail-and-user-lookup-node-sync-scope'
   structuredData:
     headings:
       - content: Return the aggregated ISP × Inbound health matrix for the requested
@@ -99,6 +103,9 @@ _openapi:
       - content: Export local hourly ISP health buckets from a remote node for Master
           aggregation (node-sync scope).
         id: export-local-hourly-isp-health-buckets-from-a-remote-node-for-master-aggregation-node-sync-scope
+      - content: Export recent local per-user/IP ISP health events from a remote node
+          for Master Cell Detail and User Lookup (node-sync scope).
+        id: export-recent-local-per-userip-isp-health-events-from-a-remote-node-for-master-cell-detail-and-user-lookup-node-sync-scope
     contents: []
 ---
 
@@ -109,7 +116,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/insight/matrix","method":"get"},{"path":"/panel/api/insight/cell-detail","method":"get"},{"path":"/panel/api/insight/blueprints","method":"get"},{"path":"/panel/api/insight/alerts","method":"get"},{"path":"/panel/api/insight/sub-preview","method":"get"},{"path":"/panel/api/insight/user-lookup","method":"get"},{"path":"/panel/api/insight/settings","method":"get"},{"path":"/panel/api/insight/settings","method":"post"},{"path":"/panel/api/insight/apply-blueprint","method":"post"},{"path":"/panel/api/insight/rotate-inbound","method":"post"},{"path":"/panel/api/insight/reset-telemetry","method":"post"},{"path":"/panel/api/insight/collect","method":"post"},{"path":"/panel/api/insight/node-export","method":"get"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/insight/matrix","method":"get"},{"path":"/panel/api/insight/cell-detail","method":"get"},{"path":"/panel/api/insight/blueprints","method":"get"},{"path":"/panel/api/insight/alerts","method":"get"},{"path":"/panel/api/insight/sub-preview","method":"get"},{"path":"/panel/api/insight/user-lookup","method":"get"},{"path":"/panel/api/insight/settings","method":"get"},{"path":"/panel/api/insight/settings","method":"post"},{"path":"/panel/api/insight/apply-blueprint","method":"post"},{"path":"/panel/api/insight/rotate-inbound","method":"post"},{"path":"/panel/api/insight/reset-telemetry","method":"post"},{"path":"/panel/api/insight/collect","method":"post"},{"path":"/panel/api/insight/node-export","method":"get"},{"path":"/panel/api/insight/node-events","method":"get"}]} showTitle />
     </>
   );
 }

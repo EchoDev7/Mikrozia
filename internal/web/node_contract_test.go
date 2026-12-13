@@ -305,6 +305,10 @@ func TestMasterNodeContract(t *testing.T) {
 					_, err := master.ExportIspHealthBuckets(ctx, 24)
 					return err
 				}, nil},
+				{"ExportIspHealthEvents returns local node events", []string{"ExportIspHealthEvents"}, func() error {
+					_, err := master.ExportIspHealthEvents(ctx, 24, 100)
+					return err
+				}, nil},
 				{"RestartXray is accepted by the node", []string{"RestartXray"}, func() error {
 					// No core binary here: only the node's own restart failure may come back.
 					if err := master.RestartXray(ctx); err != nil && !strings.Contains(err.Error(), "rebooting the Xray") {

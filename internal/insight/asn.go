@@ -372,6 +372,7 @@ var knownASNs = map[int]ISPInfo{
 	58224:  {ASN: 58224, Name: "TCI (Mokhaberat)", LabelFa: "مخابرات (TCI)", Country: "IR", LineType: "fixed"},
 	12880:  {ASN: 12880, Name: "ITC / TIC", LabelFa: "زیرساخت (TIC)", Country: "IR", LineType: "fixed"},
 	31549:  {ASN: 31549, Name: "Shatel", LabelFa: "شاتل (Shatel)", Country: "IR", LineType: "fixed"},
+	34369:  {ASN: 34369, Name: "Shatel Mobile", LabelFa: "شاتل موبایل", Country: "IR", LineType: "mobile"},
 	34696:  {ASN: 34696, Name: "Shatel Mobile", LabelFa: "شاتل موبایل", Country: "IR", LineType: "mobile"},
 	43754:  {ASN: 43754, Name: "Asiatech", LabelFa: "آسیاتک (Asiatech)", Country: "IR", LineType: "fixed"},
 	16322:  {ASN: 16322, Name: "ParsOnline", LabelFa: "پارس\u200cآنلاین", Country: "IR", LineType: "fixed"},

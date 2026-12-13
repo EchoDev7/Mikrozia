@@ -19109,6 +19109,36 @@
         }
       }
     },
+    "/panel/api/insight/node-events": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Export recent local per-user/IP ISP health events from a remote node for Master Cell Detail and User Lookup (node-sync scope).",
+        "operationId": "get_panel_api_insight_node_events",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ws": {
       "get": {
         "tags": [

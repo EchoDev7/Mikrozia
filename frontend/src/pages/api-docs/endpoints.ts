@@ -3216,6 +3216,12 @@ export const sections: readonly Section[] = [
         summary:
           'Export local hourly ISP health buckets from a remote node for Master aggregation (node-sync scope).',
       },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/node-events',
+        summary:
+          'Export recent local per-user/IP ISP health events from a remote node for Master Cell Detail and User Lookup (node-sync scope).',
+      },
     ],
   },
 

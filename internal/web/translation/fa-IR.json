@@ -1302,6 +1302,7 @@
       "sigThrottled": "محدودیت سرعت",
       "sigSwitchAway": "پرش کاربر",
       "sigSubRetry": "رفرش مکرر ساب",
+      "sigSubBypass": "رد کردن کانفیگ #1 ساب",
       "copyReportBtn": "کپی گزارش",
       "reportCopied": "گزارش خلاصه سلامت اپراتورها در کلیپ‌بورد کپی شد.",
       "resetHistoryBtn": "پاک‌سازی تاریخچه",

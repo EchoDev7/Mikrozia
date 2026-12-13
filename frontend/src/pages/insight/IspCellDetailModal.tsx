@@ -31,7 +31,14 @@ interface ConnectionEvent {
   clientIp: string;
   clientApp?: string;
   province?: string;
-  signal: 'healthy' | 'unreplied' | 'early_drop' | 'throttled' | 'switch_away' | 'sub_retry';
+  signal:
+    | 'healthy'
+    | 'unreplied'
+    | 'early_drop'
+    | 'throttled'
+    | 'switch_away'
+    | 'sub_retry'
+    | 'sub_bypass';
   detail?: string;
   bytes?: number;
 }
@@ -184,6 +191,8 @@ export default function IspCellDetailModal({
         return <Tag color="orange">{t('pages.insight.sigSwitchAway')}</Tag>;
       case 'sub_retry':
         return <Tag color="purple">{t('pages.insight.sigSubRetry')}</Tag>;
+      case 'sub_bypass':
+        return <Tag color="magenta">{t('pages.insight.sigSubBypass')}</Tag>;
     }
   };
 

@@ -36,6 +36,7 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.POST("/reset-telemetry", a.resetTelemetry)
 	g.POST("/collect", a.collectNow)
 	g.GET("/node-export", a.exportLocalBuckets)
+	g.GET("/node-events", a.exportLocalEvents)
 }
 
 func (a *InsightController) getMatrix(c *gin.Context) {
@@ -119,6 +120,17 @@ func (a *InsightController) exportLocalBuckets(c *gin.Context) {
 		return
 	}
 	jsonObj(c, buckets, nil)
+}
+
+func (a *InsightController) exportLocalEvents(c *gin.Context) {
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "300"))
+	events, err := a.ispHealthService.ExportLocalEvents(hours, limit)
+	if err != nil {
+		jsonMsg(c, "export events failed", err)
+		return
+	}
+	jsonObj(c, events, nil)
 }
 
 func (a *InsightController) getSubPreview(c *gin.Context) {

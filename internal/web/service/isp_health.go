@@ -357,10 +357,14 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				signal := "healthy"
 				detail := ""
 				if healthy {
-					d.healthy++
 					if e.IsThrottled() {
+						// Penalize throttled flows so DPI-throttled paths visibly degrade
+						// instead of scoring 99/100.
+						d.earlyDrop++
 						signal = "throttled"
 						detail = fmt.Sprintf("Low throughput (%d B / %d pkts)", e.OrigBytes+e.ReplBytes, e.OrigPackets+e.ReplPackets)
+					} else {
+						d.healthy++
 					}
 				}
 				if unreplied {
@@ -407,8 +411,8 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 					Bytes:       deltaBytes,
 				})
 
-				// Track rapid IP-based switch-away across ports when healthy.
-				if healthy {
+				// Track rapid IP-based switch-away and #1 subscription bypass when healthy.
+				if healthy && !e.IsThrottled() {
 					if sw := ispHealthSwitchTracker.Observe("ip:"+e.SrcIP, m.id, m.port, isp, now); sw != nil {
 						if prevMeta, ok := metaByID[sw.AbandonedInboundID]; ok {
 							pd := getDelta(prevMeta, sw.ISP)
@@ -429,6 +433,29 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 								Province:    prov,
 								Signal:      "switch_away",
 								Detail:      fmt.Sprintf("Switched to %s:%d", m.protocol, m.port),
+							})
+						}
+					}
+					if bp := events.CheckSubBypass(e.SrcIP, 0, m.id, now); bp != nil && bp.BypassedNodeID == 0 {
+						if prevMeta, ok := metaByID[bp.BypassedInboundID]; ok {
+							pd := getDelta(prevMeta, bp.ISP)
+							pd.switchAway++
+							pd.sourceMask |= insight.SourceSubProbe
+							res.SwitchAways++
+							events.Record(insight.ConnectionEvent{
+								Timestamp:   now.Unix(),
+								NodeId:      0,
+								NodeName:    "Local",
+								InboundId:   prevMeta.id,
+								Port:        prevMeta.port,
+								Protocol:    prevMeta.protocol,
+								ASN:         bp.ISP.ASN,
+								ISPName:     bp.ISP.Name,
+								ClientEmail: clientEmail,
+								ClientIP:    e.SrcIP,
+								Province:    prov,
+								Signal:      "sub_bypass",
+								Detail:      fmt.Sprintf("Skipped #1 sub config, connected to %s:%d", m.protocol, m.port),
 							})
 						}
 					}
@@ -464,24 +491,33 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				signal = "early_drop"
 				detail = "Linux socket SYN_RECV / early drop"
 			}
-			d.bytes += int64(e.Bytes)
+			flowKey := fmt.Sprintf("linux:%s:%s:%d", e.Protocol, e.SrcIP, e.DstPort)
+			deltaBytes := computeConntrackByteDelta(flowKey, int64(e.Bytes), now.Unix())
+			d.bytes += deltaBytes
 			d.uniqueSet[e.SrcIP] = struct{}{}
 			d.sourceMask |= insight.SourceConntrack
 			res.ConntrackSamples++
 
+			clientEmail := ipToEmail[e.SrcIP]
+			prov := ""
+			if clientEmail != "" {
+				prov = insight.DefaultGeoResolver().Lookup(e.SrcIP).Province
+			}
 			events.Record(insight.ConnectionEvent{
-				Timestamp: now.Unix(),
-				NodeId:    0,
-				NodeName:  "Local",
-				InboundId: m.id,
-				Port:      m.port,
-				Protocol:  m.protocol,
-				ASN:       isp.ASN,
-				ISPName:   isp.Name,
-				ClientIP:  e.SrcIP,
-				Signal:    signal,
-				Detail:    detail,
-				Bytes:     int64(e.Bytes),
+				Timestamp:   now.Unix(),
+				NodeId:      0,
+				NodeName:    "Local",
+				InboundId:   m.id,
+				Port:        m.port,
+				Protocol:    m.protocol,
+				ASN:         isp.ASN,
+				ISPName:     isp.Name,
+				ClientEmail: clientEmail,
+				ClientIP:    e.SrcIP,
+				Province:    prov,
+				Signal:      signal,
+				Detail:      detail,
+				Bytes:       deltaBytes,
 			})
 		}
 	}
@@ -665,6 +701,29 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						Signal:      "healthy",
 						Detail:      "Xray active session",
 					})
+					if bp := events.CheckSubBypass(ipStr, 0, m.id, now); bp != nil && bp.BypassedNodeID == 0 {
+						if prevMeta, ok := metaByID[bp.BypassedInboundID]; ok {
+							pd := getDelta(prevMeta, bp.ISP)
+							pd.switchAway++
+							pd.sourceMask |= insight.SourceSubProbe
+							res.SwitchAways++
+							events.Record(insight.ConnectionEvent{
+								Timestamp:   now.Unix(),
+								NodeId:      0,
+								NodeName:    "Local",
+								InboundId:   prevMeta.id,
+								Port:        prevMeta.port,
+								Protocol:    prevMeta.protocol,
+								ASN:         bp.ISP.ASN,
+								ISPName:     bp.ISP.Name,
+								ClientEmail: u.Email,
+								ClientIP:    ipStr,
+								Province:    geoInfo.Province,
+								Signal:      "sub_bypass",
+								Detail:      fmt.Sprintf("Skipped #1 sub config, connected to %s:%d", m.protocol, m.port),
+							})
+						}
+					}
 				}
 			}
 			if userHasPrivate && !userHasPublic {
@@ -703,6 +762,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 // SyncRemoteNodes pulls hourly ISP health rollups from every enabled online
 // remote node and merges them into the Master's isp_health_buckets table.
 func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
+	ensureEventStorePersistence()
 	if hours <= 0 {
 		hours = 24
 	}
@@ -802,6 +862,57 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 				}),
 			}).Create(&row).Error
 		}
+
+		// Best-effort sync of recent live per-user/IP session events from this
+		// remote node so Master's Cell Detail modals and User Lookup show full
+		// remote-node visibility (older nodes without /node-events are skipped).
+		ectx, ecancel := context.WithTimeout(ctx, 6*time.Second)
+		var remoteEvents []model.IspHealthEvent
+		var evErr error
+		if n.OutboundTag == "" {
+			remoteEvents, evErr = runtime.NewRemote(n, nil).ExportIspHealthEvents(ectx, hours, 300)
+		} else {
+			s.nodeService.withOutboundBridge(n.Id, n.OutboundTag, func(proxyURL string) {
+				remoteEvents, evErr = runtime.NewRemote(n, staticEgressResolver(proxyURL)).ExportIspHealthEvents(ectx, hours, 300)
+			})
+		}
+		ecancel()
+		if evErr == nil && len(remoteEvents) > 0 {
+			var maxStoredTs int64
+			_ = db.Model(&model.IspHealthEvent{}).
+				Where("node_id = ?", n.Id).
+				Select("COALESCE(MAX(timestamp), 0)").
+				Scan(&maxStoredTs).Error
+			evStore := insight.DefaultEventStore()
+			// Remote events come newest-first; iterate oldest-first to preserve order.
+			for i := len(remoteEvents) - 1; i >= 0; i-- {
+				re := remoteEvents[i]
+				if re.Timestamp <= maxStoredTs {
+					continue
+				}
+				inboundID := re.InboundId
+				if mib, ok := masterIBByProtoPort[strings.ToLower(re.Protocol)+":"+strconv.Itoa(re.Port)]; ok {
+					inboundID = mib.Id
+				}
+				evStore.Record(insight.ConnectionEvent{
+					Timestamp:   re.Timestamp,
+					NodeId:      n.Id,
+					NodeName:    n.Name,
+					InboundId:   inboundID,
+					Port:        re.Port,
+					Protocol:    re.Protocol,
+					ASN:         re.Asn,
+					ISPName:     re.IspName,
+					ClientEmail: re.ClientEmail,
+					ClientIP:    re.ClientIp,
+					ClientApp:   re.ClientApp,
+					Province:    re.Province,
+					Signal:      re.Signal,
+					Detail:      re.Detail,
+					Bytes:       re.Bytes,
+				})
+			}
+		}
 	}
 	return synced
 }
@@ -817,6 +928,26 @@ func (s *IspHealthService) ExportLocalBuckets(hours int) ([]model.IspHealthBucke
 	err := database.GetDB().
 		Where("node_id = 0 AND bucket_hour >= ?", cutoff).
 		Order("bucket_hour DESC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// ExportLocalEvents returns recent local-only (NodeId == 0) per-user/IP
+// connection events so a Master panel can populate remote-node Cell Detail
+// modals and User Lookup results.
+func (s *IspHealthService) ExportLocalEvents(hours, limit int) ([]model.IspHealthEvent, error) {
+	if hours <= 0 || hours > 24 {
+		hours = 24
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 300
+	}
+	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+	var rows []model.IspHealthEvent
+	err := database.GetDB().
+		Where("node_id = 0 AND timestamp >= ?", cutoff).
+		Order("timestamp DESC").
+		Limit(limit).
 		Find(&rows).Error
 	return rows, err
 }
@@ -875,6 +1006,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		if prov == "" {
 			continue
 		}
+		prov = insight.NormalizeProvince(prov)
 		evName := insight.CleanISPName(r.IspName)
 		if canon, ok := insight.CanonicalISP(r.Asn); ok {
 			evName = canon.Name

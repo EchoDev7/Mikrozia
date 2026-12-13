@@ -1425,6 +1425,7 @@
       "sigThrottled": "Throttled",
       "sigSwitchAway": "Switch-Away",
       "sigSubRetry": "Sub Retry",
+      "sigSubBypass": "Sub #1 Bypassed",
       "copyReportBtn": "Copy Report",
       "reportCopied": "ISP health summary copied to clipboard.",
       "resetHistoryBtn": "Reset History",

@@ -30,13 +30,36 @@ type ConnectionEvent struct {
 	Bytes       int64  `json:"bytes,omitempty"`
 }
 
+// SubBypassEvent is emitted when a subscriber fetches an ISP-sorted
+// subscription whose #1 recommended inbound is skipped in favor of a lower
+// fallback inbound within 5 minutes (detecting pre-server blackholed paths).
+type SubBypassEvent struct {
+	BypassedNodeID    int
+	BypassedInboundID int
+	BypassedPort      int
+	BypassedProtocol  string
+	ISP               ISPInfo
+}
+
+type subTopOffer struct {
+	nodeID    int
+	inboundID int
+	port      int
+	protocol  string
+	isp       ISPInfo
+	offeredAt int64
+	consumed  bool
+}
+
 // EventStore is a thread-safe bounded rolling buffer of recent connection
-// events (24h window, max 4000 entries) plus subscription-fetch retry tracking.
+// events (24h window, max 4000 entries) plus subscription-fetch retry and
+// top-config bypass tracking.
 type EventStore struct {
 	mu           sync.RWMutex
 	events       []ConnectionEvent
-	subFetchHist map[string][]int64 // key: "ip|subId" -> recent unix timestamps
-	ipAppMap     map[string]string  // key: clientIP -> latest detected User-Agent app
+	subFetchHist map[string][]int64     // key: "ip|subId" -> recent unix timestamps
+	subTopOffers map[string]subTopOffer // key: clientIP -> latest #1 offered inbound
+	ipAppMap     map[string]string      // key: clientIP -> latest detected User-Agent app
 	onPersist    func(ConnectionEvent)
 	hydrated     bool
 }
@@ -109,6 +132,7 @@ func NewEventStore() *EventStore {
 	return &EventStore{
 		events:       make([]ConnectionEvent, 0, 256),
 		subFetchHist: make(map[string][]int64),
+		subTopOffers: make(map[string]subTopOffer),
 		ipAppMap:     make(map[string]string),
 	}
 }
@@ -224,6 +248,62 @@ func (s *EventStore) LookupClientApp(clientIP string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.ipAppMap[clientIP]
+}
+
+// ObserveSubTopOffer records the #1 top-ranked inbound delivered to clientIP
+// during a subscription fetch so Mikrozia Insight can detect if the subscriber
+// silently skips it (indicating a pre-server blackholed path).
+func (s *EventStore) ObserveSubTopOffer(clientIP string, nodeID, inboundID, port int, protocol string, isp ISPInfo, now time.Time) {
+	if clientIP == "" || inboundID <= 0 {
+		return
+	}
+	ts := now.Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.subTopOffers) > 4096 {
+		cutoff := ts - 300
+		for k, v := range s.subTopOffers {
+			if v.offeredAt < cutoff {
+				delete(s.subTopOffers, k)
+			}
+		}
+	}
+	s.subTopOffers[clientIP] = subTopOffer{
+		nodeID:    nodeID,
+		inboundID: inboundID,
+		port:      port,
+		protocol:  protocol,
+		isp:       isp,
+		offeredAt: ts,
+	}
+}
+
+// CheckSubBypass checks whether clientIP recently fetched a subscription whose
+// #1 config was skipped in favor of a different inbound within 5 minutes.
+// Marks the offer consumed on first match so each fetch is scored at most once.
+func (s *EventStore) CheckSubBypass(clientIP string, connectedNodeID, connectedInboundID int, now time.Time) *SubBypassEvent {
+	if clientIP == "" || connectedInboundID <= 0 {
+		return nil
+	}
+	ts := now.Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	offer, ok := s.subTopOffers[clientIP]
+	if !ok || offer.consumed || ts-offer.offeredAt > 300 || ts < offer.offeredAt {
+		return nil
+	}
+	offer.consumed = true
+	s.subTopOffers[clientIP] = offer
+	if offer.nodeID == connectedNodeID && offer.inboundID == connectedInboundID {
+		return nil
+	}
+	return &SubBypassEvent{
+		BypassedNodeID:    offer.nodeID,
+		BypassedInboundID: offer.inboundID,
+		BypassedPort:      offer.port,
+		BypassedProtocol:  offer.protocol,
+		ISP:               offer.isp,
+	}
 }
 
 // Query returns up to limit recent events matching the optional filters

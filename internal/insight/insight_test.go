@@ -117,3 +117,38 @@ func TestCleanISPNameAndEffectiveRankScore(t *testing.T) {
 		t.Fatalf("expected proven (%.2f) > tiny (%.2f)", proven, tiny)
 	}
 }
+
+func TestAppBulkProbeAndSubBypassAndProvinceNorm(t *testing.T) {
+	// 1. App bulk ping test (>=3 distinct inbounds within 10s) must NOT emit Switch-Away.
+	tr := NewSwitchAwayTracker(35 * time.Second)
+	t0 := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	mci := knownASNs[197207]
+	_ = tr.Observe("ip:1.2.3.4", 1, 443, mci, t0)
+	_ = tr.Observe("ip:1.2.3.4", 2, 2083, mci, t0.Add(2*time.Second))
+	if ev := tr.Observe("ip:1.2.3.4", 3, 2087, mci, t0.Add(4*time.Second)); ev != nil {
+		t.Fatalf("expected app bulk probe (>=3 inbounds in 10s) to suppress Switch-Away, got %+v", ev)
+	}
+
+	// 2. Sub-Bypass detects skipping #1 offered inbound within 5m.
+	st := NewEventStore()
+	st.ObserveSubTopOffer("5.115.10.20", 0, 10, 443, "hysteria", mci, t0)
+	bp := st.CheckSubBypass("5.115.10.20", 0, 11, t0.Add(60*time.Second))
+	if bp == nil || bp.BypassedInboundID != 10 {
+		t.Fatalf("expected SubBypassEvent for inbound 10, got %+v", bp)
+	}
+	// Second check must be consumed (nil).
+	if bp2 := st.CheckSubBypass("5.115.10.20", 0, 12, t0.Add(90*time.Second)); bp2 != nil {
+		t.Fatalf("expected consumed SubBypass offer to return nil, got %+v", bp2)
+	}
+
+	// 3. Diacritic province normalization collapses Ostān-e Tehrān -> Tehran / تهران.
+	if got := NormalizeProvince("Ostān-e Tehrān"); got != "Tehran" {
+		t.Fatalf("NormalizeProvince(Ostān-e Tehrān) = %q, want Tehran", got)
+	}
+	if got := IranProvinceFa("Ostān-e Tehrān"); got != "تهران" {
+		t.Fatalf("IranProvinceFa(Ostān-e Tehrān) = %q, want تهران", got)
+	}
+	if info, ok := CanonicalISP(34369); !ok || info.Name != "Shatel Mobile" {
+		t.Fatalf("expected CanonicalISP(34369) Shatel Mobile, got ok=%v info=%+v", ok, info)
+	}
+}

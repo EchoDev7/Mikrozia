@@ -100,6 +100,7 @@ function signalColor(sig: string): string {
     case 'throttled':
     case 'switch_away':
     case 'sub_retry':
+    case 'sub_bypass':
       return 'orange';
     case 'unreplied':
     case 'early_drop':

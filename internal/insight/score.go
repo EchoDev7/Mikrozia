@@ -131,15 +131,23 @@ type SwitchAwayEvent struct {
 	ISP                ISPInfo
 }
 
-type clientLastInbound struct {
+type probeTouch struct {
 	inboundID int
-	port      int
-	isp       ISPInfo
 	seenAt    time.Time
 }
 
+type clientLastInbound struct {
+	inboundID    int
+	port         int
+	isp          ISPInfo
+	seenAt       time.Time
+	recentProbes []probeTouch
+}
+
 // SwitchAwayTracker detects when a client switches from inbound A to inbound B
-// within Window (default 35s), signaling dissatisfaction/stalling on inbound A.
+// within Window (default 35s), signaling dissatisfaction/stalling on inbound A,
+// while filtering out automated VPN client bulk ping/URL-tests (>= 3 distinct
+// inbounds touched within 10 seconds).
 type SwitchAwayTracker struct {
 	mu     sync.Mutex
 	window time.Duration
@@ -158,7 +166,8 @@ func NewSwitchAwayTracker(window time.Duration) *SwitchAwayTracker {
 
 // Observe records that clientKey (e.g. email or client IP) is currently active
 // on (inboundID, port) from isp. If the same client was seen on a different
-// inbound within the window, it returns a SwitchAwayEvent for the abandoned inbound.
+// inbound within the window (and is not running an automated multi-inbound app
+// ping/URL-test burst), it returns a SwitchAwayEvent for the abandoned inbound.
 func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp ISPInfo, now time.Time) *SwitchAwayEvent {
 	if clientKey == "" || inboundID <= 0 {
 		return nil
@@ -166,8 +175,25 @@ func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp I
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	prev, hadPrev := t.last[clientKey]
+
+	// Maintain a rolling 10-second window of distinct inbounds touched by this
+	// client to detect automated app bulk-ping / URL-test bursts (>= 3 inbounds).
+	probeCutoff := now.Add(-10 * time.Second)
+	probes := make([]probeTouch, 0, len(prev.recentProbes)+1)
+	distinct := make(map[int]struct{}, 4)
+	for _, p := range prev.recentProbes {
+		if !p.seenAt.Before(probeCutoff) {
+			probes = append(probes, p)
+			distinct[p.inboundID] = struct{}{}
+		}
+	}
+	probes = append(probes, probeTouch{inboundID: inboundID, seenAt: now})
+	distinct[inboundID] = struct{}{}
+	isAppBulkProbe := len(distinct) >= 3
+
 	var ev *SwitchAwayEvent
-	if prev, ok := t.last[clientKey]; ok {
+	if hadPrev && !isAppBulkProbe {
 		if prev.inboundID != inboundID && now.Sub(prev.seenAt) <= t.window && now.Sub(prev.seenAt) >= 0 {
 			ev = &SwitchAwayEvent{
 				AbandonedInboundID: prev.inboundID,
@@ -178,10 +204,11 @@ func (t *SwitchAwayTracker) Observe(clientKey string, inboundID, port int, isp I
 		}
 	}
 	t.last[clientKey] = clientLastInbound{
-		inboundID: inboundID,
-		port:      port,
-		isp:       isp,
-		seenAt:    now,
+		inboundID:    inboundID,
+		port:         port,
+		isp:          isp,
+		seenAt:       now,
+		recentProbes: probes,
 	}
 
 	// Keep memory bounded.

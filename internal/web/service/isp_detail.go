@@ -824,6 +824,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		if prov == "" && r.ClientIp != "" {
 			prov = geoResolver.Lookup(r.ClientIp).Province
 		}
+		prov = insight.NormalizeProvince(prov)
 
 		ispName := insight.CleanISPName(r.IspName)
 		ispLabelFa := r.IspName

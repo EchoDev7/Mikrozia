@@ -414,6 +414,27 @@ func (r *Remote) ExportIspHealthBuckets(ctx context.Context, hours int) ([]model
 	return buckets, nil
 }
 
+// ExportIspHealthEvents fetches recent local per-user/IP connection telemetry
+// events from this remote node so the Master panel's Cell Detail modals and
+// User Lookup display live remote-node sessions alongside local sessions.
+func (r *Remote) ExportIspHealthEvents(ctx context.Context, hours, limit int) ([]model.IspHealthEvent, error) {
+	if hours <= 0 {
+		hours = 24
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 300
+	}
+	env, err := r.do(ctx, http.MethodGet, fmt.Sprintf("panel/api/insight/node-events?hours=%d&limit=%d", hours, limit), nil)
+	if err != nil {
+		return nil, err
+	}
+	var events []model.IspHealthEvent
+	if err := json.Unmarshal(env.Obj, &events); err != nil {
+		return nil, fmt.Errorf("decode isp health events: %w", err)
+	}
+	return events, nil
+}
+
 func (r *Remote) refreshRemoteIDs(ctx context.Context) error {
 	env, err := r.do(ctx, http.MethodGet, "panel/api/inbounds/list", nil)
 	if err != nil {

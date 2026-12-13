@@ -290,13 +290,49 @@ func fetchGeoIPFromIPAPICo(p24, ipStr string) (GeoInfo, bool) {
 	return buildGeoInfo(p24, payload.CountryCode, payload.Region, payload.City)
 }
 
+var diacriticReplacer = strings.NewReplacer(
+	"ā", "a", "á", "a", "à", "a", "â", "a",
+	"ī", "i", "í", "i", "ì", "i", "î", "i",
+	"ū", "u", "ú", "u", "ù", "u", "û", "u",
+	"ē", "e", "é", "e", "è", "e", "ê", "e",
+	"ō", "o", "ó", "o", "ò", "o", "ô", "o",
+	"š", "s", "ž", "z",
+)
+
+func normalizeProvinceKey(region string) string {
+	key := diacriticReplacer.Replace(strings.ToLower(strings.TrimSpace(region)))
+	key = strings.ReplaceAll(key, "-", " ")
+	key = strings.TrimPrefix(key, "ostan e ")
+	key = strings.TrimPrefix(key, "ostan ")
+	key = strings.ReplaceAll(key, " province", "")
+	key = strings.ReplaceAll(key, " ostan", "")
+	return strings.TrimSpace(key)
+}
+
+// NormalizeProvince collapses variant spellings (e.g. "Ostān-e Tehrān",
+// "Tehran Province") into a single canonical province name so rows do not
+// show duplicate province chips.
+func NormalizeProvince(region string) string {
+	trimmed := strings.TrimSpace(region)
+	if trimmed == "" {
+		return ""
+	}
+	key := normalizeProvinceKey(trimmed)
+	if canon, ok := iranProvincesEn[key]; ok {
+		return canon
+	}
+	for k, canon := range iranProvincesEn {
+		if strings.Contains(key, k) {
+			return canon
+		}
+	}
+	return trimmed
+}
+
 // IranProvinceFa maps English GeoIP region names to canonical Persian names
 // for all 31 Iranian provinces.
 func IranProvinceFa(region string) string {
-	key := strings.ToLower(strings.TrimSpace(region))
-	key = strings.ReplaceAll(key, " province", "")
-	key = strings.ReplaceAll(key, " ostan", "")
-	key = strings.ReplaceAll(key, "-", " ")
+	key := normalizeProvinceKey(region)
 	if fa, ok := iranProvincesFa[key]; ok {
 		return fa
 	}
@@ -306,6 +342,43 @@ func IranProvinceFa(region string) string {
 		}
 	}
 	return ""
+}
+
+var iranProvincesEn = map[string]string{
+	"tehran":                    "Tehran",
+	"isfahan":                   "Isfahan",
+	"esfahan":                   "Isfahan",
+	"fars":                      "Fars",
+	"razavi khorasan":           "Razavi Khorasan",
+	"khorasan e razavi":         "Razavi Khorasan",
+	"east azerbaijan":           "East Azerbaijan",
+	"west azerbaijan":           "West Azerbaijan",
+	"alborz":                    "Alborz",
+	"khuzestan":                 "Khuzestan",
+	"mazandaran":                "Mazandaran",
+	"gilan":                     "Gilan",
+	"qom":                       "Qom",
+	"kerman":                    "Kerman",
+	"yazd":                      "Yazd",
+	"hamadan":                   "Hamadan",
+	"hamedan":                   "Hamadan",
+	"kermanshah":                "Kermanshah",
+	"lorestan":                  "Lorestan",
+	"golestan":                  "Golestan",
+	"ardabil":                   "Ardabil",
+	"kurdistan":                 "Kurdistan",
+	"hormozgan":                 "Hormozgan",
+	"sistan and baluchestan":    "Sistan and Baluchestan",
+	"bushehr":                   "Bushehr",
+	"zanjan":                    "Zanjan",
+	"qazvin":                    "Qazvin",
+	"markazi":                   "Markazi",
+	"semnan":                    "Semnan",
+	"chaharmahal and bakhtiari": "Chaharmahal and Bakhtiari",
+	"kohgiluyeh":                "Kohgiluyeh and Boyer-Ahmad",
+	"ilam":                      "Ilam",
+	"north khorasan":            "North Khorasan",
+	"south khorasan":            "South Khorasan",
 }
 
 var iranProvincesFa = map[string]string{
