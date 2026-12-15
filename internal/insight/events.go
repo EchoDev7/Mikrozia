@@ -60,6 +60,7 @@ type EventStore struct {
 	subFetchHist map[string][]int64     // key: "ip|subId" -> recent unix timestamps
 	subTopOffers map[string]subTopOffer // key: clientIP -> latest #1 offered inbound
 	ipAppMap     map[string]string      // key: clientIP -> latest detected User-Agent app
+	emailAppMap  map[string]string      // key: lowercase email -> latest detected User-Agent app
 	onPersist    func(ConnectionEvent)
 	hydrated     bool
 }
@@ -96,8 +97,13 @@ func (s *EventStore) HydrateOnce(loader func() []ConnectionEvent) {
 		s.events = s.events[len(s.events)-maxEventBufferSize:]
 	}
 	for _, ev := range loaded {
-		if ev.ClientApp != "" && ev.ClientIP != "" {
-			s.ipAppMap[ev.ClientIP] = ev.ClientApp
+		if ev.ClientApp != "" {
+			if ev.ClientIP != "" {
+				s.ipAppMap[ev.ClientIP] = ev.ClientApp
+			}
+			if ev.ClientEmail != "" {
+				s.emailAppMap[toLowerASCII(ev.ClientEmail)] = ev.ClientApp
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -134,6 +140,7 @@ func NewEventStore() *EventStore {
 		subFetchHist: make(map[string][]int64),
 		subTopOffers: make(map[string]subTopOffer),
 		ipAppMap:     make(map[string]string),
+		emailAppMap:  make(map[string]string),
 	}
 }
 
@@ -144,9 +151,23 @@ func (s *EventStore) Record(ev ConnectionEvent) {
 		ev.Timestamp = time.Now().Unix()
 	}
 	s.mu.Lock()
-	if ev.ClientApp == "" && ev.ClientIP != "" {
-		if app, ok := s.ipAppMap[ev.ClientIP]; ok {
-			ev.ClientApp = app
+	if ev.ClientApp == "" {
+		if ev.ClientIP != "" {
+			if app, ok := s.ipAppMap[ev.ClientIP]; ok {
+				ev.ClientApp = app
+			}
+		}
+		if ev.ClientApp == "" && ev.ClientEmail != "" {
+			if app, ok := s.emailAppMap[toLowerASCII(ev.ClientEmail)]; ok {
+				ev.ClientApp = app
+			}
+		}
+	} else {
+		if ev.ClientIP != "" {
+			s.ipAppMap[ev.ClientIP] = ev.ClientApp
+		}
+		if ev.ClientEmail != "" {
+			s.emailAppMap[toLowerASCII(ev.ClientEmail)] = ev.ClientApp
 		}
 	}
 
@@ -248,6 +269,48 @@ func (s *EventStore) LookupClientApp(clientIP string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.ipAppMap[clientIP]
+}
+
+// RecordClientApp associates a detected VPN app (parsed from userAgent) with
+// both clientEmail and clientIP so app attribution survives mobile CGNAT IP
+// changes and enriches remote-node (e.g. Sweden) sessions synced back to Master.
+func (s *EventStore) RecordClientApp(email, clientIP, userAgent string) string {
+	app := ParseClientApp(userAgent)
+	if app == "" {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if clientIP != "" {
+		if len(s.ipAppMap) > 5000 {
+			s.ipAppMap = make(map[string]string, 256)
+		}
+		s.ipAppMap[clientIP] = app
+	}
+	if email != "" {
+		if len(s.emailAppMap) > 5000 {
+			s.emailAppMap = make(map[string]string, 256)
+		}
+		s.emailAppMap[toLowerASCII(email)] = app
+	}
+	return app
+}
+
+// LookupClientAppForUser returns the most recently observed VPN app name for
+// clientIP, falling back to email-level attribution when IP changes or traffic
+// arrives via a remote node.
+func (s *EventStore) LookupClientAppForUser(email, clientIP string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if clientIP != "" {
+		if app := s.ipAppMap[clientIP]; app != "" {
+			return app
+		}
+	}
+	if email != "" {
+		return s.emailAppMap[toLowerASCII(email)]
+	}
+	return ""
 }
 
 // ObserveSubTopOffer records the #1 top-ranked inbound delivered to clientIP
@@ -360,10 +423,12 @@ func ParseClientApp(ua string) string {
 		{"happ", "Happ"},
 		{"v2rayng", "v2rayNG"},
 		{"v2rayn", "v2rayN"},
+		{"v2raytun", "v2RayTun"},
 		{"streisand", "Streisand"},
 		{"shadowrocket", "Shadowrocket"},
 		{"hiddify", "Hiddify"},
 		{"karing", "Karing"},
+		{"flclash", "FlClash"},
 		{"nekobox", "NekoBox"},
 		{"nekoray", "NekoRay"},
 		{"clash-verge", "Clash Verge"},
@@ -377,6 +442,13 @@ func ParseClientApp(ua string) string {
 		{"foxy", "FoXray"},
 		{"foxray", "FoXray"},
 		{"fair", "FairVPN"},
+		{"incy", "Incy"},
+		{"amnezia", "AmneziaVPN"},
+		{"wireguard", "WireGuard"},
+		{"napsternetv", "NapsternetV"},
+		{"npv", "NPV Tunnel"},
+		{"mahsang", "MahsaNG"},
+		{"quantumult", "Quantumult X"},
 		{"loon", "Loon"},
 		{"stash", "Stash"},
 		{"surge", "Surge"},

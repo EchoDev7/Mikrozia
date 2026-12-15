@@ -1,12 +1,12 @@
 ---
 title: ISP Health & Mikrozia Insight
-description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.6-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
+description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.7-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
 icon: Radar
 ---
 
 # Chapter 8: ISP Health & Mikrozia Insight
 
-**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.6-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
+**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.7-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
 
 <Callout type="info">
   **Zero RouterOS Firewall Changes:** `Mikrozia Insight` reads MikroTik `Conntrack` strictly **read-only** over a single persistent `RouterOS API` session and never creates or modifies RouterOS firewall or NAT rules.
@@ -34,14 +34,15 @@ The Health Matrix is an interactive **ISP (rows) × Inbound (columns)** heatmap 
 - **6h-vs-24h Trend Delta (`▲ +N` / `▼ -N`):** Each cell compares its **last 6 hours** against its full-window baseline (24h / 7d) so you spot gradual degradation with an amber/red arrow before a path becomes completely blocked.
 - **2-Axis Freeze Panes & Fullscreen:** Column headers and the sticky ISP column stay locked while scrolling horizontally or vertically; **Fullscreen** expands the matrix edge-to-edge.
 - **Automatic Scanner Filtering (`Show scanners`):** Unauthenticated internet port-scanners are hidden by default so Matrix, Blueprints, and Alerts stay focused on verified subscribers (while preserving Master ↔ Remote Node relay paths).
-- **Quick Filters:** Time window (`1h` / `6h` / `24h` / `7d`), transport (`All` / `TCP` / `UDP`), country filter, **Node filter**, **Region/Province filter**, **ISP search**, and **Hide empty columns**.
+- **Client Apps — Usage & Stability:** Global comparison strip across all monitored nodes and ISPs showing each detected VPN client app's user share (`%`), sample volume, stability score (`0–100`), **`Most Used`** / **`Most Stable`** badges, and 1-click app filtering alongside the searchable **`All Apps`** dropdown.
+- **Quick Filters:** Time window (`1h` / `6h` / `24h` / `7d`), transport (`All` / `TCP` / `UDP`), country filter, **Node filter**, **Region/Province filter**, **Client App filter**, **ISP / region / app search**, **Hide VPS / datacenters**, and **Hide empty columns**.
 - **Cell Detail Modal (Click Any Cell):** Opens the hourly trend chart, pass/unreplied/early-drop ratios, observed traffic volume, and the **24h Users, IPs, Region, Client App & Signals** drill-down table.
 
 ---
 
 ## 3. Per-User Health Lookup (`User Lookup`)
 
-Click **`User Lookup`** in the Insight automation bar and enter any subscriber username (for example, `Alice` or `Mehdi`) to immediately inspect:
+Click **`User Lookup`** in the Insight automation bar and enter any subscriber username or email to immediately inspect:
 
 1. Which **ISP (`ASN`)** and **region/province** the subscriber is connecting from.
 2. Which **client apps** and **public IPs** they have used.

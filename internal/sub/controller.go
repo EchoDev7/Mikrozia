@@ -643,10 +643,25 @@ func (a *SUBController) recordSubscriptionFetch(c *gin.Context) {
 		logger.Warning("Failed to record subscription fetch:", err)
 	}
 	clientIP := strings.TrimSpace(c.ClientIP())
+	ua := c.Request.UserAgent()
+	evStore := insight.DefaultEventStore()
+	// Associate detected client app with every subscriber email sharing subId so
+	// app attribution survives mobile IP rotation and enriches remote-node events.
+	if subId != "" && ua != "" {
+		if db := database.GetDB(); db != nil {
+			var emails []string
+			_ = db.Table("clients").Where("sub_id = ?", subId).Pluck("email", &emails).Error
+			for _, em := range emails {
+				if em = strings.TrimSpace(em); em != "" {
+					evStore.RecordClientApp(em, clientIP, ua)
+				}
+			}
+		}
+	}
 	if clientIP != "" {
 		isp := insight.DefaultResolver().Lookup(clientIP)
 		if isp.LineType != "private" {
-			insight.DefaultEventStore().ObserveSubFetch(clientIP, subId, c.Request.UserAgent(), isp, time.Now())
+			evStore.ObserveSubFetch(clientIP, subId, ua, isp, time.Now())
 		}
 	}
 }

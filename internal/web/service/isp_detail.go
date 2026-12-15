@@ -96,6 +96,24 @@ func ensureEventStorePersistence() {
 				Bytes:       r.Bytes,
 			})
 		}
+		// Also seed email->app cache once from persisted client_hwids user_agent
+		// records so app names survive container restarts and enrich remote sessions.
+		var hwidApps []struct {
+			Email     string
+			UserAgent string
+		}
+		_ = db.Table("client_hwids").
+			Select("clients.email AS email, client_hwids.user_agent AS user_agent").
+			Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
+			Where("client_hwids.user_agent != ''").
+			Order("client_hwids.last_seen ASC").
+			Limit(2000).
+			Scan(&hwidApps).Error
+		for _, ha := range hwidApps {
+			if em := strings.TrimSpace(ha.Email); em != "" && ha.UserAgent != "" {
+				store.RecordClientApp(em, "", ha.UserAgent)
+			}
+		}
 		return out
 	})
 	geo.HydrateOnce(func() []insight.GeoInfo {
@@ -239,6 +257,9 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 	hourly := make([]IspHourlyPoint, 0, len(hourKeys))
 	for _, hk := range hourKeys {
 		a := byHour[hk]
+		if a.samples <= 0 {
+			continue
+		}
 		sc := insight.ComputeScore(insight.MetricsInput{
 			Samples:          a.samples,
 			HealthySamples:   a.healthy,
@@ -291,6 +312,11 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 		}
 		if cellEvents[i].Province != "" {
 			cellEvents[i].Province = insight.NormalizeProvince(cellEvents[i].Province)
+		}
+		if cellEvents[i].ClientApp == "" {
+			if app := store.LookupClientAppForUser(cellEvents[i].ClientEmail, cellEvents[i].ClientIP); app != "" {
+				cellEvents[i].ClientApp = app
+			}
 		}
 	}
 
@@ -1115,6 +1141,41 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 			ib.LastSeen = loSec
 		}
 	}
+	// Enrich clientApps from EventStore email->app cache and persisted HWID records
+	// so users on remote nodes or after mobile IP rotation still show their app name.
+	evStore := insight.DefaultEventStore()
+	var hwidRows []struct {
+		Email     string
+		UserAgent string
+	}
+	_ = db.Table("client_hwids").
+		Select("clients.email AS email, client_hwids.user_agent AS user_agent").
+		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
+		Where("LOWER(clients.email) LIKE ? AND client_hwids.user_agent != ''", like).
+		Limit(200).
+		Scan(&hwidRows).Error
+	for _, hr := range hwidRows {
+		if em := strings.TrimSpace(hr.Email); em != "" {
+			if app := insight.ParseClientApp(hr.UserAgent); app != "" {
+				a := getAcc(em)
+				a.apps[app] = struct{}{}
+				evStore.RecordClientApp(em, "", hr.UserAgent)
+			}
+		}
+	}
+	for email, a := range byEmail {
+		if app := evStore.LookupClientAppForUser(email, ""); app != "" {
+			a.apps[app] = struct{}{}
+		}
+		for i := range a.recentEvs {
+			if a.recentEvs[i].ClientApp == "" {
+				if app := evStore.LookupClientAppForUser(email, a.recentEvs[i].ClientIP); app != "" {
+					a.recentEvs[i].ClientApp = app
+				}
+			}
+		}
+	}
+
 	// Ensure totalBytes reflects at least the sum of observed per-inbound traffic.
 	for _, a := range byEmail {
 		var ibSum int64

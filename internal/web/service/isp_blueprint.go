@@ -460,14 +460,20 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		}
 		spec.Remark = fmt.Sprintf("%s-%s-%d", prefix, strings.ToUpper(spec.Protocol), spec.Port)
 
+		stackParts := []string{strings.ToUpper(spec.Protocol), strings.ToUpper(spec.Transport)}
+		if sec := strings.ToUpper(strings.TrimSpace(spec.Security)); sec != "" && sec != "NONE" {
+			stackParts = append(stackParts, sec)
+		}
+		stackLabel := strings.Join(stackParts, " / ")
+
 		reasonsEn := []string{
 			fmt.Sprintf(
 				"Highest empirical score: %d/100 (%d%% pass rate across %d samples on %s).",
 				best.sc.Score, int(best.sc.PassRate), best.agg.samples, spec.NodeName,
 			),
 			fmt.Sprintf(
-				"Winning stack: %s / %s / %s on port %d/%s (Conntrack unreplied: %.1f%%, Switch-Aways: %d).",
-				strings.ToUpper(spec.Protocol), strings.ToUpper(spec.Transport), strings.ToUpper(spec.Security),
+				"Winning stack: %s on port %d/%s (Conntrack unreplied: %.1f%%, Switch-Aways: %d).",
+				stackLabel,
 				spec.Port, strings.ToUpper(spec.NetProto), best.sc.UnrepliedRate, best.agg.switchAway,
 			),
 		}
@@ -477,8 +483,8 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 				best.sc.Score, int(best.sc.PassRate), best.agg.samples, spec.NodeName,
 			),
 			fmt.Sprintf(
-				"ترکیب برنده: \u2066%s / %s / %s\u2069 روی پورت \u2066%d/%s\u2069 (بی\u200cپاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
-				strings.ToUpper(spec.Protocol), strings.ToUpper(spec.Transport), strings.ToUpper(spec.Security),
+				"ترکیب برنده: \u2066%s\u2069 روی پورت \u2066%d/%s\u2069 (بی\u200cپاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
+				stackLabel,
 				spec.Port, strings.ToUpper(spec.NetProto), best.sc.UnrepliedRate, best.agg.switchAway,
 			),
 		}

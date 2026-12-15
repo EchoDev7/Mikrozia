@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"sort"
 	"strconv"
@@ -77,6 +78,7 @@ type IspHealthRow struct {
 	BestScore     int                      `json:"bestScore"`
 	Provinces     []string                 `json:"provinces,omitempty"`
 	ProvincesFa   []string                 `json:"provincesFa,omitempty"`
+	ClientApps    []string                 `json:"clientApps,omitempty"`
 	Cells         map[string]IspHealthCell `json:"cells"`
 }
 
@@ -97,12 +99,30 @@ type IspHealthSummary struct {
 	LastCollectedAt    int64 `json:"lastCollectedAt"`
 }
 
+// IspClientAppStat summarizes global adoption and connection stability for one
+// detected VPN client application across all monitored nodes and ISPs.
+type IspClientAppStat struct {
+	App         string               `json:"app"`
+	UniqueUsers int                  `json:"uniqueUsers"`
+	SharePct    float64              `json:"sharePct"`
+	Samples     int                  `json:"samples"`
+	Healthy     int                  `json:"healthy"`
+	Issues      int                  `json:"issues"`
+	SwitchAways int                  `json:"switchAways"`
+	Score       int                  `json:"score"`
+	PassRate    float64              `json:"passRate"`
+	Status      insight.HealthStatus `json:"status"`
+	MostUsed    bool                 `json:"mostUsed,omitempty"`
+	MostStable  bool                 `json:"mostStable,omitempty"`
+}
+
 // IspHealthMatrixResponse is returned by GET /panel/api/insight/matrix.
 type IspHealthMatrixResponse struct {
-	Summary        IspHealthSummary  `json:"summary"`
-	Columns        []IspHealthColumn `json:"columns"`
-	Rows           []IspHealthRow    `json:"rows"`
-	HourlyTimeline []IspHourlyPoint  `json:"hourlyTimeline,omitempty"`
+	Summary        IspHealthSummary   `json:"summary"`
+	Columns        []IspHealthColumn  `json:"columns"`
+	Rows           []IspHealthRow     `json:"rows"`
+	HourlyTimeline []IspHourlyPoint   `json:"hourlyTimeline,omitempty"`
+	AppStats       []IspClientAppStat `json:"appStats,omitempty"`
 }
 
 // IspHealthCollectResult is returned by POST /panel/api/insight/collect.
@@ -1008,40 +1028,55 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 	hasVerified := len(verifiedASNs) > 0 || len(verifiedNames) > 0
 	hiddenScannerSet := make(map[string]struct{})
 
-	// Build province list per ISP from persisted 24h subscriber events,
-	// dynamically resolving any missing province via the cached /24 GeoIP
-	// resolver for verified subscriber IPs (covers pre-v2.16.2 rows too).
+	// Build province & client-app lists per ISP from persisted 24h subscriber
+	// events, dynamically resolving any missing province via the cached /24 GeoIP
+	// resolver and missing client apps via EventStore email/IP attribution.
 	provincesByISP := make(map[string]map[string]struct{})
+	appsByISP := make(map[string]map[string]struct{})
 	var evProvRows []struct {
-		Asn      int
-		IspName  string
-		Province string
-		ClientIp string
+		Asn         int
+		IspName     string
+		Province    string
+		ClientIp    string
+		ClientApp   string
+		ClientEmail string
 	}
 	_ = db.Model(&model.IspHealthEvent{}).
-		Select("DISTINCT asn, isp_name, province, client_ip").
+		Select("DISTINCT asn, isp_name, province, client_ip, client_app, client_email").
 		Where("timestamp >= ?", time.Now().Add(-24*time.Hour).Unix()).
-		Limit(1000).
+		Limit(2000).
 		Scan(&evProvRows).Error
 	geoResolver := insight.DefaultGeoResolver()
+	evStore := insight.DefaultEventStore()
 	for _, r := range evProvRows {
-		prov := strings.TrimSpace(r.Province)
-		if prov == "" && r.ClientIp != "" && (!hasVerified || isVerifiedSubscriberISP(r.Asn, r.IspName, verifiedASNs, verifiedNames)) {
-			prov = geoResolver.Lookup(r.ClientIp).Province
-		}
-		if prov == "" {
-			continue
-		}
-		prov = insight.NormalizeProvince(prov)
 		evName := insight.CleanISPName(r.IspName)
 		if canon, ok := insight.CanonicalISP(r.Asn); ok {
 			evName = canon.Name
 		}
 		rk := fmt.Sprintf("%d:%s", r.Asn, evName)
-		if provincesByISP[rk] == nil {
-			provincesByISP[rk] = make(map[string]struct{})
+
+		prov := strings.TrimSpace(r.Province)
+		if prov == "" && r.ClientIp != "" && (!hasVerified || isVerifiedSubscriberISP(r.Asn, r.IspName, verifiedASNs, verifiedNames)) {
+			prov = geoResolver.Lookup(r.ClientIp).Province
 		}
-		provincesByISP[rk][prov] = struct{}{}
+		if prov != "" {
+			prov = insight.NormalizeProvince(prov)
+			if provincesByISP[rk] == nil {
+				provincesByISP[rk] = make(map[string]struct{})
+			}
+			provincesByISP[rk][prov] = struct{}{}
+		}
+
+		app := strings.TrimSpace(r.ClientApp)
+		if app == "" {
+			app = evStore.LookupClientAppForUser(r.ClientEmail, r.ClientIp)
+		}
+		if app != "" {
+			if appsByISP[rk] == nil {
+				appsByISP[rk] = make(map[string]struct{})
+			}
+			appsByISP[rk][app] = struct{}{}
+		}
 	}
 
 	// Hourly overall health timeline across visible buckets.
@@ -1388,6 +1423,14 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 				}
 			}
 		}
+		var clientApps []string
+		if aset := appsByISP[rowKey]; len(aset) > 0 {
+			clientApps = make([]string, 0, len(aset))
+			for app := range aset {
+				clientApps = append(clientApps, app)
+			}
+			sort.Strings(clientApps)
+		}
 		rows = append(rows, IspHealthRow{
 			Key:           rowKey,
 			Asn:           ra.asn,
@@ -1400,6 +1443,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			BestScore:     bestScore,
 			Provinces:     provs,
 			ProvincesFa:   provsFa,
+			ClientApps:    clientApps,
 			Cells:         cells,
 		})
 	}
@@ -1444,7 +1488,164 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		Columns:        columns,
 		Rows:           rows,
 		HourlyTimeline: timeline,
+		AppStats:       computeClientAppStats(db, evStore, hours),
 	}, nil
+}
+
+// computeClientAppStats aggregates global client-app adoption (unique users &
+// share %) and connection stability (composite health score & pass rate) across
+// all monitored nodes and ISPs worldwide.
+func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) []IspClientAppStat {
+	if db == nil {
+		return nil
+	}
+	evHours := hours
+	if evHours <= 0 || evHours > 24 {
+		evHours = 24
+	}
+	cutoff := time.Now().Add(-time.Duration(evHours) * time.Hour).Unix()
+	var rows []struct {
+		ClientApp   string
+		ClientEmail string
+		ClientIp    string
+		Signal      string
+		Cnt         int
+	}
+	if err := db.Model(&model.IspHealthEvent{}).
+		Select("client_app, client_email, client_ip, signal, COUNT(*) AS cnt").
+		Where("timestamp >= ?", cutoff).
+		Group("client_app, client_email, client_ip, signal").
+		Scan(&rows).Error; err != nil || len(rows) == 0 {
+		return nil
+	}
+
+	type appAcc struct {
+		app        string
+		users      map[string]struct{}
+		samples    int
+		healthy    int
+		unreplied  int
+		earlyDrop  int
+		switchAway int
+		issues     int
+	}
+	byApp := make(map[string]*appAcc)
+	for _, r := range rows {
+		app := strings.TrimSpace(r.ClientApp)
+		if app == "" && evStore != nil {
+			app = evStore.LookupClientAppForUser(r.ClientEmail, r.ClientIp)
+		}
+		if app == "" {
+			continue
+		}
+		a := byApp[app]
+		if a == nil {
+			a = &appAcc{
+				app:   app,
+				users: make(map[string]struct{}),
+			}
+			byApp[app] = a
+		}
+		userKey := strings.ToLower(strings.TrimSpace(r.ClientEmail))
+		if userKey == "" {
+			userKey = strings.TrimSpace(r.ClientIp)
+		}
+		if userKey != "" {
+			a.users[userKey] = struct{}{}
+		}
+		switch r.Signal {
+		case "healthy":
+			a.samples += r.Cnt
+			a.healthy += r.Cnt
+		case "unreplied":
+			a.samples += r.Cnt
+			a.unreplied += r.Cnt
+			a.issues += r.Cnt
+		case "early_drop", "throttled":
+			a.samples += r.Cnt
+			a.earlyDrop += r.Cnt
+			a.issues += r.Cnt
+		case "switch_away", "sub_retry", "sub_bypass":
+			a.switchAway += r.Cnt
+			a.issues += r.Cnt
+		default:
+			a.samples += r.Cnt
+			a.issues += r.Cnt
+		}
+	}
+	if len(byApp) == 0 {
+		return nil
+	}
+
+	totalUserMentions := 0
+	totalSamples := 0
+	out := make([]IspClientAppStat, 0, len(byApp))
+	for _, a := range byApp {
+		sc := insight.ComputeScore(insight.MetricsInput{
+			Samples:          a.samples,
+			HealthySamples:   a.healthy,
+			UnrepliedSamples: a.unreplied,
+			EarlyDropSamples: a.earlyDrop,
+			SwitchAwayCount:  a.switchAway,
+		})
+		uCount := len(a.users)
+		totalUserMentions += uCount
+		totalSamples += a.samples
+		out = append(out, IspClientAppStat{
+			App:         a.app,
+			UniqueUsers: uCount,
+			Samples:     a.samples,
+			Healthy:     a.healthy,
+			Issues:      a.issues,
+			SwitchAways: a.switchAway,
+			Score:       sc.Score,
+			PassRate:    sc.PassRate,
+			Status:      sc.Status,
+		})
+	}
+
+	for i := range out {
+		if totalUserMentions > 0 {
+			out[i].SharePct = math.Round((float64(out[i].UniqueUsers)/float64(totalUserMentions))*1000) / 10
+		} else if totalSamples > 0 {
+			out[i].SharePct = math.Round((float64(out[i].Samples)/float64(totalSamples))*1000) / 10
+		}
+	}
+
+	// Sort primarily by adoption (unique users, then sample volume), then stability.
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].UniqueUsers != out[j].UniqueUsers {
+			return out[i].UniqueUsers > out[j].UniqueUsers
+		}
+		if out[i].Samples != out[j].Samples {
+			return out[i].Samples > out[j].Samples
+		}
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].App < out[j].App
+	})
+
+	if len(out) > 0 {
+		out[0].MostUsed = true
+	}
+	// Mark the most stable proven app (highest Bayesian effective rank score).
+	bestStableIdx := -1
+	bestRank := -1.0
+	for i := range out {
+		if out[i].Status == insight.StatusInsufficient || out[i].Samples < 3 {
+			continue
+		}
+		rank := insight.EffectiveRankScore(out[i].Score, out[i].Samples)
+		if bestStableIdx == -1 || rank > bestRank || (rank == bestRank && out[i].Samples > out[bestStableIdx].Samples) {
+			bestStableIdx = i
+			bestRank = rank
+		}
+	}
+	if bestStableIdx >= 0 {
+		out[bestStableIdx].MostStable = true
+	}
+	return out
 }
 
 func upsertIspHealthDeltas(db *gorm.DB, bucketHour, now int64, deltas map[bucketDeltaKey]*bucketDelta) error {

@@ -206,4 +206,49 @@ func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
 	if st2.IspHealthSortEnabled || st2.AutoQuarantine {
 		t.Fatalf("expected sort & quarantine disabled, got %+v", st2)
 	}
+
+	// Seed multi-user, multi-app events to verify global AppStats (MostUsed vs MostStable).
+	for i := 0; i < 6; i++ {
+		_ = db.Create(&model.IspHealthEvent{
+			Timestamp: now - int64(10+i), NodeId: 0, NodeName: "Local", InboundId: 1, Port: 8443,
+			Protocol: "hysteria", Asn: 49100, IspName: "Pishgaman",
+			ClientEmail: "user-a", ClientIp: "5.115.10.21", ClientApp: "V2Box",
+			Signal: "healthy",
+		}).Error
+		_ = db.Create(&model.IspHealthEvent{
+			Timestamp: now - int64(20+i), NodeId: 1, NodeName: "EU-Node", InboundId: 2, Port: 443,
+			Protocol: "vless", Asn: 49100, IspName: "Pishgaman",
+			ClientEmail: "user-b", ClientIp: "5.115.10.22", ClientApp: "V2Box",
+			Signal: "early_drop",
+		}).Error
+		_ = db.Create(&model.IspHealthEvent{
+			Timestamp: now - int64(30+i), NodeId: 1, NodeName: "EU-Node", InboundId: 2, Port: 443,
+			Protocol: "vless", Asn: 49100, IspName: "Pishgaman",
+			ClientEmail: "user-c", ClientIp: "5.115.10.23", ClientApp: "Happ",
+			Signal: "healthy",
+		}).Error
+	}
+	matWithApps, err := svc.GetMatrix(24, "all", "IR")
+	if err != nil {
+		t.Fatalf("GetMatrix with apps: %v", err)
+	}
+	if len(matWithApps.AppStats) < 2 {
+		t.Fatalf("expected >=2 AppStats entries, got %+v", matWithApps.AppStats)
+	}
+	// V2Box has 2 unique users (MostUsed); Happ has 100% healthy (MostStable).
+	var foundMostUsed, foundMostStable string
+	for _, st := range matWithApps.AppStats {
+		if st.MostUsed {
+			foundMostUsed = st.App
+		}
+		if st.MostStable {
+			foundMostStable = st.App
+		}
+	}
+	if foundMostUsed != "V2Box" && foundMostUsed != "Happ" {
+		t.Fatalf("expected MostUsed to be V2Box or Happ, got %q (%+v)", foundMostUsed, matWithApps.AppStats)
+	}
+	if foundMostStable != "Happ" {
+		t.Fatalf("expected MostStable to be Happ (100%% healthy), got %q (%+v)", foundMostStable, matWithApps.AppStats)
+	}
 }

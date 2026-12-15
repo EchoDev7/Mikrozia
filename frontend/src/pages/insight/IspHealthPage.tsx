@@ -33,6 +33,7 @@ import {
   EnvironmentOutlined,
   ExpandOutlined,
   EyeOutlined,
+  MobileOutlined,
   RadarChartOutlined,
   ReloadOutlined,
   SafetyOutlined,
@@ -102,6 +103,7 @@ export interface IspHealthRow {
   bestScore: number;
   provinces?: string[];
   provincesFa?: string[];
+  clientApps?: string[];
   cells: Record<string, IspHealthCell>;
 }
 
@@ -110,6 +112,21 @@ export interface IspHourlyTimelinePoint {
   score: number;
   samples: number;
   passRate: number;
+}
+
+export interface IspClientAppStat {
+  app: string;
+  uniqueUsers: number;
+  sharePct: number;
+  samples: number;
+  healthy: number;
+  issues: number;
+  switchAways: number;
+  score: number;
+  passRate: number;
+  status: 'healthy' | 'degraded' | 'blocked' | 'insufficient';
+  mostUsed?: boolean;
+  mostStable?: boolean;
 }
 
 export interface IspHealthMatrixResponse {
@@ -131,6 +148,7 @@ export interface IspHealthMatrixResponse {
   columns: IspHealthColumn[];
   rows: IspHealthRow[];
   hourlyTimeline?: IspHourlyTimelinePoint[];
+  appStats?: IspClientAppStat[];
 }
 
 interface CollectResult {
@@ -220,6 +238,7 @@ export default function IspHealthPage() {
   const [includeScanners, setIncludeScanners] = useState<boolean>(false);
   const [nodeFilter, setNodeFilter] = useState<string>('all');
   const [provinceFilter, setProvinceFilter] = useState<string>('all');
+  const [appFilter, setAppFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [hideEmptyCols, setHideEmptyCols] = useState<boolean>(false);
   const [hideDatacenters, setHideDatacenters] = useState<boolean>(false);
@@ -406,6 +425,8 @@ export default function IspHealthPage() {
   const columns = data?.columns ?? [];
   const rows = data?.rows ?? [];
   const hourlyTimeline = data?.hourlyTimeline ?? [];
+  const appStats = data?.appStats ?? [];
+  const appStatByName = new Map<string, IspClientAppStat>(appStats.map((st) => [st.app, st]));
   const columnByKey = new Map<string, IspHealthColumn>(columns.map((col) => [col.key, col]));
 
   const nodeNames = Array.from(new Set(columns.map((c) => c.nodeName).filter(Boolean)));
@@ -414,6 +435,9 @@ export default function IspHealthPage() {
       rows.flatMap((r) => (isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []))),
     ),
   ).sort();
+  const allApps = Array.from(
+    new Set([...appStats.map((st) => st.app), ...rows.flatMap((r) => r.clientApps ?? [])]),
+  );
 
   const datacenterCount = rows.filter((r) => r.lineType === 'datacenter').length;
   const searchLower = searchQuery.trim().toLowerCase();
@@ -425,8 +449,13 @@ export default function IspHealthPage() {
     if (provinceFilter !== 'all' && !provList.includes(provinceFilter)) {
       return false;
     }
+    const appList = r.clientApps ?? [];
+    if (appFilter !== 'all' && !appList.includes(appFilter)) {
+      return false;
+    }
     if (searchLower !== '') {
-      const hay = `${r.ispName} ${r.ispLabelFa} AS${r.asn} ${provList.join(' ')}`.toLowerCase();
+      const hay =
+        `${r.ispName} ${r.ispLabelFa} AS${r.asn} ${provList.join(' ')} ${appList.join(' ')}`.toLowerCase();
       if (!hay.includes(searchLower)) return false;
     }
     return true;
@@ -747,6 +776,75 @@ export default function IspHealthPage() {
                     </div>
                   )}
 
+                  {appStats.length > 0 && (
+                    <div className="isp-apps-strip">
+                      <div className="isp-apps-strip-head">
+                        <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+                          <MobileOutlined aria-hidden style={{ marginInlineEnd: 6 }} />
+                          {t('pages.insight.appStatsTitle')}
+                        </span>
+                        {appFilter !== 'all' && (
+                          <Button size="small" type="link" onClick={() => setAppFilter('all')}>
+                            {t('pages.insight.filterAllApps')}
+                          </Button>
+                        )}
+                      </div>
+                      <div className="isp-apps-grid">
+                        {appStats.map((st) => {
+                          const active = appFilter === st.app;
+                          const scoreColor =
+                            st.status === 'insufficient'
+                              ? 'default'
+                              : st.score >= 75
+                                ? 'green'
+                                : st.score >= 45
+                                  ? 'orange'
+                                  : 'red';
+                          return (
+                            <button
+                              key={st.app}
+                              type="button"
+                              className={`isp-app-card${active ? ' isp-app-card--active' : ''}`}
+                              onClick={() => setAppFilter(active ? 'all' : st.app)}
+                            >
+                              <div className="isp-app-card-top">
+                                <span dir="ltr" className="isp-app-name">
+                                  {st.app}
+                                </span>
+                                <Tag color={scoreColor} style={{ margin: 0, fontWeight: 700 }}>
+                                  {st.status === 'insufficient' ? '—' : `${st.score}%`}
+                                </Tag>
+                              </div>
+                              <div className="isp-app-card-meta">
+                                <span>
+                                  {st.uniqueUsers} {t('pages.insight.usersUnit')} ({st.sharePct}%)
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  {st.samples} {t('pages.insight.samplesUnit')}
+                                </span>
+                              </div>
+                              {(st.mostUsed || st.mostStable) && (
+                                <div className="isp-app-card-badges">
+                                  {st.mostUsed && (
+                                    <Tag color="blue" style={{ margin: 0, fontSize: 10.5 }}>
+                                      {t('pages.insight.appMostUsed')}
+                                    </Tag>
+                                  )}
+                                  {st.mostStable && (
+                                    <Tag color="green" style={{ margin: 0, fontSize: 10.5 }}>
+                                      {t('pages.insight.appMostStable')}
+                                    </Tag>
+                                  )}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="isp-health-toolbar">
                     <div className="isp-health-filters">
                       <Segmented
@@ -793,6 +891,7 @@ export default function IspHealthPage() {
                       {allProvinces.length > 0 && (
                         <Select
                           size="small"
+                          showSearch
                           aria-label={t('pages.insight.filterAllProvinces')}
                           style={{ minWidth: 135 }}
                           value={provinceFilter}
@@ -800,6 +899,28 @@ export default function IspHealthPage() {
                           options={[
                             { label: t('pages.insight.filterAllProvinces'), value: 'all' },
                             ...allProvinces.map((p) => ({ label: p, value: p })),
+                          ]}
+                        />
+                      )}
+                      {allApps.length > 0 && (
+                        <Select
+                          size="small"
+                          showSearch
+                          aria-label={t('pages.insight.filterAllApps')}
+                          style={{ minWidth: 165 }}
+                          value={appFilter}
+                          onChange={setAppFilter}
+                          options={[
+                            { label: t('pages.insight.filterAllApps'), value: 'all' },
+                            ...allApps.map((app) => {
+                              const st = appStatByName.get(app);
+                              return {
+                                value: app,
+                                label: st
+                                  ? `${app} · ${st.uniqueUsers} ${t('pages.insight.usersUnit')} · ${st.score}%`
+                                  : app,
+                              };
+                            }),
                           ]}
                         />
                       )}
@@ -965,6 +1086,24 @@ export default function IspHealthPage() {
                                       <span>{provList.slice(0, 3).join(' · ')}</span>
                                     </div>
                                   )}
+                                  {(row.clientApps?.length ?? 0) > 0 && (
+                                    <div
+                                      style={{
+                                        marginTop: 3,
+                                        fontSize: 11,
+                                        opacity: 0.82,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 4,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      <MobileOutlined aria-hidden />
+                                      <span dir="ltr">
+                                        {(row.clientApps ?? []).slice(0, 4).join(' · ')}
+                                      </span>
+                                    </div>
+                                  )}
                                   {bestCol && (
                                     <div style={{ marginTop: 4 }}>
                                       <Tag
@@ -1058,21 +1197,21 @@ export default function IspHealthPage() {
                     }
                     onClose={() => setSelected(null)}
                   />
-
-                  <IspSubPreviewModal
-                    open={subPreviewOpen}
-                    rows={rows}
-                    hours={hours}
-                    ispDisplayName={ispDisplayName}
-                    onClose={() => setSubPreviewOpen(false)}
-                  />
-                  <IspUserLookupModal
-                    open={userLookupOpen}
-                    hours={hours}
-                    onClose={() => setUserLookupOpen(false)}
-                  />
                 </>
               )}
+
+              <IspSubPreviewModal
+                open={subPreviewOpen}
+                rows={rows}
+                hours={hours}
+                ispDisplayName={ispDisplayName}
+                onClose={() => setSubPreviewOpen(false)}
+              />
+              <IspUserLookupModal
+                open={userLookupOpen}
+                hours={hours}
+                onClose={() => setUserLookupOpen(false)}
+              />
             </div>
           </Layout.Content>
         </Layout>

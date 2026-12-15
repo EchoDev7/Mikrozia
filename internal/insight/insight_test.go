@@ -105,14 +105,28 @@ func TestBuildGeoInfo_IranProvinces(t *testing.T) {
 }
 
 func TestCleanISPNameAndEffectiveRankScore(t *testing.T) {
-	if got := CleanISPName("COGENT-174 - Cogent Communications, LLC"); got != "Cogent Communications, LLC" {
+	if got := CleanISPName("COGENT-174 - Cogent Communications, LLC"); got != "Cogent Communications" {
 		t.Fatalf("CleanISPName(COGENT) = %q", got)
 	}
-	if got := CleanISPName("awasr Awaser Oman LLC"); got != "Awaser Oman LLC" {
+	if got := CleanISPName("awasr Awaser Oman LLC"); got != "Awaser Oman" {
 		t.Fatalf("CleanISPName(awasr) = %q", got)
 	}
 	if got := CleanISPName("YOTTASRC YottaSrc"); got != "YottaSrc" {
 		t.Fatalf("CleanISPName(YOTTASRC) = %q", got)
+	}
+	if got := CleanISPName("AS-SHATELMOBILE Aria Shatel PJSC"); got != "Aria Shatel" {
+		t.Fatalf("CleanISPName(AS-SHATELMOBILE) = %q", got)
+	}
+	if got := CleanISPName("IR-THR-PTE Pishgaman Toseeh Private Joint Stock Company"); got != "Pishgaman Toseeh" {
+		t.Fatalf("CleanISPName(IR-THR-PTE) = %q", got)
+	}
+	// Email-level client app attribution survives IP changes & enriches remote-node events.
+	es := NewEventStore()
+	if app := es.RecordClientApp("user1", "5.112.1.2", "V2Box/5.16 (iOS)"); app != "V2Box" {
+		t.Fatalf("RecordClientApp = %q, want V2Box", app)
+	}
+	if got := es.LookupClientAppForUser("USER1", "93.110.9.9"); got != "V2Box" {
+		t.Fatalf("LookupClientAppForUser fallback = %q, want V2Box", got)
 	}
 	// Proven 3000-sample 89% path must outrank a 4-sample 96% path.
 	proven := EffectiveRankScore(89, 3000)

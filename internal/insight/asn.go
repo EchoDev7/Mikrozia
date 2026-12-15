@@ -339,8 +339,9 @@ func CanonicalISP(asn int) (ISPInfo, bool) {
 }
 
 // CleanISPName strips redundant RIPE/ARIN handle prefixes (e.g. "COGENT-174 - ",
-// "awasr Awaser Oman LLC", "YOTTASRC YottaSrc") from raw iptoasn descriptions
-// so non-curated ISP names render cleanly in the matrix and blueprint cards.
+// "AS-SHATELMOBILE ", "IR-THR-PTE ", "awasr Awaser Oman LLC", "YOTTASRC YottaSrc")
+// and noisy corporate legal suffixes from raw iptoasn descriptions so any new
+// or non-curated ISP name worldwide renders cleanly in the matrix and cards.
 func CleanISPName(raw string) string {
 	s := strings.TrimSpace(raw)
 	if s == "" {
@@ -350,9 +351,14 @@ func CleanISPName(raw string) string {
 	if left, right, ok := strings.Cut(s, " - "); ok && len(strings.TrimSpace(right)) >= 4 && !strings.Contains(left, " ") {
 		s = strings.TrimSpace(right)
 	}
+	// Strip leading RIPE/ARIN handle tokens like "AS-SHATELMOBILE " or "IR-THR-PTE ".
+	fields := strings.Fields(s)
+	if len(fields) >= 2 && isRawASNHandle(fields[0]) {
+		fields = fields[1:]
+		s = strings.Join(fields, " ")
+	}
 	// Strip duplicate handle token when first word is a short prefix/alias of the second
 	// (e.g. "awasr Awaser Oman LLC", "YOTTASRC YottaSrc", "shabakieh-Esfahan Shabakieh Isfahan...").
-	fields := strings.Fields(s)
 	if len(fields) >= 2 {
 		f0 := strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(fields[0]))
 		f1 := strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(fields[1]))
@@ -360,7 +366,48 @@ func CleanISPName(raw string) string {
 			s = strings.Join(fields[1:], " ")
 		}
 	}
+	// Trim trailing legal/corporate boilerplate so long official names stay readable.
+	for _, suffix := range []string{
+		" Private Joint Stock Company",
+		" Public Joint Stock Company",
+		" (Private Joint Stock)",
+		" (PJSC)",
+		" (PJS)",
+		", LLC",
+		" LLC",
+		", Inc.",
+		" Inc.",
+		", Ltd.",
+		" Ltd.",
+		" PJSC",
+		" PJS",
+		" Co.",
+		" GmbH",
+		" S.A.",
+		" B.V.",
+	} {
+		if len(s) > len(suffix)+3 && strings.HasSuffix(strings.ToLower(s), strings.ToLower(suffix)) {
+			s = strings.TrimSpace(s[:len(s)-len(suffix)])
+		}
+	}
+	s = strings.TrimRight(strings.TrimSpace(s), ",-")
 	return truncateLabel(s, 42)
+}
+
+func isRawASNHandle(tok string) bool {
+	if len(tok) < 4 || !strings.Contains(tok, "-") {
+		return false
+	}
+	hasUpper := false
+	for _, r := range tok {
+		if r >= 'a' && r <= 'z' {
+			return false
+		}
+		if r >= 'A' && r <= 'Z' {
+			hasUpper = true
+		}
+	}
+	return hasUpper && (strings.HasPrefix(tok, "AS-") || strings.Count(tok, "-") >= 2)
 }
 
 // knownASNs holds canonical English & Persian display labels for major Iranian
@@ -369,7 +416,30 @@ var knownASNs = map[int]ISPInfo{
 	197207: {ASN: 197207, Name: "MCI (Hamrah-e Aval)", LabelFa: "همراه اول (MCI)", Country: "IR", LineType: "mobile"},
 	44244:  {ASN: 44244, Name: "IranCell (MTN)", LabelFa: "ایرانسل (IranCell)", Country: "IR", LineType: "mobile"},
 	57218:  {ASN: 57218, Name: "Rightel", LabelFa: "رایتل (Rightel)", Country: "IR", LineType: "mobile"},
+	// Additional Iranian, regional, and global operators & datacenters
 	58224:  {ASN: 58224, Name: "TCI (Mokhaberat)", LabelFa: "مخابرات (TCI)", Country: "IR", LineType: "fixed"},
+	56402:  {ASN: 56402, Name: "Didehban Net", LabelFa: "دیده\u200cبان\u200cنت (Didehban)", Country: "IR", LineType: "fixed"},
+	44400:  {ASN: 44400, Name: "Asre Telecom", LabelFa: "عصر تلکام", Country: "IR", LineType: "fixed"},
+	44208:  {ASN: 44208, Name: "Armaghan", LabelFa: "ارمغان (Armaghan)", Country: "IR", LineType: "fixed"},
+	60976:  {ASN: 60976, Name: "Ariana / FCP", LabelFa: "آریانا (FCP)", Country: "IR", LineType: "fixed"},
+	205647: {ASN: 205647, Name: "Tose'h Fanavari (TCI)", LabelFa: "مخابرات (TCI)", Country: "IR", LineType: "fixed"},
+	9121:   {ASN: 9121, Name: "Turk Telekom", LabelFa: "ترک تلکام (Turk Telekom)", Country: "TR", LineType: "fixed"},
+	16135:  {ASN: 16135, Name: "Turkcell", LabelFa: "ترکسل (Turkcell)", Country: "TR", LineType: "mobile"},
+	5384:   {ASN: 5384, Name: "Etisalat UAE", LabelFa: "اتصالات امارات (Etisalat)", Country: "AE", LineType: "mobile"},
+	15802:  {ASN: 15802, Name: "du UAE", LabelFa: "دو امارات (du)", Country: "AE", LineType: "mobile"},
+	25019:  {ASN: 25019, Name: "STC Saudi", LabelFa: "STC عربستان", Country: "SA", LineType: "mobile"},
+	3320:   {ASN: 3320, Name: "Deutsche Telekom", LabelFa: "دویچه تلکام (DTAG)", Country: "DE", LineType: "fixed"},
+	3209:   {ASN: 3209, Name: "Vodafone Germany", LabelFa: "وودافون آلمان", Country: "DE", LineType: "fixed"},
+	7922:   {ASN: 7922, Name: "Comcast Xfinity", LabelFa: "Comcast Xfinity", Country: "US", LineType: "fixed"},
+	7018:   {ASN: 7018, Name: "AT&T", LabelFa: "AT&T", Country: "US", LineType: "fixed"},
+	701:    {ASN: 701, Name: "Verizon", LabelFa: "Verizon", Country: "US", LineType: "fixed"},
+	14061:  {ASN: 14061, Name: "DigitalOcean", LabelFa: "دیجیتال\u200cاوشن (DigitalOcean)", Country: "US", LineType: "datacenter"},
+	16276:  {ASN: 16276, Name: "OVHcloud", LabelFa: "OVHcloud", Country: "FR", LineType: "datacenter"},
+	63949:  {ASN: 63949, Name: "Akamai / Linode", LabelFa: "لینود (Akamai)", Country: "US", LineType: "datacenter"},
+	20473:  {ASN: 20473, Name: "Vultr", LabelFa: "ولتر (Vultr)", Country: "US", LineType: "datacenter"},
+	8075:   {ASN: 8075, Name: "Microsoft Azure", LabelFa: "مایکروسافت (Azure)", Country: "US", LineType: "datacenter"},
+	31898:  {ASN: 31898, Name: "Oracle Cloud", LabelFa: "اوراکل (OCI)", Country: "US", LineType: "datacenter"},
+	51167:  {ASN: 51167, Name: "Contabo", LabelFa: "کونتابو (Contabo)", Country: "DE", LineType: "datacenter"},
 	12880:  {ASN: 12880, Name: "ITC / TIC", LabelFa: "زیرساخت (TIC)", Country: "IR", LineType: "fixed"},
 	31549:  {ASN: 31549, Name: "Shatel", LabelFa: "شاتل (Shatel)", Country: "IR", LineType: "fixed"},
 	34369:  {ASN: 34369, Name: "Shatel Mobile", LabelFa: "شاتل موبایل", Country: "IR", LineType: "mobile"},

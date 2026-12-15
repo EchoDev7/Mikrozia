@@ -236,7 +236,12 @@ export default function IspCellDetailModal({
       render: (_, rec) => (
         <span style={{ fontSize: 12 }}>
           {rec.detail || '—'}
-          {rec.bytes && rec.bytes > 0 ? ` (${SizeFormatter.sizeFormat(rec.bytes)})` : ''}
+          {rec.bytes && rec.bytes > 0 ? (
+            <>
+              {' '}
+              <span dir="ltr">({SizeFormatter.sizeFormat(rec.bytes)})</span>
+            </>
+          ) : null}
         </span>
       ),
     },
@@ -311,7 +316,7 @@ export default function IspCellDetailModal({
             </div>
             <div className="isp-detail-box">
               <div className="isp-detail-label">{t('pages.insight.trafficObserved')}</div>
-              <div className="isp-detail-val">
+              <div className="isp-detail-val" dir="ltr">
                 {SizeFormatter.sizeFormat(selected.cell.bytesTotal)}
               </div>
             </div>

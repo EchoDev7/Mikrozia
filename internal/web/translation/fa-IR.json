@@ -1324,7 +1324,12 @@
       "privateIpMasqueradeDesc": "رول srcnat / masquerade میکروتیک بدون محدودیت Out-Interface در حال بازنویسی IP واقعی کاربران پیش از ورود به کانتینر است. در MikroTik ← IP → Firewall → NAT رول masquerade را فقط به اینترفیس اینترنت (Out. Interface = WAN/ether1) محدود کنید تا IP واقعی اپراتور کاربران ثبت شود.",
       "filterAllNodes": "همه نودها",
       "filterAllProvinces": "همه استان‌ها",
-      "searchIspPlaceholder": "جست‌وجوی اپراتور یا استان...",
+      "filterAllApps": "همه اپلیکیشن‌ها",
+      "appStatsTitle": "آمار استفاده و پایداری اپلیکیشن‌ها",
+      "appMostUsed": "پرمصرف‌ترین",
+      "appMostStable": "پایدارترین",
+      "usersUnit": "کاربر",
+      "searchIspPlaceholder": "جست‌وجوی اپراتور، استان یا اپ...",
       "hideEmptyCols": "مخفی کردن ستون‌های خالی",
       "hideDatacenters": "مخفی کردن دیتاسنتر / VPS ({count})",
       "showScanners": "نمایش اسکنرها ({count})",
@@ -1337,11 +1342,11 @@
       "userLookupBtn": "جست‌وجوی کاربر",
       "userLookupTitle": "بررسی سلامت اتصال بر اساس نام کاربر",
       "userLookupSearchBtn": "جست‌وجو",
-      "userLookupPlaceholder": "نام کاربری را وارد کنید (مثلاً Mehdi)...",
+      "userLookupPlaceholder": "نام کاربری یا ایمیل را وارد کنید...",
       "userLookupHint": "نام کاربری هر مشترک را جست‌وجو کنید تا اپراتور، استان، اینباندهای متصل، حجم مصرفی و قطعی‌ها یا پرش‌های اخیرش را ببینید.",
       "userLookupEmpty": "هیچ تله‌متری اخیری برای این نام کاربری یافت نشد.",
       "userLookupIssues": "خطا/اختلال",
-      "userLookupTraffic": "حجم مصرفی"
+      "userLookupTraffic": "حجم کل مصرف"
     },
     "nodes": {
       "addNode": "افزودن نود",
