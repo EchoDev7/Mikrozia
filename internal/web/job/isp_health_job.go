@@ -28,7 +28,7 @@ func NewIspHealthJob() *IspHealthJob {
 }
 
 func (j *IspHealthJob) Run() {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 
 	j.svc.CollectLocal(ctx)

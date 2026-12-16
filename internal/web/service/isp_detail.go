@@ -1118,7 +1118,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		ibk := fmt.Sprintf("%d:%d:%s:%d", nid, mib.Id, proto, mib.Port)
 		ib, exists := a.inbounds[ibk]
 		if !exists {
-			if used == 0 && loSec < cutoff {
+			if loSec < cutoff {
 				continue
 			}
 			ib = &UserLookupInbound{
@@ -1134,12 +1134,10 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		if ib.Remark == "" {
 			ib.Remark = remark
 		}
-		if used > ib.Bytes {
-			ib.Bytes = used
-		}
 		if loSec > ib.LastSeen {
 			ib.LastSeen = loSec
 		}
+		_ = used
 	}
 	// Enrich clientApps from EventStore email->app cache and persisted HWID records
 	// so users on remote nodes or after mobile IP rotation still show their app name.

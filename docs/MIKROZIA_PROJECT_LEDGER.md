@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.7-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.8-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.7-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.7-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.8-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.8-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-16`
-- **Active workstream:** Released **`v2.16.7-mikrozia`** — global Client Apps Usage & Stability intelligence + 48h-audit polish: neutral global `User Lookup` placeholder (removed example names), persistent `email → app` attribution via `subId` lookup + startup `client_hwids` hydration (enriching remote-node & mobile CGNAT sessions), global **`appStats`** (usage share, unique users, composite stability score, `Most Used` / `Most Stable` badges, interactive strip & searchable **`All Apps`** matrix filter across all nodes/ISPs worldwide), expanded `CleanISPName` (strips RIPE/ARIN handles & legal suffixes) + expanded regional/global `knownASNs`, skip 0-sample sparkline buckets in `GetCellDetail`, strip empty security trailing slash in `AmneziaWG` blueprint reasons, mount toolbar modals globally across all 3 tabs, `dir="ltr"` byte formatting in Cell Detail, and clarified `Total Traffic` label in `User Lookup`.
+- **Active workstream:** Released **`v2.16.8-mikrozia`** — backend data-integrity hardening: multi-device `appStats` counting (`email` + `client_hwids` device count, eliminating mobile CGNAT IP inflation), exact `healthy + issues == samples` accounting in `appStats`, deduplicated `conntrackInboundsByIP` preventing Xray sample multiplication by socket count, skip legacy `collectOnlinePersistedClientIPs` fallback for actively synced remote nodes (eliminating phantom 0-byte buckets on `ibIDs[0]`), prevent `AmneziaWG` Conntrack + native peer double-counting, preserve same-second sibling remote events in `SyncRemoteNodes`, pure window-scoped `bytes` in `User Lookup` (no lifetime `client_traffics` overwrite), raise `IspHealthJob` timeout to 25s, and isolate `User Lookup` header pill RTL (`unicode-bidi: isolate`).
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

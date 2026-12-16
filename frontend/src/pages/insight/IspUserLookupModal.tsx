@@ -222,13 +222,21 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
                         {t('pages.insight.sigSwitchAway')}: {u.switchAwayCount}
                       </Tag>
                     )}
-                    {u.totalBytes > 0 && <Tag dir="ltr">{formatBytes(u.totalBytes)}</Tag>}
+                    {u.totalBytes > 0 && (
+                      <Tag>
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                          {formatBytes(u.totalBytes)}
+                        </span>
+                      </Tag>
+                    )}
                   </Space>
                 }
                 extra={
                   u.lastSeen > 0 ? (
-                    <Text type="secondary" style={{ fontSize: 12 }} dir="ltr">
-                      {new Date(u.lastSeen * 1000).toLocaleTimeString()}
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                        {new Date(u.lastSeen * 1000).toLocaleTimeString()}
+                      </span>
                     </Text>
                   ) : null
                 }

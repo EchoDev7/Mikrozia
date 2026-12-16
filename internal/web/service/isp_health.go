@@ -158,6 +158,7 @@ var (
 	ispHealthFlowMu      sync.Mutex
 	conntrackFlowHistory = make(map[string]conntrackFlowSnap)
 	awgPeerHistory       = make(map[string]awgPeerSnap)
+	syncedRemoteNodesAt  = make(map[int]int64)
 )
 
 // computeConntrackByteDelta converts cumulative RouterOS Conntrack byte
@@ -343,6 +344,15 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 	conntrackOK := false
 	events := insight.DefaultEventStore()
 	conntrackInboundsByIP := make(map[string][]inboundMeta)
+	seenCTInbound := make(map[string]bool)
+	conntrackHealthyIPInbound := make(map[string]bool)
+	addConntrackInbound := func(ip string, m inboundMeta) {
+		k := ip + ":" + strconv.Itoa(m.id)
+		if !seenCTInbound[k] {
+			seenCTInbound[k] = true
+			conntrackInboundsByIP[ip] = append(conntrackInboundsByIP[ip], m)
+		}
+	}
 	rosCfg := resolveRouterOSAPIConfig()
 	if rosCfg.State == "connecting" {
 		targetIP := ""
@@ -391,7 +401,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				if isp.LineType == "private" {
 					continue
 				}
-				conntrackInboundsByIP[e.SrcIP] = append(conntrackInboundsByIP[e.SrcIP], m)
+				addConntrackInbound(e.SrcIP, m)
 				d := getDelta(m, isp)
 				d.samples++
 				healthy, unreplied, earlyDrop := e.Classify()
@@ -406,6 +416,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						detail = fmt.Sprintf("Low throughput (%d B / %d pkts)", e.OrigBytes+e.ReplBytes, e.OrigPackets+e.ReplPackets)
 					} else {
 						d.healthy++
+						conntrackHealthyIPInbound[e.SrcIP+":"+strconv.Itoa(m.id)] = true
 					}
 				}
 				if unreplied {
@@ -519,13 +530,14 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			if isp.LineType == "private" {
 				continue
 			}
-			conntrackInboundsByIP[e.SrcIP] = append(conntrackInboundsByIP[e.SrcIP], m)
+			addConntrackInbound(e.SrcIP, m)
 			d := getDelta(m, isp)
 			d.samples++
 			signal := "healthy"
 			detail := "Linux socket established"
 			if e.Healthy {
 				d.healthy++
+				conntrackHealthyIPInbound[e.SrcIP+":"+strconv.Itoa(m.id)] = true
 			}
 			if e.Unreplied {
 				d.unreplied++
@@ -648,25 +660,32 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			}
 
 			d := getDelta(m, isp)
-			d.samples++
-			d.bytes += deltaBytes
 			key := peer.Email
 			if key == "" {
 				key = peerIP
 			}
 			d.uniqueSet[key] = struct{}{}
 			d.sourceMask |= insight.SourceXray
-			switch signal {
-			case "healthy":
-				d.healthy++
-			case "unreplied":
-				d.unreplied++
-			default:
-				d.earlyDrop++
+			alreadyCountedByCT := signal == "healthy" && conntrackHealthyIPInbound[peerIP+":"+strconv.Itoa(m.id)]
+			if !alreadyCountedByCT {
+				d.samples++
+				d.bytes += deltaBytes
+				switch signal {
+				case "healthy":
+					d.healthy++
+				case "unreplied":
+					d.unreplied++
+				default:
+					d.earlyDrop++
+				}
+				res.XraySamples++
 			}
-			res.XraySamples++
 
 			geoInfo := insight.DefaultGeoResolver().Lookup(peerIP)
+			evBytes := deltaBytes
+			if alreadyCountedByCT {
+				evBytes = 0
+			}
 			events.Record(insight.ConnectionEvent{
 				Timestamp:   now.Unix(),
 				NodeId:      0,
@@ -678,10 +697,10 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				ISPName:     isp.Name,
 				ClientEmail: peer.Email,
 				ClientIP:    peerIP,
-				Province:    geoInfo.Province,
+				Province:    insight.NormalizeProvince(geoInfo.Province),
 				Signal:      signal,
 				Detail:      detail,
-				Bytes:       deltaBytes,
+				Bytes:       evBytes,
 			})
 		}
 	}
@@ -726,12 +745,14 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				geoInfo := insight.DefaultGeoResolver().Lookup(ipStr)
 				for _, m := range targets {
 					d := getDelta(m, isp)
-					d.samples++
-					d.healthy++
 					d.uniqueSet[u.Email] = struct{}{}
 					d.sourceMask |= insight.SourceXray
-					res.XraySamples++
 					seenLocalEmails[u.Email] = true
+					if !conntrackHealthyIPInbound[ipStr+":"+strconv.Itoa(m.id)] {
+						d.samples++
+						d.healthy++
+						res.XraySamples++
+					}
 					events.Record(insight.ConnectionEvent{
 						Timestamp:   now.Unix(),
 						NodeId:      0,
@@ -743,7 +764,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 						ISPName:     isp.Name,
 						ClientEmail: u.Email,
 						ClientIP:    ipStr,
-						Province:    geoInfo.Province,
+						Province:    insight.NormalizeProvince(geoInfo.Province),
 						Signal:      "healthy",
 						Detail:      "Xray active session",
 					})
@@ -840,6 +861,9 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 			continue
 		}
 		synced++
+		ispHealthFlowMu.Lock()
+		syncedRemoteNodesAt[n.Id] = now
+		ispHealthFlowMu.Unlock()
 		// Map remote (protocol, port) to Master's matching inbound ID so multi-node
 		// buckets align seamlessly with Master's inbounds table.
 		masterIBByProtoPort := map[string]model.Inbound{}
@@ -929,16 +953,27 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 				Where("node_id = ?", n.Id).
 				Select("COALESCE(MAX(timestamp), 0)").
 				Scan(&maxStoredTs).Error
+			existingAtMax := make(map[string]bool)
+			if maxStoredTs > 0 {
+				var sameTsRows []model.IspHealthEvent
+				_ = db.Where("node_id = ? AND timestamp = ?", n.Id, maxStoredTs).Find(&sameTsRows).Error
+				for _, sr := range sameTsRows {
+					existingAtMax[fmt.Sprintf("%d:%s:%s", sr.InboundId, sr.ClientIp, sr.Signal)] = true
+				}
+			}
 			evStore := insight.DefaultEventStore()
 			// Remote events come newest-first; iterate oldest-first to preserve order.
 			for i := len(remoteEvents) - 1; i >= 0; i-- {
 				re := remoteEvents[i]
-				if re.Timestamp <= maxStoredTs {
+				if re.Timestamp < maxStoredTs {
 					continue
 				}
 				inboundID := re.InboundId
 				if mib, ok := masterIBByProtoPort[strings.ToLower(re.Protocol)+":"+strconv.Itoa(re.Port)]; ok {
 					inboundID = mib.Id
+				}
+				if re.Timestamp == maxStoredTs && existingAtMax[fmt.Sprintf("%d:%s:%s", inboundID, re.ClientIp, re.Signal)] {
+					continue
 				}
 				evStore.Record(insight.ConnectionEvent{
 					Timestamp:   re.Timestamp,
@@ -1519,9 +1554,56 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 		return nil
 	}
 
+	// Resolve IP -> Email for events missing client_email, and count distinct
+	// HWID devices per (email, app) so multi-device accounts are counted
+	// accurately while mobile CGNAT IP rotation never inflates uniqueUsers.
+	ipToEmail := make(map[string]string)
+	var localIPRows []model.InboundClientIps
+	_ = db.Find(&localIPRows).Error
+	for _, r := range localIPRows {
+		if em := strings.ToLower(strings.TrimSpace(r.ClientEmail)); em != "" {
+			for _, ip := range parseStoredIPList(r.Ips) {
+				ipToEmail[ip] = em
+			}
+		}
+	}
+	var nodeIPRows []model.NodeClientIp
+	_ = db.Find(&nodeIPRows).Error
+	for _, r := range nodeIPRows {
+		if em := strings.ToLower(strings.TrimSpace(r.Email)); em != "" {
+			for _, ip := range parseStoredIPList(r.Ips) {
+				ipToEmail[ip] = em
+			}
+		}
+	}
+	hwidDevicesByEmailApp := make(map[string]int)
+	var hwidRows []struct {
+		Email     string
+		UserAgent string
+		HwidHash  string
+	}
+	_ = db.Table("client_hwids").
+		Select("clients.email AS email, client_hwids.user_agent AS user_agent, client_hwids.hwid_hash AS hwid_hash").
+		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
+		Where("client_hwids.blocked = ? AND client_hwids.user_agent != ''", false).
+		Scan(&hwidRows).Error
+	seenHwidKey := make(map[string]bool, len(hwidRows))
+	for _, hr := range hwidRows {
+		em := strings.ToLower(strings.TrimSpace(hr.Email))
+		app := insight.ParseClientApp(hr.UserAgent)
+		if em == "" || app == "" || hr.HwidHash == "" {
+			continue
+		}
+		hk := em + "\x00" + app + "\x00" + hr.HwidHash
+		if !seenHwidKey[hk] {
+			seenHwidKey[hk] = true
+			hwidDevicesByEmailApp[em+"\x00"+app]++
+		}
+	}
+
 	type appAcc struct {
 		app        string
-		users      map[string]struct{}
+		emails     map[string]struct{}
 		samples    int
 		healthy    int
 		unreplied  int
@@ -1541,17 +1623,17 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 		a := byApp[app]
 		if a == nil {
 			a = &appAcc{
-				app:   app,
-				users: make(map[string]struct{}),
+				app:    app,
+				emails: make(map[string]struct{}),
 			}
 			byApp[app] = a
 		}
-		userKey := strings.ToLower(strings.TrimSpace(r.ClientEmail))
-		if userKey == "" {
-			userKey = strings.TrimSpace(r.ClientIp)
+		em := strings.ToLower(strings.TrimSpace(r.ClientEmail))
+		if em == "" && r.ClientIp != "" {
+			em = ipToEmail[strings.TrimSpace(r.ClientIp)]
 		}
-		if userKey != "" {
-			a.users[userKey] = struct{}{}
+		if em != "" {
+			a.emails[em] = struct{}{}
 		}
 		switch r.Signal {
 		case "healthy":
@@ -1567,7 +1649,6 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 			a.issues += r.Cnt
 		case "switch_away", "sub_retry", "sub_bypass":
 			a.switchAway += r.Cnt
-			a.issues += r.Cnt
 		default:
 			a.samples += r.Cnt
 			a.issues += r.Cnt
@@ -1588,7 +1669,17 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 			EarlyDropSamples: a.earlyDrop,
 			SwitchAwayCount:  a.switchAway,
 		})
-		uCount := len(a.users)
+		uCount := 0
+		for em := range a.emails {
+			if devCnt := hwidDevicesByEmailApp[em+"\x00"+a.app]; devCnt > 1 {
+				uCount += devCnt
+			} else {
+				uCount++
+			}
+		}
+		if uCount == 0 && a.samples > 0 {
+			uCount = 1
+		}
 		totalUserMentions += uCount
 		totalSamples += a.samples
 		out = append(out, IspClientAppStat{
@@ -1817,6 +1908,7 @@ func collectOnlinePersistedClientIPs(
 	}
 
 	added := 0
+	syncCutoff := time.Now().Unix() - 3600
 	for guid, emails := range onlineByGuid {
 		nodeID := 0
 		nodeName := "Local"
@@ -1825,6 +1917,15 @@ func collectOnlinePersistedClientIPs(
 			nodeID = n.Id
 			nodeName = n.Name
 			srcMask |= insight.SourceNodeSync
+			// Skip legacy fallback for remote nodes that are actively syncing real
+			// per-inbound buckets via SyncRemoteNodes (prevents phantom 0-byte
+			// samples on the node's first inbound).
+			ispHealthFlowMu.Lock()
+			lastSync := syncedRemoteNodesAt[nodeID]
+			ispHealthFlowMu.Unlock()
+			if lastSync >= syncCutoff {
+				continue
+			}
 		}
 
 		for _, email := range emails {

@@ -227,6 +227,13 @@ func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
 			ClientEmail: "user-c", ClientIp: "5.115.10.23", ClientApp: "Happ",
 			Signal: "healthy",
 		}).Error
+		// Unattributed CGNAT rotating IPs must NOT inflate V2Box uniqueUsers.
+		_ = db.Create(&model.IspHealthEvent{
+			Timestamp: now - int64(40+i), NodeId: 0, NodeName: "Local", InboundId: 1, Port: 8443,
+			Protocol: "hysteria", Asn: 49100, IspName: "Pishgaman",
+			ClientEmail: "", ClientIp: "5.115.10." + string(rune('1'+i)), ClientApp: "V2Box",
+			Signal: "healthy",
+		}).Error
 	}
 	matWithApps, err := svc.GetMatrix(24, "all", "IR")
 	if err != nil {
@@ -235,9 +242,13 @@ func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
 	if len(matWithApps.AppStats) < 2 {
 		t.Fatalf("expected >=2 AppStats entries, got %+v", matWithApps.AppStats)
 	}
-	// V2Box has 2 unique users (MostUsed); Happ has 100% healthy (MostStable).
+	// V2Box has 2 unique accounts (user-a, user-b — NOT inflated by 6 unattributed IPs);
+	// Happ has 100% healthy (MostStable).
 	var foundMostUsed, foundMostStable string
 	for _, st := range matWithApps.AppStats {
+		if st.App == "V2Box" && st.UniqueUsers != 2 {
+			t.Fatalf("expected V2Box uniqueUsers=2 (no CGNAT IP inflation), got %d", st.UniqueUsers)
+		}
 		if st.MostUsed {
 			foundMostUsed = st.App
 		}
