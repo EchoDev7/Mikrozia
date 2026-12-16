@@ -143,6 +143,21 @@ Whenever auditing, designing, or modifying any panel page, tab, or setting:
 Do not commit, push, tag, publish an image, create a release, or modify external
 systems unless the user explicitly authorizes that action for the current task.
 
+## Release checklist (mandatory whenever the owner authorizes a release)
+
+Every authorized Mikrozia release MUST update and verify all 10 items in order:
+
+1. **Canonical versions:** Update `MIKROZIA_VERSION` (and `XRAY_VERSION` / `MTG_VERSION` if bumped).
+2. **Governance ledger:** Update `## Current State` in `docs/MIKROZIA_PROJECT_LEDGER.md`.
+3. **Repository READMEs:** Update version badge, image tag, and quick-install commands in both `README.md` and `README.fa_IR.md`.
+4. **Bilingual Docs (`en/` & `fa/`):** Update version references and feature guides in `docs/content/docs/en/` and `docs/content/docs/fa/` (plus `docs/public/openapi.json` & `pnpm gen:api` if API changed).
+5. **Pre-release verification:** Run `go vet`, `gofmt -l`, `go test -race`, frontend `tsc --noEmit` / `oxlint` / `vitest` / `vite build`, and `python3 tests/test_docs_contract.py`.
+6. **Git commit, tag & push:** Stage all release files (NEVER stage `M .gitignore`), commit, create annotated tag `vX.Y.Z-mikrozia`, and push `origin main vX.Y.Z-mikrozia`.
+7. **Docker Hub multi-arch build:** Confirm `Publish Mikrozia Container` (`linux/amd64`, `linux/arm64/v8`, `linux/arm/v7` + `latest`) triggers cleanly.
+8. **Docker Hub Overview:** Update `https://hub.docker.com/repository/docker/echodev7/mikrozia/general` to the new version tag (badge, production tip, Quick Install `remote-image` & `root-dir`).
+9. **GitHub Release (`Latest`):** Verify `Create GitHub Release` in `.github/workflows/docker.yml` publishes `vX.Y.Z-mikrozia` as `Latest` on `https://github.com/EchoDev7/Mikrozia/releases` (or publish it manually with full Release Notes if the workflow job is not yet complete or skipped).
+10. **CI & Docs Deploy verification:** Confirm `Docs CI`, `Docs Deploy` (GitHub Pages), and `CI` complete cleanly, and report exact run numbers and status.
+
 ## Definition of done
 
 Any architectural change, phase transition, feature addition/removal, or version
