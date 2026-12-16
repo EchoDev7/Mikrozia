@@ -120,13 +120,22 @@ func TestCleanISPNameAndEffectiveRankScore(t *testing.T) {
 	if got := CleanISPName("IR-THR-PTE Pishgaman Toseeh Private Joint Stock Company"); got != "Pishgaman Toseeh" {
 		t.Fatalf("CleanISPName(IR-THR-PTE) = %q", got)
 	}
-	// Email-level client app attribution survives IP changes & enriches remote-node events.
+	// Multi-device per-account app attribution: Device 1 on MCI (Happ) and
+	// Device 2 on Shatel (V2Box) keep separate apps even after mobile CGNAT IP rotation.
 	es := NewEventStore()
-	if app := es.RecordClientApp("user1", "5.112.1.2", "V2Box/5.16 (iOS)"); app != "V2Box" {
-		t.Fatalf("RecordClientApp = %q, want V2Box", app)
+	if app := es.RecordClientApp("user1", "5.112.1.2", "Happ/2.4 (iOS)"); app != "Happ" {
+		t.Fatalf("RecordClientApp(MCI) = %q, want Happ", app)
 	}
-	if got := es.LookupClientAppForUser("USER1", "93.110.9.9"); got != "V2Box" {
-		t.Fatalf("LookupClientAppForUser fallback = %q, want V2Box", got)
+	if app := es.RecordClientApp("user1", "94.182.10.5", "V2Box/5.16 (iOS)"); app != "V2Box" {
+		t.Fatalf("RecordClientApp(Shatel) = %q, want V2Box", app)
+	}
+	// Device 1 rotates IP within MCI (AS197207) -> still resolves to Happ!
+	if got := es.LookupClientAppForUser("USER1", "5.115.99.88"); got != "Happ" {
+		t.Fatalf("LookupClientAppForUser(MCI rotated IP) = %q, want Happ", got)
+	}
+	// Device 2 rotates IP within Shatel (AS31549) -> still resolves to V2Box!
+	if got := es.LookupClientAppForUser("USER1", "94.183.44.12"); got != "V2Box" {
+		t.Fatalf("LookupClientAppForUser(Shatel rotated IP) = %q, want V2Box", got)
 	}
 	// Proven 3000-sample 89% path must outrank a 4-sample 96% path.
 	proven := EffectiveRankScore(89, 3000)

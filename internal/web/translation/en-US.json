@@ -1469,7 +1469,9 @@
       "userLookupHint": "Search any subscriber username to see their ISP, province, connected inbounds, traffic, and recent drops or switch-aways.",
       "userLookupEmpty": "No recent subscriber telemetry matched this username.",
       "userLookupIssues": "Issues",
-      "userLookupTraffic": "Traffic"
+      "userLookupTraffic": "Traffic",
+      "userLookupDevices": "Devices ({count})",
+      "unknownDevice": "Device"
     },
     "nodes": {
       "addNode": "Add Node",

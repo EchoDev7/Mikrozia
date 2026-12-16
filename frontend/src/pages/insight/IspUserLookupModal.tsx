@@ -14,7 +14,12 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { EnvironmentOutlined, SearchOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  EnvironmentOutlined,
+  MobileOutlined,
+  SearchOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
 
@@ -57,6 +62,15 @@ interface UserLookupEvent {
   bytes?: number;
 }
 
+interface UserLookupDevice {
+  app?: string;
+  deviceModel?: string;
+  deviceOs?: string;
+  osVersion?: string;
+  lastSeen: number;
+  blocked?: boolean;
+}
+
 interface UserHealthSummary {
   email: string;
   totalEvents: number;
@@ -68,6 +82,7 @@ interface UserHealthSummary {
   lastSeen: number;
   clientApps?: string[];
   clientIps?: string[];
+  devices?: UserLookupDevice[];
   isps: UserLookupISP[];
   inbounds: UserLookupInbound[];
   recentEvents: UserLookupEvent[];
@@ -275,6 +290,34 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
                       <Tag dir="ltr">+{(u.clientIps?.length ?? 0) - 3}</Tag>
                     )}
                   </Space>
+
+                  {(u.devices?.length ?? 0) > 0 && (
+                    <Space wrap size={6}>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        <MobileOutlined aria-hidden style={{ marginInlineEnd: 4 }} />
+                        {t('pages.insight.userLookupDevices', { count: u.devices?.length ?? 0 })}:
+                      </Text>
+                      {(u.devices ?? []).map((dev, idx) => {
+                        const label = [
+                          dev.app,
+                          dev.deviceModel,
+                          [dev.deviceOs, dev.osVersion].filter(Boolean).join(' '),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        return (
+                          <Tag
+                            key={`${idx}-${dev.lastSeen}`}
+                            color={dev.blocked ? 'red' : 'geekblue'}
+                          >
+                            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                              {label || t('pages.insight.unknownDevice')}
+                            </span>
+                          </Tag>
+                        );
+                      })}
+                    </Space>
+                  )}
 
                   {u.inbounds.length > 0 && (
                     <Table<UserLookupInbound>

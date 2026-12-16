@@ -708,6 +708,16 @@ type UserLookupInbound struct {
 	LastSeen  int64  `json:"lastSeen"`
 }
 
+// UserLookupDevice summarizes one HWID-registered device observed for an account.
+type UserLookupDevice struct {
+	App         string `json:"app,omitempty"`
+	DeviceModel string `json:"deviceModel,omitempty"`
+	DeviceOs    string `json:"deviceOs,omitempty"`
+	OsVersion   string `json:"osVersion,omitempty"`
+	LastSeen    int64  `json:"lastSeen"`
+	Blocked     bool   `json:"blocked,omitempty"`
+}
+
 // UserHealthSummary aggregates ISP, province, inbound, traffic, and drop
 // telemetry for a single subscriber email.
 type UserHealthSummary struct {
@@ -721,6 +731,7 @@ type UserHealthSummary struct {
 	LastSeen        int64                     `json:"lastSeen"`
 	ClientApps      []string                  `json:"clientApps,omitempty"`
 	ClientIPs       []string                  `json:"clientIps,omitempty"`
+	Devices         []UserLookupDevice        `json:"devices,omitempty"`
 	Isps            []UserLookupISP           `json:"isps"`
 	Inbounds        []UserLookupInbound       `json:"inbounds"`
 	RecentEvents    []insight.ConnectionEvent `json:"recentEvents"`
@@ -835,6 +846,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		lastSeen   int64
 		apps       map[string]struct{}
 		ips        map[string]struct{}
+		devices    []UserLookupDevice
 		isps       map[string]*ispAcc
 		inbounds   map[string]*UserLookupInbound
 		recentEvs  []insight.ConnectionEvent
@@ -1139,26 +1151,41 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		}
 		_ = used
 	}
-	// Enrich clientApps from EventStore email->app cache and persisted HWID records
-	// so users on remote nodes or after mobile IP rotation still show their app name.
+	// Enrich clientApps & HWID devices from EventStore and persisted client_hwids
+	// so multi-device accounts clearly show each device's model, OS, and app.
 	evStore := insight.DefaultEventStore()
 	var hwidRows []struct {
-		Email     string
-		UserAgent string
+		Email       string
+		UserAgent   string
+		DeviceModel string
+		DeviceOs    string
+		OsVersion   string
+		LastSeen    int64
+		Blocked     bool
 	}
 	_ = db.Table("client_hwids").
-		Select("clients.email AS email, client_hwids.user_agent AS user_agent").
+		Select("clients.email AS email, client_hwids.user_agent AS user_agent, client_hwids.device_model AS device_model, client_hwids.device_os AS device_os, client_hwids.os_version AS os_version, client_hwids.last_seen AS last_seen, client_hwids.blocked AS blocked").
 		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
-		Where("LOWER(clients.email) LIKE ? AND client_hwids.user_agent != ''", like).
+		Where("LOWER(clients.email) LIKE ?", like).
+		Order("client_hwids.last_seen DESC").
 		Limit(200).
 		Scan(&hwidRows).Error
 	for _, hr := range hwidRows {
 		if em := strings.TrimSpace(hr.Email); em != "" {
-			if app := insight.ParseClientApp(hr.UserAgent); app != "" {
-				a := getAcc(em)
+			a := getAcc(em)
+			app := insight.ParseClientApp(hr.UserAgent)
+			if app != "" {
 				a.apps[app] = struct{}{}
 				evStore.RecordClientApp(em, "", hr.UserAgent)
 			}
+			a.devices = append(a.devices, UserLookupDevice{
+				App:         app,
+				DeviceModel: strings.TrimSpace(hr.DeviceModel),
+				DeviceOs:    strings.TrimSpace(hr.DeviceOs),
+				OsVersion:   strings.TrimSpace(hr.OsVersion),
+				LastSeen:    hr.LastSeen,
+				Blocked:     hr.Blocked,
+			})
 		}
 	}
 	for email, a := range byEmail {
@@ -1241,6 +1268,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 			LastSeen:        a.lastSeen,
 			ClientApps:      apps,
 			ClientIPs:       ips,
+			Devices:         a.devices,
 			Isps:            isps,
 			Inbounds:        inbounds,
 			RecentEvents:    a.recentEvs,

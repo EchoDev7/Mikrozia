@@ -1,6 +1,8 @@
 package insight
 
 import (
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -55,14 +57,16 @@ type subTopOffer struct {
 // events (24h window, max 4000 entries) plus subscription-fetch retry and
 // top-config bypass tracking.
 type EventStore struct {
-	mu           sync.RWMutex
-	events       []ConnectionEvent
-	subFetchHist map[string][]int64     // key: "ip|subId" -> recent unix timestamps
-	subTopOffers map[string]subTopOffer // key: clientIP -> latest #1 offered inbound
-	ipAppMap     map[string]string      // key: clientIP -> latest detected User-Agent app
-	emailAppMap  map[string]string      // key: lowercase email -> latest detected User-Agent app
-	onPersist    func(ConnectionEvent)
-	hydrated     bool
+	mu                sync.RWMutex
+	events            []ConnectionEvent
+	subFetchHist      map[string][]int64     // key: "ip|subId" -> recent unix timestamps
+	subTopOffers      map[string]subTopOffer // key: clientIP -> latest #1 offered inbound
+	ipAppMap          map[string]string      // key: clientIP -> latest detected User-Agent app
+	emailPrefixAppMap map[string]string      // key: "lowerEmail|prefix24" -> latest app on that /24
+	emailASNAppMap    map[string]string      // key: "lowerEmail|asn" -> latest app on that ISP ASN
+	emailAppMap       map[string]string      // key: lowercase email -> latest detected User-Agent app
+	onPersist         func(ConnectionEvent)
+	hydrated          bool
 }
 
 // SetPersistHook registers a callback invoked asynchronously whenever a new
@@ -98,12 +102,7 @@ func (s *EventStore) HydrateOnce(loader func() []ConnectionEvent) {
 	}
 	for _, ev := range loaded {
 		if ev.ClientApp != "" {
-			if ev.ClientIP != "" {
-				s.ipAppMap[ev.ClientIP] = ev.ClientApp
-			}
-			if ev.ClientEmail != "" {
-				s.emailAppMap[toLowerASCII(ev.ClientEmail)] = ev.ClientApp
-			}
+			s.recordAppLocked(ev.ClientEmail, ev.ClientIP, ev.ASN, ev.ClientApp)
 		}
 	}
 	s.mu.Unlock()
@@ -136,11 +135,13 @@ func DefaultEventStore() *EventStore {
 // NewEventStore creates a fresh EventStore (primarily for unit tests).
 func NewEventStore() *EventStore {
 	return &EventStore{
-		events:       make([]ConnectionEvent, 0, 256),
-		subFetchHist: make(map[string][]int64),
-		subTopOffers: make(map[string]subTopOffer),
-		ipAppMap:     make(map[string]string),
-		emailAppMap:  make(map[string]string),
+		events:            make([]ConnectionEvent, 0, 256),
+		subFetchHist:      make(map[string][]int64),
+		subTopOffers:      make(map[string]subTopOffer),
+		ipAppMap:          make(map[string]string),
+		emailPrefixAppMap: make(map[string]string),
+		emailASNAppMap:    make(map[string]string),
+		emailAppMap:       make(map[string]string),
 	}
 }
 
@@ -152,23 +153,9 @@ func (s *EventStore) Record(ev ConnectionEvent) {
 	}
 	s.mu.Lock()
 	if ev.ClientApp == "" {
-		if ev.ClientIP != "" {
-			if app, ok := s.ipAppMap[ev.ClientIP]; ok {
-				ev.ClientApp = app
-			}
-		}
-		if ev.ClientApp == "" && ev.ClientEmail != "" {
-			if app, ok := s.emailAppMap[toLowerASCII(ev.ClientEmail)]; ok {
-				ev.ClientApp = app
-			}
-		}
+		ev.ClientApp = s.lookupAppLocked(ev.ClientEmail, ev.ClientIP, ev.ASN)
 	} else {
-		if ev.ClientIP != "" {
-			s.ipAppMap[ev.ClientIP] = ev.ClientApp
-		}
-		if ev.ClientEmail != "" {
-			s.emailAppMap[toLowerASCII(ev.ClientEmail)] = ev.ClientApp
-		}
+		s.recordAppLocked(ev.ClientEmail, ev.ClientIP, ev.ASN, ev.ClientApp)
 	}
 
 	// Lightweight dedupe against last 64 events.
@@ -272,45 +259,96 @@ func (s *EventStore) LookupClientApp(clientIP string) string {
 }
 
 // RecordClientApp associates a detected VPN app (parsed from userAgent) with
-// both clientEmail and clientIP so app attribution survives mobile CGNAT IP
-// changes and enriches remote-node (e.g. Sweden) sessions synced back to Master.
+// clientIP, (email, /24), (email, ASN), and email so multi-device accounts on
+// different carriers keep separate per-device app attribution even across
+// mobile CGNAT IP changes and remote-node syncs.
 func (s *EventStore) RecordClientApp(email, clientIP, userAgent string) string {
 	app := ParseClientApp(userAgent)
 	if app == "" {
 		return ""
 	}
+	asn := 0
+	if clientIP != "" {
+		asn = DefaultResolver().Lookup(clientIP).ASN
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if clientIP != "" {
-		if len(s.ipAppMap) > 5000 {
-			s.ipAppMap = make(map[string]string, 256)
-		}
-		s.ipAppMap[clientIP] = app
-	}
-	if email != "" {
-		if len(s.emailAppMap) > 5000 {
-			s.emailAppMap = make(map[string]string, 256)
-		}
-		s.emailAppMap[toLowerASCII(email)] = app
-	}
+	s.recordAppLocked(email, clientIP, asn, app)
 	return app
 }
 
-// LookupClientAppForUser returns the most recently observed VPN app name for
-// clientIP, falling back to email-level attribution when IP changes or traffic
-// arrives via a remote node.
-func (s *EventStore) LookupClientAppForUser(email, clientIP string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if clientIP != "" {
-		if app := s.ipAppMap[clientIP]; app != "" {
+func (s *EventStore) recordAppLocked(email, clientIP string, asn int, app string) {
+	if app == "" {
+		return
+	}
+	cleanIP := strings.TrimSpace(clientIP)
+	cleanEmail := toLowerASCII(strings.TrimSpace(email))
+	if cleanIP != "" {
+		if len(s.ipAppMap) > 5000 {
+			s.ipAppMap = make(map[string]string, 256)
+		}
+		s.ipAppMap[cleanIP] = app
+	}
+	if cleanEmail != "" {
+		if len(s.emailAppMap) > 5000 {
+			s.emailAppMap = make(map[string]string, 256)
+		}
+		s.emailAppMap[cleanEmail] = app
+		if p24, _, ok := ipv4Prefix24(cleanIP); ok {
+			if len(s.emailPrefixAppMap) > 5000 {
+				s.emailPrefixAppMap = make(map[string]string, 256)
+			}
+			s.emailPrefixAppMap[cleanEmail+"|"+p24] = app
+		}
+		if asn > 0 {
+			if len(s.emailASNAppMap) > 5000 {
+				s.emailASNAppMap = make(map[string]string, 256)
+			}
+			s.emailASNAppMap[cleanEmail+"|"+strconv.Itoa(asn)] = app
+		}
+	}
+}
+
+func (s *EventStore) lookupAppLocked(email, clientIP string, asn int) string {
+	cleanIP := strings.TrimSpace(clientIP)
+	cleanEmail := toLowerASCII(strings.TrimSpace(email))
+	// 1. Exact client IP match (most specific).
+	if cleanIP != "" {
+		if app := s.ipAppMap[cleanIP]; app != "" {
 			return app
 		}
 	}
-	if email != "" {
-		return s.emailAppMap[toLowerASCII(email)]
+	if cleanEmail != "" {
+		// 2. Same account + /24 mobile CGNAT subnet.
+		if p24, _, ok := ipv4Prefix24(cleanIP); ok {
+			if app := s.emailPrefixAppMap[cleanEmail+"|"+p24]; app != "" {
+				return app
+			}
+		}
+		// 3. Same account + ISP ASN (separates e.g. Device 1 on MCI vs Device 2 on Shatel).
+		if asn > 0 {
+			if app := s.emailASNAppMap[cleanEmail+"|"+strconv.Itoa(asn)]; app != "" {
+				return app
+			}
+		}
+		// 4. Account-level fallback.
+		if app := s.emailAppMap[cleanEmail]; app != "" {
+			return app
+		}
 	}
 	return ""
+}
+
+// LookupClientAppForUser returns the most specific observed VPN app name using
+// multi-level resolution: exact IP -> (email, /24) -> (email, ASN) -> email.
+func (s *EventStore) LookupClientAppForUser(email, clientIP string) string {
+	asn := 0
+	if clientIP != "" {
+		asn = DefaultResolver().Lookup(clientIP).ASN
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lookupAppLocked(email, clientIP, asn)
 }
 
 // ObserveSubTopOffer records the #1 top-ranked inbound delivered to clientIP

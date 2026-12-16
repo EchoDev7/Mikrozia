@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.8-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.9-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.8-mikrozia` (publishing on GitHub & Docker Hub `echodev7/mikrozia:v2.16.8-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.9-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.16.9-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-16`
-- **Active workstream:** Released **`v2.16.8-mikrozia`** — backend data-integrity hardening: multi-device `appStats` counting (`email` + `client_hwids` device count, eliminating mobile CGNAT IP inflation), exact `healthy + issues == samples` accounting in `appStats`, deduplicated `conntrackInboundsByIP` preventing Xray sample multiplication by socket count, skip legacy `collectOnlinePersistedClientIPs` fallback for actively synced remote nodes (eliminating phantom 0-byte buckets on `ibIDs[0]`), prevent `AmneziaWG` Conntrack + native peer double-counting, preserve same-second sibling remote events in `SyncRemoteNodes`, pure window-scoped `bytes` in `User Lookup` (no lifetime `client_traffics` overwrite), raise `IspHealthJob` timeout to 25s, and isolate `User Lookup` header pill RTL (`unicode-bidi: isolate`).
+- **Active workstream:** Released **`v2.16.9-mikrozia`** — multi-device per-account intelligence & automated GitHub Releases: multi-level per-device client app attribution (`IP → (email, /24) → (email, ASN) → email`) so one account using multiple devices/apps on different carriers stays separated across CGNAT IP rotation, HWID connected-devices list (`devices`: app, model, OS, version, blocked status) in `User Lookup`, and automatic GitHub Release (`Latest`) publishing in `.github/workflows/docker.yml`.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules
