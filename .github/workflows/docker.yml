@@ -332,3 +332,38 @@ jobs:
             echo "- Architectures (each smoke-tested before publish): \`$SUPPORTED_PLATFORMS\`"
             echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    name: Create GitHub Release
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+      XRAY_VERSION: ${{ needs.validate.outputs.xray_version }}
+      MTG_VERSION: ${{ needs.validate.outputs.mtg_version }}
+    steps:
+      - name: Create or verify GitHub Release (Latest)
+        run: |
+          if gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "GitHub Release ${RELEASE_TAG} already exists; skipping creation."
+            exit 0
+          fi
+          NOTES=$(cat <<EOF
+          ### Official Multi-Arch Docker Image (\`${IMAGE_NAME}\`)
+          - **Image:** \`${IMAGE_NAME}:${RELEASE_TAG}\` (also published as \`latest\`)
+          - **Architectures:** \`${SUPPORTED_PLATFORMS}\`
+          - **Bundled Cores:** \`Xray-core ${XRAY_VERSION}\`, \`mtg ${MTG_VERSION}\`
+          - **Docs:** [English](https://echodev7.github.io/Mikrozia/docs) · [فارسی](https://echodev7.github.io/Mikrozia/fa/docs) · [Docker Hub](https://hub.docker.com/r/echodev7/mikrozia)
+
+          ---
+          EOF
+          )
+          gh release create "${RELEASE_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Mikrozia ${RELEASE_TAG}" \
+            --latest \
+            --generate-notes \
+            --notes "${NOTES}"
