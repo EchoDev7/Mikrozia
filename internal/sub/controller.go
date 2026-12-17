@@ -648,12 +648,16 @@ func (a *SUBController) recordSubscriptionFetch(c *gin.Context) {
 	// Associate detected client app with every subscriber email sharing subId so
 	// app attribution survives mobile IP rotation and enriches remote-node events.
 	if subId != "" && ua != "" {
+		deviceOS := c.GetHeader("X-Device-OS")
+		osVer := c.GetHeader("X-Ver-OS")
+		deviceModel := c.GetHeader("X-Device-Model")
 		if db := database.GetDB(); db != nil {
 			var emails []string
 			_ = db.Table("clients").Where("sub_id = ?", subId).Pluck("email", &emails).Error
 			for _, em := range emails {
 				if em = strings.TrimSpace(em); em != "" {
 					evStore.RecordClientApp(em, clientIP, ua)
+					evStore.RecordClientDevice(em, clientIP, ua, deviceOS, osVer, deviceModel)
 				}
 			}
 		}

@@ -45,6 +45,7 @@ interface ConnectionEvent {
 
 interface IspCellDetailResponse {
   hours: number;
+  cell?: IspHealthCell;
   hourly: IspHourlyPoint[];
   events: ConnectionEvent[];
   throttledCount: number;
@@ -247,6 +248,8 @@ export default function IspCellDetailModal({
     },
   ];
 
+  const liveCell = detail?.cell ?? selected?.cell;
+
   return (
     <Modal
       open={selected !== null}
@@ -286,41 +289,42 @@ export default function IspCellDetailModal({
             )}
           </Space>
 
-          <div className="isp-detail-grid">
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.healthScore')}</div>
-              <div className="isp-detail-val">
-                {selected.cell.score}/100 ({selected.cell.confidence}%{' '}
-                {t('pages.insight.confidence')})
+          {liveCell && (
+            <div className="isp-detail-grid">
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.healthScore')}</div>
+                <div className="isp-detail-val">
+                  {liveCell.score}/100 ({liveCell.confidence}% {t('pages.insight.confidence')})
+                </div>
+              </div>
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.passRate')}</div>
+                <div className="isp-detail-val">{liveCell.passRate}%</div>
+              </div>
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.unrepliedRate')}</div>
+                <div className="isp-detail-val">
+                  {liveCell.unrepliedRate}% ({liveCell.unrepliedSamples})
+                </div>
+              </div>
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.earlyDropRate')}</div>
+                <div className="isp-detail-val">
+                  {liveCell.earlyDropRate}% ({liveCell.earlyDropSamples})
+                </div>
+              </div>
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.switchAwayCount')}</div>
+                <div className="isp-detail-val">{liveCell.switchAwayCount}</div>
+              </div>
+              <div className="isp-detail-box">
+                <div className="isp-detail-label">{t('pages.insight.trafficObserved')}</div>
+                <div className="isp-detail-val" dir="ltr">
+                  {SizeFormatter.sizeFormat(liveCell.bytesTotal)}
+                </div>
               </div>
             </div>
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.passRate')}</div>
-              <div className="isp-detail-val">{selected.cell.passRate}%</div>
-            </div>
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.unrepliedRate')}</div>
-              <div className="isp-detail-val">
-                {selected.cell.unrepliedRate}% ({selected.cell.unrepliedSamples})
-              </div>
-            </div>
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.earlyDropRate')}</div>
-              <div className="isp-detail-val">
-                {selected.cell.earlyDropRate}% ({selected.cell.earlyDropSamples})
-              </div>
-            </div>
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.switchAwayCount')}</div>
-              <div className="isp-detail-val">{selected.cell.switchAwayCount}</div>
-            </div>
-            <div className="isp-detail-box">
-              <div className="isp-detail-label">{t('pages.insight.trafficObserved')}</div>
-              <div className="isp-detail-val" dir="ltr">
-                {SizeFormatter.sizeFormat(selected.cell.bytesTotal)}
-              </div>
-            </div>
-          </div>
+          )}
 
           {betterAlt && (
             <Alert

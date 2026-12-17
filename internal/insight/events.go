@@ -59,12 +59,15 @@ type subTopOffer struct {
 type EventStore struct {
 	mu                sync.RWMutex
 	events            []ConnectionEvent
-	subFetchHist      map[string][]int64     // key: "ip|subId" -> recent unix timestamps
-	subTopOffers      map[string]subTopOffer // key: clientIP -> latest #1 offered inbound
-	ipAppMap          map[string]string      // key: clientIP -> latest detected User-Agent app
-	emailPrefixAppMap map[string]string      // key: "lowerEmail|prefix24" -> latest app on that /24
-	emailASNAppMap    map[string]string      // key: "lowerEmail|asn" -> latest app on that ISP ASN
-	emailAppMap       map[string]string      // key: lowercase email -> latest detected User-Agent app
+	subFetchHist      map[string][]int64            // key: "ip|subId" -> recent unix timestamps
+	subTopOffers      map[string]subTopOffer        // key: clientIP -> latest #1 offered inbound
+	ipAppMap          map[string]string             // key: clientIP -> latest detected User-Agent app
+	ipAppOwner        map[string]string             // key: clientIP -> lowercase email that recorded ipAppMap ("" if anonymous, "*" if shared)
+	emailIPAppMap     map[string]string             // key: "lowerEmail|clientIP" -> exact account+IP app
+	emailPrefixAppMap map[string]string             // key: "lowerEmail|prefix24" -> latest app on that /24
+	emailASNAppMap    map[string]string             // key: "lowerEmail|asn" -> latest app on that ISP ASN
+	emailAppMap       map[string]string             // key: lowercase email -> latest detected User-Agent app
+	emailDevices      map[string][]ClientDeviceInfo // key: lowercase email -> observed non-HWID / sub-fetch devices
 	onPersist         func(ConnectionEvent)
 	hydrated          bool
 }
@@ -108,12 +111,23 @@ func (s *EventStore) HydrateOnce(loader func() []ConnectionEvent) {
 	s.mu.Unlock()
 }
 
-// Clear removes matching events (inboundId <= 0 clears all events).
+// Clear removes matching events (inboundId <= 0 clears all events AND all
+// in-memory attribution/retry/device caches so a full history reset leaves zero
+// stale state behind).
 func (s *EventStore) Clear(inboundId int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if inboundId <= 0 {
 		s.events = s.events[:0]
+		s.subFetchHist = make(map[string][]int64)
+		s.subTopOffers = make(map[string]subTopOffer)
+		s.ipAppMap = make(map[string]string)
+		s.ipAppOwner = make(map[string]string)
+		s.emailIPAppMap = make(map[string]string)
+		s.emailPrefixAppMap = make(map[string]string)
+		s.emailASNAppMap = make(map[string]string)
+		s.emailAppMap = make(map[string]string)
+		s.emailDevices = make(map[string][]ClientDeviceInfo)
 		return
 	}
 	kept := s.events[:0]
@@ -139,9 +153,12 @@ func NewEventStore() *EventStore {
 		subFetchHist:      make(map[string][]int64),
 		subTopOffers:      make(map[string]subTopOffer),
 		ipAppMap:          make(map[string]string),
+		ipAppOwner:        make(map[string]string),
+		emailIPAppMap:     make(map[string]string),
 		emailPrefixAppMap: make(map[string]string),
 		emailASNAppMap:    make(map[string]string),
 		emailAppMap:       make(map[string]string),
+		emailDevices:      make(map[string][]ClientDeviceInfo),
 	}
 }
 
@@ -277,6 +294,67 @@ func (s *EventStore) RecordClientApp(email, clientIP, userAgent string) string {
 	return app
 }
 
+// RecordClientDevice captures app + device/OS metadata observed on a
+// subscription fetch (even when the client app does not send X-HWID headers)
+// so User Lookup can surface Android/Samsung/Hiddify/v2rayNG devices accurately.
+func (s *EventStore) RecordClientDevice(email, clientIP, ua, deviceOS, osVersion, deviceModel string) {
+	cleanEmail := toLowerASCII(strings.TrimSpace(email))
+	if cleanEmail == "" {
+		return
+	}
+	info := ParseDeviceFromHeaders(ua, deviceOS, osVersion, deviceModel)
+	if info.App == "" && info.DeviceOs == "" && info.DeviceModel == "" {
+		return
+	}
+	info.LastSeen = time.Now().Unix()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if info.App != "" {
+		asn := 0
+		if clientIP != "" {
+			asn = DefaultResolver().Lookup(clientIP).ASN
+		}
+		s.recordAppLocked(cleanEmail, clientIP, asn, info.App)
+	}
+	if len(s.emailDevices) > 5000 {
+		s.emailDevices = make(map[string][]ClientDeviceInfo, 256)
+	}
+	list := s.emailDevices[cleanEmail]
+	for i := range list {
+		if list[i].App == info.App && list[i].DeviceOs == info.DeviceOs && list[i].DeviceModel == info.DeviceModel {
+			if info.OsVersion != "" {
+				list[i].OsVersion = info.OsVersion
+			}
+			list[i].LastSeen = info.LastSeen
+			s.emailDevices[cleanEmail] = list
+			return
+		}
+	}
+	if len(list) >= 12 {
+		list = list[1:]
+	}
+	s.emailDevices[cleanEmail] = append(list, info)
+}
+
+// LookupClientDevices returns a copy of non-HWID / sub-fetch observed devices
+// for the given subscriber email (newest first).
+func (s *EventStore) LookupClientDevices(email string) []ClientDeviceInfo {
+	cleanEmail := toLowerASCII(strings.TrimSpace(email))
+	if cleanEmail == "" {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	src := s.emailDevices[cleanEmail]
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]ClientDeviceInfo, len(src))
+	copy(out, src)
+	return out
+}
+
 func (s *EventStore) recordAppLocked(email, clientIP string, asn int, app string) {
 	if app == "" {
 		return
@@ -286,14 +364,28 @@ func (s *EventStore) recordAppLocked(email, clientIP string, asn int, app string
 	if cleanIP != "" {
 		if len(s.ipAppMap) > 5000 {
 			s.ipAppMap = make(map[string]string, 256)
+			s.ipAppOwner = make(map[string]string, 256)
 		}
 		s.ipAppMap[cleanIP] = app
+		if cleanEmail != "" {
+			if prevOwner, ok := s.ipAppOwner[cleanIP]; !ok || prevOwner == "" || prevOwner == cleanEmail {
+				s.ipAppOwner[cleanIP] = cleanEmail
+			} else {
+				s.ipAppOwner[cleanIP] = "*"
+			}
+		}
 	}
 	if cleanEmail != "" {
 		if len(s.emailAppMap) > 5000 {
 			s.emailAppMap = make(map[string]string, 256)
 		}
 		s.emailAppMap[cleanEmail] = app
+		if cleanIP != "" {
+			if len(s.emailIPAppMap) > 5000 {
+				s.emailIPAppMap = make(map[string]string, 256)
+			}
+			s.emailIPAppMap[cleanEmail+"|"+cleanIP] = app
+		}
 		if p24, _, ok := ipv4Prefix24(cleanIP); ok {
 			if len(s.emailPrefixAppMap) > 5000 {
 				s.emailPrefixAppMap = make(map[string]string, 256)
@@ -312,13 +404,14 @@ func (s *EventStore) recordAppLocked(email, clientIP string, asn int, app string
 func (s *EventStore) lookupAppLocked(email, clientIP string, asn int) string {
 	cleanIP := strings.TrimSpace(clientIP)
 	cleanEmail := toLowerASCII(strings.TrimSpace(email))
-	// 1. Exact client IP match (most specific).
-	if cleanIP != "" {
-		if app := s.ipAppMap[cleanIP]; app != "" {
-			return app
-		}
-	}
 	if cleanEmail != "" {
+		// 1. Exact (account, clientIP) match — never bleeds across different users
+		//    sharing home Wi-Fi or mobile CGNAT IPs.
+		if cleanIP != "" {
+			if app := s.emailIPAppMap[cleanEmail+"|"+cleanIP]; app != "" {
+				return app
+			}
+		}
 		// 2. Same account + /24 mobile CGNAT subnet.
 		if p24, _, ok := ipv4Prefix24(cleanIP); ok {
 			if app := s.emailPrefixAppMap[cleanEmail+"|"+p24]; app != "" {
@@ -333,6 +426,24 @@ func (s *EventStore) lookupAppLocked(email, clientIP string, asn int) string {
 		}
 		// 4. Account-level fallback.
 		if app := s.emailAppMap[cleanEmail]; app != "" {
+			return app
+		}
+		// 5. Anonymous IP-level fallback ONLY when no other account owns this IP
+		//    (prevents shared Wi-Fi/CGNAT cross-user app bleed).
+		if cleanIP != "" {
+			owner := s.ipAppOwner[cleanIP]
+			if owner == "" || owner == cleanEmail {
+				if app := s.ipAppMap[cleanIP]; app != "" {
+					return app
+				}
+			}
+		}
+		return ""
+	}
+	// Anonymous events (e.g. Conntrack-only before email attribution) may still
+	// use the IP-level cache.
+	if cleanIP != "" {
+		if app := s.ipAppMap[cleanIP]; app != "" {
 			return app
 		}
 	}

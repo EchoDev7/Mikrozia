@@ -323,6 +323,9 @@ export default function IspHealthPage() {
       void queryClient.invalidateQueries({ queryKey: ['insight-matrix'] });
       void queryClient.invalidateQueries({ queryKey: ['insight-blueprints'] });
       void queryClient.invalidateQueries({ queryKey: ['insight-alerts'] });
+      void queryClient.invalidateQueries({ queryKey: ['insight-user-lookup'] });
+      void queryClient.invalidateQueries({ queryKey: ['insight-cell-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['insight-sub-preview'] });
       void messageApi.success(t('pages.insight.resetDone'), 4);
     },
     onError: () => {

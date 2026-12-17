@@ -198,3 +198,67 @@ func TestAppBulkProbeAndSubBypassAndProvinceNorm(t *testing.T) {
 		t.Fatalf("expected genuine single-inbound Switch-Away 9->12, got %+v", ev)
 	}
 }
+
+func TestSharedIPIsolationDeviceDetectionAndFullClear(t *testing.T) {
+	es := NewEventStore()
+	sharedIP := "37.202.129.117"
+
+	// User A (som) uses V2Box on iPhone on shared Wi-Fi/CGNAT IP.
+	es.RecordClientApp("som", sharedIP, "V2Box/5.16 (iOS)")
+	// User B (Baba) has never used V2Box on that IP — must NOT inherit som's V2Box!
+	if got := es.LookupClientAppForUser("Baba", sharedIP); got != "" {
+		t.Fatalf("shared IP bled app %q onto Baba; want empty string", got)
+	}
+	// Once Baba fetches sub with v2rayNG on Samsung Android (no X-HWID), both
+	// users keep independent apps on the exact same IP!
+	es.RecordClientDevice("Baba", sharedIP, "v2rayNG/1.9.10 (Linux; Android 14; SM-S918B)", "", "", "")
+	if got := es.LookupClientAppForUser("Baba", sharedIP); got != "v2rayNG" {
+		t.Fatalf("LookupClientAppForUser(Baba, sharedIP) = %q, want v2rayNG", got)
+	}
+	if got := es.LookupClientAppForUser("som", sharedIP); got != "V2Box" {
+		t.Fatalf("LookupClientAppForUser(som, sharedIP) = %q, want V2Box", got)
+	}
+	devs := es.LookupClientDevices("Baba")
+	if len(devs) != 1 || devs[0].App != "v2rayNG" || devs[0].DeviceOs != "Android" || devs[0].OsVersion != "14" || devs[0].DeviceModel != "Samsung SM-S918B" {
+		t.Fatalf("unexpected Baba devices: %+v", devs)
+	}
+	if got := HumanizeDeviceModel("iPhone13,4"); got != "iPhone 12 Pro Max" {
+		t.Fatalf("HumanizeDeviceModel(iPhone13,4) = %q", got)
+	}
+
+	// Full clear (inboundId=0) must wipe ALL in-memory app/device caches too.
+	es.Clear(0)
+	if got := es.LookupClientAppForUser("som", sharedIP); got != "" {
+		t.Fatalf("after Clear(0), som app = %q, want empty", got)
+	}
+	if got := es.LookupClientDevices("Baba"); len(got) != 0 {
+		t.Fatalf("after Clear(0), Baba devices = %+v, want empty", got)
+	}
+
+	// ComputeScore must cap at 99 whenever any drops exist, reserving 100 for 0-drop paths.
+	withDrops := ComputeScore(MetricsInput{
+		Samples:          809,
+		HealthySamples:   805,
+		EarlyDropSamples: 4,
+	})
+	if withDrops.Score != 99 {
+		t.Fatalf("ComputeScore(4 early drops / 809) = %d, want 99", withDrops.Score)
+	}
+	perfect := ComputeScore(MetricsInput{
+		Samples:        660,
+		HealthySamples: 660,
+	})
+	if perfect.Score != 100 {
+		t.Fatalf("ComputeScore(660/660 clean) = %d, want 100", perfect.Score)
+	}
+
+	// SwitchAwayTracker.Reset() clears tracked state.
+	tr := NewSwitchAwayTracker(35 * time.Second)
+	t0 := time.Date(2026, 12, 16, 21, 0, 0, 0, time.UTC)
+	mci := knownASNs[197207]
+	_ = tr.Observe("ip:1.2.3.4", 1, 443, mci, t0)
+	tr.Reset()
+	if ev := tr.Observe("ip:1.2.3.4", 2, 2083, mci, t0.Add(5*time.Second)); ev != nil {
+		t.Fatalf("expected nil after SwitchAwayTracker.Reset(), got %+v", ev)
+	}
+}

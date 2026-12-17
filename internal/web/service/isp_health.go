@@ -154,6 +154,7 @@ var (
 	ispHealthLastConntrack     bool
 	ispHealthLastXray          bool
 	ispHealthPrivateIpOnlySeen int
+	ispHealthResetAt           int64
 
 	ispHealthFlowMu      sync.Mutex
 	conntrackFlowHistory = make(map[string]conntrackFlowSnap)
@@ -840,6 +841,9 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 
 	db := database.GetDB()
 	now := time.Now().Unix()
+	ispHealthStateMu.RLock()
+	resetAt := ispHealthResetAt
+	ispHealthStateMu.RUnlock()
 	synced := 0
 	for _, n := range nodes {
 		if !n.Enable || n.Status == "offline" {
@@ -874,6 +878,11 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 			masterIBByProtoPort[k] = mib
 		}
 		for _, b := range remoteBuckets {
+			// Never re-import pre-reset buckets from a remote node that missed or
+			// predates a Master Clear History action.
+			if resetAt > 0 && b.UpdatedAt > 0 && b.UpdatedAt < resetAt {
+				continue
+			}
 			inboundID := b.InboundId
 			inboundTag := b.InboundTag
 			inboundRemark := b.InboundRemark
@@ -965,6 +974,9 @@ func (s *IspHealthService) SyncRemoteNodes(ctx context.Context, hours int) int {
 			// Remote events come newest-first; iterate oldest-first to preserve order.
 			for i := len(remoteEvents) - 1; i >= 0; i-- {
 				re := remoteEvents[i]
+				if resetAt > 0 && re.Timestamp < resetAt {
+					continue
+				}
 				if re.Timestamp < maxStoredTs {
 					continue
 				}
@@ -1507,14 +1519,19 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			EarlyDropSamples: a.earlyDrop,
 			SwitchAwayCount:  a.switchAway,
 		})
+		avgBytes := int64(0)
+		if a.samples > 0 {
+			avgBytes = a.bytes / int64(a.samples)
+		}
 		timeline = append(timeline, IspHourlyPoint{
-			BucketHour:    hk,
-			Score:         sc.Score,
-			Samples:       a.samples,
-			PassRate:      sc.PassRate,
-			UnrepliedRate: sc.UnrepliedRate,
-			EarlyDropRate: sc.EarlyDropRate,
-			BytesTotal:    a.bytes,
+			BucketHour:        hk,
+			Score:             sc.Score,
+			Samples:           a.samples,
+			PassRate:          sc.PassRate,
+			UnrepliedRate:     sc.UnrepliedRate,
+			EarlyDropRate:     sc.EarlyDropRate,
+			BytesTotal:        a.bytes,
+			AvgBytesPerSample: avgBytes,
 		})
 	}
 
@@ -1582,10 +1599,11 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 		UserAgent string
 		HwidHash  string
 	}
+	cutoffMs := cutoff * 1000
 	_ = db.Table("client_hwids").
 		Select("clients.email AS email, client_hwids.user_agent AS user_agent, client_hwids.hwid_hash AS hwid_hash").
 		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
-		Where("client_hwids.blocked = ? AND client_hwids.user_agent != ''", false).
+		Where("client_hwids.blocked = ? AND client_hwids.user_agent != '' AND client_hwids.last_seen >= ?", false, cutoffMs).
 		Scan(&hwidRows).Error
 	seenHwidKey := make(map[string]bool, len(hwidRows))
 	for _, hr := range hwidRows {
@@ -1720,17 +1738,19 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 	if len(out) > 0 {
 		out[0].MostUsed = true
 	}
-	// Mark the most stable proven app (highest Bayesian effective rank score).
+	// Mark the most stable proven app (any app with >= 3 samples, ranked directly
+	// by Score, then PassRate, then sample volume so a 100%/0-issue app always
+	// beats a lower-scoring app with drops).
 	bestStableIdx := -1
-	bestRank := -1.0
 	for i := range out {
 		if out[i].Status == insight.StatusInsufficient || out[i].Samples < 3 {
 			continue
 		}
-		rank := insight.EffectiveRankScore(out[i].Score, out[i].Samples)
-		if bestStableIdx == -1 || rank > bestRank || (rank == bestRank && out[i].Samples > out[bestStableIdx].Samples) {
+		if bestStableIdx == -1 ||
+			out[i].Score > out[bestStableIdx].Score ||
+			(out[i].Score == out[bestStableIdx].Score && out[i].PassRate > out[bestStableIdx].PassRate) ||
+			(out[i].Score == out[bestStableIdx].Score && out[i].PassRate == out[bestStableIdx].PassRate && out[i].Samples > out[bestStableIdx].Samples) {
 			bestStableIdx = i
-			bestRank = rank
 		}
 	}
 	if bestStableIdx >= 0 {

@@ -193,10 +193,11 @@ func (a *InsightController) rotateInbound(c *gin.Context) {
 
 func (a *InsightController) resetTelemetry(c *gin.Context) {
 	var req struct {
-		InboundId int `json:"inboundId" form:"inboundId"`
+		InboundId int  `json:"inboundId" form:"inboundId"`
+		LocalOnly bool `json:"localOnly" form:"localOnly"`
 	}
 	_ = c.ShouldBind(&req)
-	if err := a.ispHealthService.ResetTelemetry(req.InboundId); err != nil {
+	if err := a.ispHealthService.ResetTelemetryWithOptions(req.InboundId, req.LocalOnly); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
 	}

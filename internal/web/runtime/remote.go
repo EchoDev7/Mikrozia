@@ -435,6 +435,16 @@ func (r *Remote) ExportIspHealthEvents(ctx context.Context, hours, limit int) ([
 	return events, nil
 }
 
+// ResetIspHealthTelemetry instructs this remote node to clear its local ISP
+// health buckets, events, and in-memory caches (localOnly=true prevents loops).
+func (r *Remote) ResetIspHealthTelemetry(ctx context.Context) error {
+	_, err := r.do(ctx, http.MethodPost, "panel/api/insight/reset-telemetry", map[string]any{
+		"inboundId": 0,
+		"localOnly": true,
+	})
+	return err
+}
+
 func (r *Remote) refreshRemoteIDs(ctx context.Context) error {
 	env, err := r.do(ctx, http.MethodGet, "panel/api/inbounds/list", nil)
 	if err != nil {

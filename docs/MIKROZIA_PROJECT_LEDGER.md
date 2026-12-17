@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.9-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.10-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.9-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.16.9-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.10-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.16.10-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
-- **Last reconciled date:** `2026-12-16`
-- **Active workstream:** Released **`v2.16.9-mikrozia`** — multi-device per-account intelligence & automated GitHub Releases: multi-level per-device client app attribution (`IP → (email, /24) → (email, ASN) → email`) so one account using multiple devices/apps on different carriers stays separated across CGNAT IP rotation, HWID connected-devices list (`devices`: app, model, OS, version, blocked status) in `User Lookup`, and automatic GitHub Release (`Latest`) publishing in `.github/workflows/docker.yml`.
+- **Last reconciled date:** `2026-12-17`
+- **Active workstream:** Hardened **Mikrozia Insight (`ISP Health`)** device/app attribution, full Master + Remote Node history reset, and metric accuracy (ready for next release): eliminated shared-IP cross-user app bleed (`emailIPAppMap` prioritized per account, never falling back to bare `ipAppMap` for named accounts), added non-HWID subscription-fetch device/OS detection + humanized model names (`internal/insight/device.go`), normalized `devices[].lastSeen` to seconds, propagated `ResetTelemetry` to online remote nodes + wiped all in-memory caches (`EventStore`, `SwitchAwayTracker`, Conntrack/AWG flow history) + invalidated all frontend Insight queries, capped `ComputeScore` at `99` whenever any drops exist, window-scoped `appStats` HWID counting + direct `Most Stable` ranking, populated `hourlyTimeline[].avgBytesPerSample`, synced live `Cell Detail` modal KPIs from `cell-detail`, and removed phantom `0`-sample inbounds from `User Lookup`.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules
@@ -222,6 +222,7 @@ Add an entry when a new bounded task is authorized:
 
 | ID        | Status | Bounded task                     | Evidence / current result                    | Owner approval condition                    |
 | --------- | ------ | -------------------------------- | -------------------------------------------- | ------------------------------------------- |
+| `P3-INSIGHT-ACCURACY-01` | [x] | Fix shared-IP app bleed, non-HWID device detection, full master+remote history reset, and inconsistent Insight metrics | Added `internal/insight/device.go` (`ParseDeviceFromHeaders`, `HumanizeDeviceModel`), isolated `EventStore` per-account IP lookup (`emailIPAppMap`), wired `RecordClientDevice` in `internal/sub/controller.go`, added `Remote.ResetIspHealthTelemetry` + `ispHealthResetAt` watermark + full in-memory cache clear + frontend query invalidation, capped `ComputeScore` at `99` when failures exist, fixed `hourlyTimeline[].avgBytesPerSample`, window-scoped `appStats` HWID counting & `Most Stable` ranking, live `Cell Detail` header sync (`IspCellDetailResponse.Cell`), removed `0`-sample phantom inbounds in `LookupUserHealth`, updated bilingual `08-isp-health-insight.mdx`, and added `TestSharedIPIsolationDeviceDetectionAndFullClear`. | Accepted & released in `v2.16.10-mikrozia`. |
 | `AREA-NN` | [~]    | One-sentence vertical-slice goal | Baseline, report summary, and known blockers | Exact test gates and project-manager review |
 
 Every task prompt must state its ledger ID, goal, exclusions, required reading,

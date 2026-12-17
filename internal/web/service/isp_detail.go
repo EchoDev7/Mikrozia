@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -11,6 +12,8 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
+	"github.com/echodev7/mikrozia/v3/internal/logger"
+	"github.com/echodev7/mikrozia/v3/internal/web/runtime"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -194,6 +197,7 @@ type IspHourlyPoint struct {
 // hourly trend series and exact per-user/IP/app drill-down events.
 type IspCellDetailResponse struct {
 	Hours          int                       `json:"hours"`
+	Cell           *IspHealthCell            `json:"cell,omitempty"`
 	Hourly         []IspHourlyPoint          `json:"hourly"`
 	Events         []insight.ConnectionEvent `json:"events"`
 	ThrottledCount int                       `json:"throttledCount"`
@@ -320,8 +324,50 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 		}
 	}
 
+	var liveCell *IspHealthCell
+	var totSamples, totHealthy, totUnreplied, totEarlyDrop, totSwitchAway, maxUsers, srcMask int
+	var totBytes int64
+	for _, b := range buckets {
+		totSamples += b.Samples
+		totHealthy += b.HealthySamples
+		totUnreplied += b.UnrepliedSamples
+		totEarlyDrop += b.EarlyDropSamples
+		totSwitchAway += b.SwitchAwayCount
+		if b.UniqueUsers > maxUsers {
+			maxUsers = b.UniqueUsers
+		}
+		totBytes += b.BytesTotal
+		srcMask |= b.SourceMask
+	}
+	if totSamples > 0 {
+		sc := insight.ComputeScore(insight.MetricsInput{
+			Samples:          totSamples,
+			HealthySamples:   totHealthy,
+			UnrepliedSamples: totUnreplied,
+			EarlyDropSamples: totEarlyDrop,
+			SwitchAwayCount:  totSwitchAway,
+		})
+		liveCell = &IspHealthCell{
+			Score:            sc.Score,
+			Confidence:       sc.Confidence,
+			Status:           sc.Status,
+			PassRate:         sc.PassRate,
+			UnrepliedRate:    sc.UnrepliedRate,
+			EarlyDropRate:    sc.EarlyDropRate,
+			Samples:          totSamples,
+			HealthySamples:   totHealthy,
+			UnrepliedSamples: totUnreplied,
+			EarlyDropSamples: totEarlyDrop,
+			SwitchAwayCount:  totSwitchAway,
+			UniqueUsers:      maxUsers,
+			BytesTotal:       totBytes,
+			SourceMask:       srcMask,
+		}
+	}
+
 	return &IspCellDetailResponse{
 		Hours:          hours,
+		Cell:           liveCell,
 		Hourly:         hourly,
 		Events:         cellEvents,
 		ThrottledCount: throttledCount,
@@ -662,8 +708,18 @@ func (s *IspHealthService) RotateInbound(req RotateInboundRequest) (*RotateInbou
 }
 
 // ResetTelemetry deletes stored ISP health buckets and 24h events for a single
-// inbound (inboundId > 0) or for all inbounds (inboundId <= 0).
+// inbound (inboundId > 0) or for all inbounds (inboundId <= 0), propagating a
+// full reset to connected remote nodes when inboundId <= 0.
 func (s *IspHealthService) ResetTelemetry(inboundId int) error {
+	return s.ResetTelemetryWithOptions(inboundId, false)
+}
+
+// ResetTelemetryWithOptions clears local ISP health buckets, events, and all
+// in-memory caches (EventStore, SwitchAwayTracker, Conntrack/AWG deltas, and
+// collection state). When inboundId <= 0 and !localOnly, it also propagates a
+// localOnly reset to every enabled online remote node so old remote data does
+// not get synced back into Master on the next polling tick.
+func (s *IspHealthService) ResetTelemetryWithOptions(inboundId int, localOnly bool) error {
 	db := database.GetDB()
 	if db == nil {
 		return nil
@@ -673,13 +729,55 @@ func (s *IspHealthService) ResetTelemetry(inboundId int) error {
 			return err
 		}
 		_ = db.Where("inbound_id = ?", inboundId).Delete(&model.IspHealthEvent{}).Error
-	} else {
-		if err := db.Where("1 = 1").Delete(&model.IspHealthBucket{}).Error; err != nil {
-			return err
-		}
-		_ = db.Where("1 = 1").Delete(&model.IspHealthEvent{}).Error
+		insight.DefaultEventStore().Clear(inboundId)
+		return nil
 	}
-	insight.DefaultEventStore().Clear(inboundId)
+
+	if err := db.Where("1 = 1").Delete(&model.IspHealthBucket{}).Error; err != nil {
+		return err
+	}
+	_ = db.Where("1 = 1").Delete(&model.IspHealthEvent{}).Error
+	insight.DefaultEventStore().Clear(0)
+	ispHealthSwitchTracker.Reset()
+
+	now := time.Now().Unix()
+	ispHealthFlowMu.Lock()
+	conntrackFlowHistory = make(map[string]conntrackFlowSnap)
+	awgPeerHistory = make(map[string]awgPeerSnap)
+	syncedRemoteNodesAt = make(map[int]int64)
+	ispHealthFlowMu.Unlock()
+
+	ispHealthStateMu.Lock()
+	ispHealthLastCollected = 0
+	ispHealthLastConntrack = false
+	ispHealthLastXray = false
+	ispHealthPrivateIpOnlySeen = 0
+	ispHealthResetAt = now
+	ispHealthStateMu.Unlock()
+
+	if !localOnly {
+		nodes, err := s.nodeService.GetAll()
+		if err == nil && len(nodes) > 0 {
+			for _, n := range nodes {
+				if !n.Enable || n.Status == "offline" {
+					continue
+				}
+				nctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				var resetErr error
+				if n.OutboundTag == "" {
+					resetErr = runtime.NewRemote(n, nil).ResetIspHealthTelemetry(nctx)
+				} else {
+					s.nodeService.withOutboundBridge(n.Id, n.OutboundTag, func(proxyURL string) {
+						resetErr = runtime.NewRemote(n, staticEgressResolver(proxyURL)).ResetIspHealthTelemetry(nctx)
+					})
+				}
+				cancel()
+				if resetErr != nil {
+					logger.Debug("[IspHealth] remote reset skipped for", n.Name, ":", resetErr)
+				}
+			}
+		}
+	}
 	return nil
 }
 
@@ -1130,18 +1228,9 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		ibk := fmt.Sprintf("%d:%d:%s:%d", nid, mib.Id, proto, mib.Port)
 		ib, exists := a.inbounds[ibk]
 		if !exists {
-			if loSec < cutoff {
-				continue
-			}
-			ib = &UserLookupInbound{
-				NodeId:    nid,
-				NodeName:  nodeName,
-				InboundId: mib.Id,
-				Remark:    remark,
-				Port:      mib.Port,
-				Protocol:  proto,
-			}
-			a.inbounds[ibk] = ib
+			// Only update metadata on inbounds that actually have observed telemetry
+			// events in the requested window — never inject phantom 0-sample rows.
+			continue
 		}
 		if ib.Remark == "" {
 			ib.Remark = remark
@@ -1173,22 +1262,49 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 	for _, hr := range hwidRows {
 		if em := strings.TrimSpace(hr.Email); em != "" {
 			a := getAcc(em)
-			app := insight.ParseClientApp(hr.UserAgent)
-			if app != "" {
-				a.apps[app] = struct{}{}
+			parsed := insight.ParseDeviceFromHeaders(hr.UserAgent, hr.DeviceOs, hr.OsVersion, hr.DeviceModel)
+			if parsed.App != "" {
+				a.apps[parsed.App] = struct{}{}
 				evStore.RecordClientApp(em, "", hr.UserAgent)
 			}
+			lastSeenSec := hr.LastSeen
+			if lastSeenSec > 1_000_000_000_000 {
+				lastSeenSec /= 1000
+			}
 			a.devices = append(a.devices, UserLookupDevice{
-				App:         app,
-				DeviceModel: strings.TrimSpace(hr.DeviceModel),
-				DeviceOs:    strings.TrimSpace(hr.DeviceOs),
-				OsVersion:   strings.TrimSpace(hr.OsVersion),
-				LastSeen:    hr.LastSeen,
+				App:         parsed.App,
+				DeviceModel: parsed.DeviceModel,
+				DeviceOs:    parsed.DeviceOs,
+				OsVersion:   parsed.OsVersion,
+				LastSeen:    lastSeenSec,
 				Blocked:     hr.Blocked,
 			})
 		}
 	}
 	for email, a := range byEmail {
+		// Merge non-HWID devices observed on subscription fetches (e.g. Android
+		// v2rayNG / Hiddify / Samsung clients that do not send X-HWID headers).
+		seenDev := make(map[string]bool, len(a.devices))
+		for _, d := range a.devices {
+			seenDev[strings.ToLower(d.App+"|"+d.DeviceOs+"|"+d.DeviceModel)] = true
+		}
+		for _, nd := range evStore.LookupClientDevices(email) {
+			key := strings.ToLower(nd.App + "|" + nd.DeviceOs + "|" + nd.DeviceModel)
+			if seenDev[key] {
+				continue
+			}
+			seenDev[key] = true
+			if nd.App != "" {
+				a.apps[nd.App] = struct{}{}
+			}
+			a.devices = append(a.devices, UserLookupDevice{
+				App:         nd.App,
+				DeviceModel: nd.DeviceModel,
+				DeviceOs:    nd.DeviceOs,
+				OsVersion:   nd.OsVersion,
+				LastSeen:    nd.LastSeen,
+			})
+		}
 		if app := evStore.LookupClientAppForUser(email, ""); app != "" {
 			a.apps[app] = struct{}{}
 		}

@@ -74,6 +74,12 @@ func ComputeScore(in MetricsInput) ScoreResult {
 	}
 
 	score := int(math.Round(math.Max(0, math.Min(100, composite))))
+	// Reserve 100/100 strictly for zero-failure paths so a path with real drops
+	// or switch-aways never rounds up to 100 and outranks a 100%-clean path.
+	hasFailures := in.HealthySamples < in.Samples || in.UnrepliedSamples > 0 || in.EarlyDropSamples > 0 || in.SwitchAwayCount > 0
+	if hasFailures && score >= 100 {
+		score = 99
+	}
 	confidence := int(math.Min(100, float64(in.Samples)*10))
 
 	var status HealthStatus
@@ -162,6 +168,13 @@ func NewSwitchAwayTracker(window time.Duration) *SwitchAwayTracker {
 		window: window,
 		last:   make(map[string]clientLastInbound),
 	}
+}
+
+// Reset clears all tracked client switch-away state (used during full history reset).
+func (t *SwitchAwayTracker) Reset() {
+	t.mu.Lock()
+	t.last = make(map[string]clientLastInbound)
+	t.mu.Unlock()
 }
 
 // Observe records that clientKey (e.g. email or client IP) is currently active
