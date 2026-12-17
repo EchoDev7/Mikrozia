@@ -3178,6 +3178,30 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/insight/performance-audit',
+        summary:
+          'Run a read-only speed, anti-DPI, and transport-diversity performance audit across all active inbounds and subscription settings.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/insight/isp-profiles',
+        summary:
+          'List configured per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask subscription profiles.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/isp-profiles',
+        summary:
+          'Validate and save per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask subscription profiles.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/notify-sub-update',
+        summary:
+          'Activate a 24-hour fast-refresh window (1h profile-update-interval + announce banner) to prompt subscribers to refresh configs.',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/insight/settings',
         summary:
           'Read Mikrozia Insight automation toggles (Telegram smart alerts, auto-quarantine) and ASN DB status.',

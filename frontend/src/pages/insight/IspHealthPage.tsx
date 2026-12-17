@@ -39,6 +39,7 @@ import {
   ReloadOutlined,
   SafetyOutlined,
   SearchOutlined,
+  SlidersOutlined,
   SortAscendingOutlined,
   StopOutlined,
   ThunderboltOutlined,
@@ -53,6 +54,7 @@ import { setMessageInstance } from '@/utils/messageBus';
 import IspAlertsTab from './IspAlertsTab';
 import IspBlueprintsTab from './IspBlueprintsTab';
 import IspCellDetailModal from './IspCellDetailModal';
+import IspProfilesModal from './IspProfilesModal';
 import IspSubPreviewModal from './IspSubPreviewModal';
 import IspUserLookupModal from './IspUserLookupModal';
 import './IspHealthPage.css';
@@ -239,6 +241,7 @@ export default function IspHealthPage() {
   const [selected, setSelected] = useState<SelectedCell | null>(null);
   const [subPreviewOpen, setSubPreviewOpen] = useState<boolean>(false);
   const [userLookupOpen, setUserLookupOpen] = useState<boolean>(false);
+  const [ispProfilesOpen, setIspProfilesOpen] = useState<boolean>(false);
   const [lastScanBanner, setLastScanBanner] = useState<string | null>(null);
   const [includeScanners, setIncludeScanners] = useState<boolean>(false);
   const [nodeFilter, setNodeFilter] = useState<string>('all');
@@ -425,7 +428,9 @@ export default function IspHealthPage() {
       return res.obj;
     },
     refetchInterval:
-      activeTab === 'matrix' && !selected && !subPreviewOpen && !userLookupOpen ? 30_000 : false,
+      activeTab === 'matrix' && !selected && !subPreviewOpen && !userLookupOpen && !ispProfilesOpen
+        ? 30_000
+        : false,
   });
 
   const collectMutation = useMutation({
@@ -763,6 +768,15 @@ export default function IspHealthPage() {
                       {t('pages.insight.smartSubOptionsBtn')}
                     </Button>
                   </Popover>
+                  <Tooltip title={t('pages.insight.ispProfiles.buttonTip')}>
+                    <Button
+                      size="small"
+                      icon={<SlidersOutlined aria-hidden />}
+                      onClick={() => setIspProfilesOpen(true)}
+                    >
+                      {t('pages.insight.ispProfiles.buttonLabel')}
+                    </Button>
+                  </Tooltip>
                   <Tooltip title={t('pages.insight.notifySubTip')}>
                     <Button
                       size="small"
@@ -1360,6 +1374,13 @@ export default function IspHealthPage() {
                 open={userLookupOpen}
                 hours={hours}
                 onClose={() => setUserLookupOpen(false)}
+              />
+              <IspProfilesModal
+                open={ispProfilesOpen}
+                observedIsps={rows
+                  .filter((r) => r.asn > 0)
+                  .map((r) => ({ asn: r.asn, name: ispDisplayName(r) }))}
+                onClose={() => setIspProfilesOpen(false)}
               />
             </div>
           </Layout.Content>

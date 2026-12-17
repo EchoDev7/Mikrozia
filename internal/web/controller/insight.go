@@ -30,6 +30,8 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/sub-preview", a.getSubPreview)
 	g.GET("/user-lookup", a.lookupUserHealth)
 	g.GET("/performance-audit", a.getPerformanceAudit)
+	g.GET("/isp-profiles", a.getIspProfiles)
+	g.POST("/isp-profiles", a.saveIspProfiles)
 	g.GET("/settings", a.getInsightSettings)
 	g.POST("/settings", a.saveInsightSettings)
 	g.POST("/notify-sub-update", a.notifySubUpdate)
@@ -232,4 +234,29 @@ func (a *InsightController) getPerformanceAudit(c *gin.Context) {
 		return
 	}
 	jsonObj(c, report, nil)
+}
+
+func (a *InsightController) getIspProfiles(c *gin.Context) {
+	profiles, err := a.ispHealthService.GetIspSubProfiles()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, profiles, nil)
+}
+
+func (a *InsightController) saveIspProfiles(c *gin.Context) {
+	var req struct {
+		Profiles []service.IspSubProfile `json:"profiles"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.saveFailed"), err)
+		return
+	}
+	saved, err := a.ispHealthService.SaveIspSubProfiles(req.Profiles)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.saveFailed"), err)
+		return
+	}
+	jsonObj(c, saved, nil)
 }

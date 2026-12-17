@@ -138,20 +138,14 @@ func EvaluatePerformanceAudit(inbounds []model.Inbound, nodeNames map[int]string
 			addItem("critical", "security", "unencrypted_transport", "none", "REALITY / TLS")
 		}
 
-		// 2. VLESS + TCP/RAW + (REALITY or TLS) without xtls-rprx-vision
+		// 2. VLESS + TCP/RAW + (REALITY or TLS) with Vision flow explicitly disabled
 		if proto == "vless" && (network == "" || network == "tcp" || network == "raw") &&
-			(security == "reality" || security == "tls") {
-			if ib.DisableFlow || vlessClientsMissingVision(settings) {
-				cur := "none"
-				if ib.DisableFlow {
-					cur = "disableFlow=true"
-				}
-				addItem("warning", "protocol", "vless_missing_vision", cur, "xtls-rprx-vision")
-			}
+			(security == "reality" || security == "tls") && ib.DisableFlow {
+			addItem("warning", "protocol", "vless_missing_vision", "disableFlow=true", "xtls-rprx-vision")
 		}
 
-		// 3. REALITY / TLS missing uTLS fingerprint
-		if security == "reality" || security == "tls" {
+		// 3. REALITY / TLS missing uTLS fingerprint (skip QUIC protocols where uTLS is not configured on inbound)
+		if (security == "reality" || security == "tls") && proto != "hysteria" && proto != "masque" && proto != "tuic" {
 			fp := extractUTLSFingerprint(stream, security)
 			if fp == "" || strings.EqualFold(fp, "none") {
 				addItem("warning", "security", "tls_missing_utls", "none", "chrome / randomized")
@@ -326,30 +320,6 @@ func isUDPInbound(proto, network string) bool {
 func isLoopbackListen(listen string) bool {
 	l := strings.TrimSpace(listen)
 	return l == "127.0.0.1" || l == "::1" || strings.HasPrefix(l, "/dev/") || strings.HasPrefix(l, "@")
-}
-
-func vlessClientsMissingVision(settings map[string]any) bool {
-	if settings == nil {
-		return false
-	}
-	clients, ok := settings["clients"].([]any)
-	if !ok || len(clients) == 0 {
-		return false
-	}
-	for _, raw := range clients {
-		c, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-		if en, ok := c["enable"].(bool); ok && !en {
-			continue
-		}
-		flow := strings.ToLower(getString(c, "flow"))
-		if !strings.Contains(flow, "xtls-rprx-vision") {
-			return true
-		}
-	}
-	return false
 }
 
 func extractUTLSFingerprint(stream map[string]any, security string) string {

@@ -301,6 +301,10 @@ func (s *SubJsonService) GetJsonForIPWithProbe(subId string, host string, client
 		return "", header, nil
 	}
 
+	if ispProfile := resolveClientIspProfile(clientIP); ispProfile != nil {
+		configArray = applyIspProfileToRawConfigs(configArray, ispProfile)
+	}
+
 	var finalJson []byte
 	if len(configArray) == 1 && !alwaysReturnArray {
 		finalJson, _ = json.MarshalIndent(configArray[0], "", "  ")

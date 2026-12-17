@@ -18901,6 +18901,124 @@
         }
       }
     },
+    "/panel/api/insight/performance-audit": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Run a read-only speed, anti-DPI, and transport-diversity performance audit across all active inbounds and subscription settings.",
+        "operationId": "get_panel_api_insight_performance_audit",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/isp-profiles": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "List configured per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask subscription profiles.",
+        "operationId": "get_panel_api_insight_isp_profiles",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Validate and save per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask subscription profiles.",
+        "operationId": "post_panel_api_insight_isp_profiles",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/notify-sub-update": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Activate a 24-hour fast-refresh window (1h profile-update-interval + announce banner) to prompt subscribers to refresh configs.",
+        "operationId": "post_panel_api_insight_notify_sub_update",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/insight/settings": {
       "get": {
         "tags": [

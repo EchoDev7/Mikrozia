@@ -1116,6 +1116,11 @@ func (a *SUBController) ApplyCommonHeaders(
 
 	c.Writer.Header().Set("Subscription-Userinfo", header)
 	c.Writer.Header().Set("Profile-Update-Interval", effectiveInterval)
+	if c != nil && c.Request != nil {
+		if prof := resolveClientIspProfile(c.ClientIP()); prof != nil {
+			c.Writer.Header().Set("X-Mikrozia-ISP-Profile", prof.Name)
+		}
+	}
 
 	// Basics
 	if profileTitle != "" {
@@ -1222,7 +1227,7 @@ var T=rtl?{
   busy:'در حال بررسی اپراتور شما...',
   title:'گزارش ثبت شد',
   err:'ارسال گزارش ناموفق بود. لطفاً دوباره تلاش کنید.',
-  ok:'گزارش شما برای بهینه‌سازی مسیر اپراتور ثبت شد.',
+  ok:'گزارش شما برای بهینه\u200cسازی مسیر اپراتور ثبت شد.',
   ispPrefix:'اپراتور: ',
   bestPrefix:'بهترین کانفیگ فعلی: ',
   copy:'کپی بهترین کانفیگ',

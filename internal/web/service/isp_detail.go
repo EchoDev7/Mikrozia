@@ -1276,10 +1276,6 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		if mib.NodeID != nil {
 			nid = *mib.NodeID
 		}
-		nodeName := nodeNameByID[nid]
-		if nodeName == "" {
-			nodeName = "Local"
-		}
 		proto := strings.ToLower(string(mib.Protocol))
 		remark := strings.TrimSpace(mib.Remark)
 		if remark == "" {

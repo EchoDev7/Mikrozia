@@ -330,6 +330,9 @@ func TestMasterNodeContract(t *testing.T) {
 						t.Fatalf("node clients = %v, want c2 gone", got)
 					}
 				}},
+				{"ResetIspHealthTelemetry clears remote telemetry", []string{"ResetIspHealthTelemetry"}, func() error {
+					return master.ResetIspHealthTelemetry(ctx)
+				}, nil},
 				{"DelInbound removes the inbound", []string{"DelInbound"}, func() error {
 					return master.DelInbound(ctx, masterInbound("updated", false))
 				}, func(t *testing.T) {

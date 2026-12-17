@@ -1,12 +1,12 @@
 ---
 title: ISP Health & Mikrozia Insight
-description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.18.0-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
+description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.19.0-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
 icon: Radar
 ---
 
 # Chapter 8: ISP Health & Mikrozia Insight
 
-**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.18.0-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
+**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.19.0-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
 
 <Callout type="info">
   **Zero RouterOS Firewall Changes:** `Mikrozia Insight` reads MikroTik `Conntrack` strictly **read-only** over a single persistent `RouterOS API` session and never creates or modifies RouterOS firewall or NAT rules.
@@ -79,6 +79,7 @@ Based on real telemetry over the selected window, `Insight` synthesizes the high
   - **Adaptive Sub Update Interval:** Automatically drops `Profile-Update-Interval` to `1` hour whenever the subscriber's ISP is degraded/blocked, returning to normal once healthy.
   - **`Notify Sub Update`:** Activates a 24-hour fast-refresh window (`1h` interval + client `announce` banner) after you add or rotate inbounds.
   - **Optional Toggles:** **`⭐ Best Config Badge`** (prefixes `#1` with `⭐`), **`Xray JSON Auto-Fallback Balancer`** (prepends a `🛡️ Auto Smart` `leastPing` observatory profile), and **`Mikrozia Probe 204 Endpoint`** (optional zero-byte `204` probe URL feeding live `client_probe` telemetry back to `ISP Health`).
+- **Per-ISP (`ASN`) Subscription Profiles (`ISP Profiles`):** Define carrier-specific (`AS...`) or global fallback (`ASN 0`) client anti-DPI profiles (`Fragment` via automatic `dialerProxy`, `UDP Noise`, `XHTTP XMUX` concurrency/reuse tuning, and optional `FinalMask JSON`). Whenever a subscriber fetches their `Xray JSON` subscription, Mikrozia detects their `ASN` automatically, injects the matching enabled profile, and exposes `X-Mikrozia-ISP-Profile` in the response headers.
 - **1-Click Subscriber Feedback & Browser Client Hints (`Sub Page`):** Subscribers can click **"Connection slow or blocked? Find best config"** on their Subscription Page to record a `user_report` signal for their carrier/region and immediately copy the healthiest config; modern mobile browsers also send `Sec-CH-UA-Model` hints for non-HWID device visibility.
 - **Auto-Quarantine Blocked:** Temporarily hides confirmed-blocked inbounds from subscriptions for that specific ISP (always preserving at least one fallback inbound) and restores them automatically once health recovers.
 - **ISP Subscription Order Simulator (`Preview Sub Order`):** Live preview of the exact config ranking any ISP will receive right now, including sample counts and confidence percentages.

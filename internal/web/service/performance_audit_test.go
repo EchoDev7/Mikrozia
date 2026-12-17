@@ -10,12 +10,13 @@ func TestEvaluatePerformanceAuditDetectsIssuesAndHealthyMix(t *testing.T) {
 	nodeID := 2
 	inbounds := []model.Inbound{
 		{
-			Id:       1,
-			Enable:   true,
-			Remark:   "VLESS-REALITY-NoVision",
-			Protocol: model.VLESS,
-			Port:     443,
-			Settings: `{"clients":[{"id":"u1","email":"a","flow":"","enable":true}]}`,
+			Id:          1,
+			Enable:      true,
+			DisableFlow: true,
+			Remark:      "VLESS-REALITY-NoVision",
+			Protocol:    model.VLESS,
+			Port:        443,
+			Settings:    `{"clients":[{"id":"u1","email":"a","flow":"","enable":true}]}`,
 			StreamSettings: `{
 				"network":"tcp",
 				"security":"reality",
@@ -133,7 +134,7 @@ func TestEvaluatePerformanceAuditPerfectScore(t *testing.T) {
 			StreamSettings: `{
 				"network":"hysteria",
 				"security":"tls",
-				"tlsSettings":{"settings":{"fingerprint":"chrome"}},
+				"tlsSettings":{},
 				"finalmask":{"udp":[{"type":"salamander","settings":{"password":"secret"}}]}
 			}`,
 			Sniffing: `{"enabled":true}`,
