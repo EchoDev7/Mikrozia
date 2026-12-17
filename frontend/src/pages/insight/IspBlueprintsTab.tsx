@@ -310,10 +310,10 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 size="small"
                 column={{ xs: 1, sm: 2 }}
                 bordered
-                style={{ tableLayout: 'fixed', width: '100%' }}
+                style={{ tableLayout: 'auto', width: '100%' }}
                 styles={{
                   label: { whiteSpace: 'nowrap', width: '1%' },
-                  content: { wordBreak: 'normal', overflowWrap: 'anywhere' },
+                  content: { wordBreak: 'normal', overflowWrap: 'break-word' },
                 }}
               >
                 <Descriptions.Item label={t('pages.insight.specNode')}>
@@ -333,10 +333,12 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                   </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specProtocol')}>
-                  <span dir="ltr">{bp.spec.protocol.toUpperCase()}</span>
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                    {bp.spec.protocol.toUpperCase()}
+                  </span>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('pages.insight.specPort')}>
-                  <span dir="ltr">
+                  <span dir="ltr" style={{ whiteSpace: 'nowrap' }}>
                     {bp.spec.port}/{bp.spec.netProto.toUpperCase()}
                   </span>
                 </Descriptions.Item>
@@ -362,7 +364,18 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 )}
                 {bp.spec.sni && (
                   <Descriptions.Item label="SNI" span={2}>
-                    <span dir="ltr" style={{ overflowWrap: 'anywhere' }}>
+                    <span
+                      dir="ltr"
+                      title={bp.spec.sni}
+                      style={{
+                        display: 'inline-block',
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        verticalAlign: 'bottom',
+                      }}
+                    >
                       {bp.spec.sni}
                     </span>
                   </Descriptions.Item>

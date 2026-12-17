@@ -66,6 +66,7 @@ type EventStore struct {
 	emailIPAppMap     map[string]string             // key: "lowerEmail|clientIP" -> exact account+IP app
 	emailPrefixAppMap map[string]string             // key: "lowerEmail|prefix24" -> latest app on that /24
 	emailASNAppMap    map[string]string             // key: "lowerEmail|asn" -> latest app on that ISP ASN
+	emailBoundASNs    map[string]map[int]struct{}   // key: lowercase email -> set of ASNs with explicit app bindings
 	emailAppMap       map[string]string             // key: lowercase email -> latest detected User-Agent app
 	emailDevices      map[string][]ClientDeviceInfo // key: lowercase email -> observed non-HWID / sub-fetch devices
 	onPersist         func(ConnectionEvent)
@@ -126,6 +127,7 @@ func (s *EventStore) Clear(inboundId int) {
 		s.emailIPAppMap = make(map[string]string)
 		s.emailPrefixAppMap = make(map[string]string)
 		s.emailASNAppMap = make(map[string]string)
+		s.emailBoundASNs = make(map[string]map[int]struct{})
 		s.emailAppMap = make(map[string]string)
 		s.emailDevices = make(map[string][]ClientDeviceInfo)
 		return
@@ -157,6 +159,7 @@ func NewEventStore() *EventStore {
 		emailIPAppMap:     make(map[string]string),
 		emailPrefixAppMap: make(map[string]string),
 		emailASNAppMap:    make(map[string]string),
+		emailBoundASNs:    make(map[string]map[int]struct{}),
 		emailAppMap:       make(map[string]string),
 		emailDevices:      make(map[string][]ClientDeviceInfo),
 	}
@@ -395,8 +398,13 @@ func (s *EventStore) recordAppLocked(email, clientIP string, asn int, app string
 		if asn > 0 {
 			if len(s.emailASNAppMap) > 5000 {
 				s.emailASNAppMap = make(map[string]string, 256)
+				s.emailBoundASNs = make(map[string]map[int]struct{}, 256)
 			}
 			s.emailASNAppMap[cleanEmail+"|"+strconv.Itoa(asn)] = app
+			if s.emailBoundASNs[cleanEmail] == nil {
+				s.emailBoundASNs[cleanEmail] = make(map[int]struct{}, 2)
+			}
+			s.emailBoundASNs[cleanEmail][asn] = struct{}{}
 		}
 	}
 }
@@ -424,9 +432,21 @@ func (s *EventStore) lookupAppLocked(email, clientIP string, asn int) string {
 				return app
 			}
 		}
-		// 4. Account-level fallback.
-		if app := s.emailAppMap[cleanEmail]; app != "" {
-			return app
+		// 4. Account-level fallback ONLY when the query has no ASN or this account
+		//    does not have an explicit app bound to a different carrier ASN
+		//    (prevents e.g. iPhone/Hiddify on MCI from bleeding onto MacBook/Happ on Shatel).
+		otherASNBound := false
+		if asn > 0 {
+			if bound := s.emailBoundASNs[cleanEmail]; len(bound) > 0 {
+				if _, sameASN := bound[asn]; !sameASN {
+					otherASNBound = true
+				}
+			}
+		}
+		if !otherASNBound {
+			if app := s.emailAppMap[cleanEmail]; app != "" {
+				return app
+			}
 		}
 		// 5. Anonymous IP-level fallback ONLY when no other account owns this IP
 		//    (prevents shared Wi-Fi/CGNAT cross-user app bleed).

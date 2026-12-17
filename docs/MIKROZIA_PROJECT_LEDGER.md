@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.16.10-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.16.11-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.16.10-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.16.10-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.16.11-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.16.11-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-17`
-- **Active workstream:** Hardened **Mikrozia Insight (`ISP Health`)** device/app attribution, full Master + Remote Node history reset, and metric accuracy (ready for next release): eliminated shared-IP cross-user app bleed (`emailIPAppMap` prioritized per account, never falling back to bare `ipAppMap` for named accounts), added non-HWID subscription-fetch device/OS detection + humanized model names (`internal/insight/device.go`), normalized `devices[].lastSeen` to seconds, propagated `ResetTelemetry` to online remote nodes + wiped all in-memory caches (`EventStore`, `SwitchAwayTracker`, Conntrack/AWG flow history) + invalidated all frontend Insight queries, capped `ComputeScore` at `99` whenever any drops exist, window-scoped `appStats` HWID counting + direct `Most Stable` ranking, populated `hourlyTimeline[].avgBytesPerSample`, synced live `Cell Detail` modal KPIs from `cell-detail`, and removed phantom `0`-sample inbounds from `User Lookup`.
+- **Active workstream:** Released **`v2.16.11-mikrozia`** — cross-ASN multi-device isolation, time-windowed User Lookup devices, zero-event null-crash fix, and Insight UI/UX alignment: blocked cross-ASN `emailAppMap` fallback (`emailBoundASNs` in `internal/insight/events.go`), scoped `client_hwids` & non-HWID devices in `LookupUserHealth` to the requested time window, initialized non-nil `recentEvents` + frontend null-guards (fixing page crash on zero-event users), changed `appStats` unit label to `devices` / `دستگاه`, aligned Matrix `bestColumnKey` with `EffectiveRankScore` (`Preview Sub Order`), fixed Tab 2 Blueprint token wrapping & RTL bidi (`\u2066\u200e...\u200e\u2069`), and translated `User Lookup` signals & provinces in Persian mode.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

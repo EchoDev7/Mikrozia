@@ -261,4 +261,24 @@ func TestSharedIPIsolationDeviceDetectionAndFullClear(t *testing.T) {
 	if ev := tr.Observe("ip:1.2.3.4", 2, 2083, mci, t0.Add(5*time.Second)); ev != nil {
 		t.Fatalf("expected nil after SwitchAwayTracker.Reset(), got %+v", ev)
 	}
+
+	// Cross-ASN fallback guard: if Majid's iPhone/Hiddify is bound to MCI (AS197207),
+	// it must NOT bleed onto Majid's MacBook on Shatel (AS31549) before MacBook refreshes.
+	es2 := NewEventStore()
+	es2.RecordClientApp("Majid", "5.112.1.2", "HiddifyNext/2.5 (iOS)")
+	if got := es2.LookupClientAppForUser("Majid", "94.182.10.5"); got != "" {
+		t.Fatalf("cross-ASN fallback bled %q from MCI onto Shatel; want empty", got)
+	}
+	// Same carrier (MCI rotated IP) still resolves to Hiddify.
+	if got := es2.LookupClientAppForUser("Majid", "5.115.99.88"); got != "Hiddify" {
+		t.Fatalf("same-ASN MCI rotated IP = %q, want Hiddify", got)
+	}
+	// Once MacBook refreshes on Shatel with Happ, both carriers stay cleanly separated.
+	es2.RecordClientApp("Majid", "94.182.10.5", "Happ/6.4.0/macos")
+	if got := es2.LookupClientAppForUser("Majid", "94.183.44.12"); got != "Happ" {
+		t.Fatalf("Shatel rotated IP = %q, want Happ", got)
+	}
+	if got := es2.LookupClientAppForUser("Majid", "5.115.99.88"); got != "Hiddify" {
+		t.Fatalf("MCI rotated IP after Shatel refresh = %q, want Hiddify", got)
+	}
 }

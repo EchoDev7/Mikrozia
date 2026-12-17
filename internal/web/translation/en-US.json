@@ -1451,7 +1451,7 @@
       "appStatsTitle": "Client Apps — Usage & Stability",
       "appMostUsed": "Most Used",
       "appMostStable": "Most Stable",
-      "usersUnit": "users",
+      "usersUnit": "devices",
       "searchIspPlaceholder": "Search ISP / province / app...",
       "hideEmptyCols": "Hide empty columns",
       "hideDatacenters": "Hide VPS / datacenters ({count})",

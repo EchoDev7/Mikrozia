@@ -954,11 +954,12 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		a, ok := byEmail[email]
 		if !ok {
 			a = &userAcc{
-				email:    email,
-				apps:     make(map[string]struct{}),
-				ips:      make(map[string]struct{}),
-				isps:     make(map[string]*ispAcc),
-				inbounds: make(map[string]*UserLookupInbound),
+				email:     email,
+				apps:      make(map[string]struct{}),
+				ips:       make(map[string]struct{}),
+				isps:      make(map[string]*ispAcc),
+				inbounds:  make(map[string]*UserLookupInbound),
+				recentEvs: make([]insight.ConnectionEvent, 0),
 			}
 			byEmail[email] = a
 		}
@@ -1252,10 +1253,11 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		LastSeen    int64
 		Blocked     bool
 	}
+	cutoffMs := cutoff * 1000
 	_ = db.Table("client_hwids").
 		Select("clients.email AS email, client_hwids.user_agent AS user_agent, client_hwids.device_model AS device_model, client_hwids.device_os AS device_os, client_hwids.os_version AS os_version, client_hwids.last_seen AS last_seen, client_hwids.blocked AS blocked").
 		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
-		Where("LOWER(clients.email) LIKE ?", like).
+		Where("LOWER(clients.email) LIKE ? AND client_hwids.last_seen >= ?", like, cutoffMs).
 		Order("client_hwids.last_seen DESC").
 		Limit(200).
 		Scan(&hwidRows).Error
@@ -1282,13 +1284,17 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 		}
 	}
 	for email, a := range byEmail {
-		// Merge non-HWID devices observed on subscription fetches (e.g. Android
-		// v2rayNG / Hiddify / Samsung clients that do not send X-HWID headers).
+		// Merge non-HWID devices observed on subscription fetches within the
+		// requested window (e.g. Android v2rayNG / Hiddify / Samsung clients that
+		// do not send X-HWID headers).
 		seenDev := make(map[string]bool, len(a.devices))
 		for _, d := range a.devices {
 			seenDev[strings.ToLower(d.App+"|"+d.DeviceOs+"|"+d.DeviceModel)] = true
 		}
 		for _, nd := range evStore.LookupClientDevices(email) {
+			if nd.LastSeen > 0 && nd.LastSeen < cutoff {
+				continue
+			}
 			key := strings.ToLower(nd.App + "|" + nd.DeviceOs + "|" + nd.DeviceModel)
 			if seenDev[key] {
 				continue
@@ -1305,8 +1311,10 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 				LastSeen:    nd.LastSeen,
 			})
 		}
-		if app := evStore.LookupClientAppForUser(email, ""); app != "" {
-			a.apps[app] = struct{}{}
+		if len(a.apps) == 0 {
+			if app := evStore.LookupClientAppForUser(email, ""); app != "" {
+				a.apps[app] = struct{}{}
+			}
 		}
 		for i := range a.recentEvs {
 			if a.recentEvs[i].ClientApp == "" {

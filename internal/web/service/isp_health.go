@@ -1359,6 +1359,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		cells := make(map[string]IspHealthCell, len(ra.cells))
 		bestKey := ""
 		bestScore := -1
+		bestRank := -1.0
 		bestHasBytes := false
 		bestSamples := -1
 		bestBytes := int64(-1)
@@ -1425,11 +1426,14 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 
 			if sc.Status != insight.StatusInsufficient {
+				rank := insight.EffectiveRankScore(sc.Score, ca.samples)
 				hasBytes := ca.bytesTotal > 0
 				better := false
 				switch {
 				case bestKey == "":
 					better = true
+				case rank != bestRank:
+					better = rank > bestRank
 				case sc.Score != bestScore:
 					better = sc.Score > bestScore
 				case hasBytes != bestHasBytes:
@@ -1442,6 +1446,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 					better = colKey < bestKey
 				}
 				if better {
+					bestRank = rank
 					bestScore = sc.Score
 					bestHasBytes = hasBytes
 					bestSamples = ca.samples

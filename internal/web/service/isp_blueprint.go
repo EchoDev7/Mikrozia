@@ -479,11 +479,11 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		}
 		reasonsFa := []string{
 			fmt.Sprintf(
-				"بالاترین امتیاز واقعی: %d از ۱۰۰ (نرخ موفقیت %d%% در %d نمونه روی نود \u2066%s\u2069).",
+				"بالاترین امتیاز واقعی: %d از ۱۰۰ (نرخ موفقیت %d%% در %d نمونه روی نود \u2066\u200e%s\u200e\u2069).",
 				best.sc.Score, int(best.sc.PassRate), best.agg.samples, spec.NodeName,
 			),
 			fmt.Sprintf(
-				"ترکیب برنده: \u2066%s\u2069 روی پورت \u2066%d/%s\u2069 (بی\u200cپاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
+				"ترکیب برنده: \u2066\u200e%s\u200e\u2069 روی پورت \u2066\u200e%d/%s\u200e\u2069 (بی\u200cپاسخ Conntrack: %.1f%%، پرش کاربر: %d).",
 				stackLabel,
 				spec.Port, strings.ToUpper(spec.NetProto), best.sc.UnrepliedRate, best.agg.switchAway,
 			),
