@@ -25,6 +25,7 @@ import {
   InfoCircleOutlined,
   DeleteOutlined,
   SearchOutlined,
+  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
@@ -63,6 +64,7 @@ export default function InboundList({
   hasActiveNode,
   hosts,
   onAddInbound,
+  onOpenAudit,
   onGeneralAction,
   onRowAction,
   onBulkDelete,
@@ -277,6 +279,17 @@ export default function InboundList({
               {!isMobile && t('pages.inbounds.generalActions')}
             </Button>
           </Dropdown>
+          {onOpenAudit && (
+            <Tooltip title={t('pages.inbounds.audit.buttonTip')}>
+              <Button
+                icon={<SafetyCertificateOutlined aria-hidden />}
+                onClick={onOpenAudit}
+                aria-label={t('pages.inbounds.audit.title')}
+              >
+                {!isMobile && t('pages.inbounds.audit.title')}
+              </Button>
+            </Tooltip>
+          )}
           {showNodeFilter && (
             <Select
               value={nodeFilter}

@@ -770,7 +770,8 @@ func (a *SUBController) serveSubPage(c *gin.Context, basePath string, page PageD
 			if execErr := tmpl.Execute(&buf, subData); execErr != nil {
 				logger.Error("sub: custom template execution failed, using default page:", execErr)
 			} else {
-				c.Data(http.StatusOK, "text/html; charset=utf-8", buf.Bytes())
+				out := injectCustomThemeFeedbackWidget(buf.Bytes())
+				c.Data(http.StatusOK, "text/html; charset=utf-8", out)
 				return
 			}
 		}
@@ -1178,4 +1179,103 @@ func (a *SUBController) ApplyCommonHeaders(
 // IsKaringClient reports whether the subscription User-Agent belongs to the Karing client app.
 func IsKaringClient(userAgent string) bool {
 	return strings.Contains(strings.ToLower(userAgent), "karing")
+}
+
+// injectCustomThemeFeedbackWidget appends a lightweight, self-contained 1-click
+// "Report Issue / Best Config" button to custom disk subscription themes (such
+// as aurora-bento) unless the theme already wires its own /feedback endpoint.
+// All dynamic server fields are rendered via textContent (never innerHTML).
+func injectCustomThemeFeedbackWidget(html []byte) []byte {
+	lower := bytes.ToLower(html)
+	if bytes.Contains(lower, []byte("/feedback")) {
+		return html
+	}
+	idx := bytes.LastIndex(lower, []byte("</body>"))
+	if idx < 0 {
+		return html
+	}
+	const widget = `
+<style id="mkz-fb-style">
+#mkz-fb-wrap{position:fixed;bottom:18px;inset-inline-end:18px;z-index:9999;font-family:inherit;max-width:340px}
+#mkz-fb-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(15,23,42,.35);transition:transform .15s,opacity .15s}
+#mkz-fb-btn:hover{transform:translateY(-1px)}
+#mkz-fb-btn:disabled{opacity:.65;cursor:wait}
+#mkz-fb-card{margin-top:8px;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.94);color:#f8fafc;border:1px solid rgba(148,163,184,.25);box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:12.5px;line-height:1.5;backdrop-filter:blur(10px);display:none}
+#mkz-fb-card.open{display:block}
+#mkz-fb-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-weight:700}
+#mkz-fb-close{background:none;border:none;color:#94a3b8;font-size:16px;cursor:pointer;padding:0 4px}
+#mkz-fb-best{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);display:none}
+#mkz-fb-copy{margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#10b981;color:#fff;font-weight:600;font-size:12px;cursor:pointer}
+</style>
+<div id="mkz-fb-wrap">
+  <button id="mkz-fb-btn" type="button"></button>
+  <div id="mkz-fb-card" role="status" aria-live="polite">
+    <div id="mkz-fb-head"><span id="mkz-fb-title"></span><button id="mkz-fb-close" type="button" aria-label="Close">&times;</button></div>
+    <div id="mkz-fb-msg"></div>
+    <div id="mkz-fb-best"><div id="mkz-fb-remark"></div><button id="mkz-fb-copy" type="button"></button></div>
+  </div>
+</div>
+<script id="mkz-fb-script">(function(){
+var rtl=(document.documentElement.dir||'').toLowerCase()==='rtl'||/^fa/i.test(document.documentElement.lang||'');
+var T=rtl?{
+  btn:'⚡ گزارش قطعی / بهترین کانفیگ',
+  busy:'در حال بررسی اپراتور شما...',
+  title:'گزارش ثبت شد',
+  err:'ارسال گزارش ناموفق بود. لطفاً دوباره تلاش کنید.',
+  ok:'گزارش شما برای بهینه‌سازی مسیر اپراتور ثبت شد.',
+  ispPrefix:'اپراتور: ',
+  bestPrefix:'بهترین کانفیگ فعلی: ',
+  copy:'کپی بهترین کانفیگ',
+  copied:'کپی شد ✓'
+}:{
+  btn:'⚡ Report Issue / Best Config',
+  busy:'Checking your ISP...',
+  title:'Feedback Recorded',
+  err:'Could not submit feedback. Please try again.',
+  ok:'Your report was recorded to optimize routing for your ISP.',
+  ispPrefix:'ISP: ',
+  bestPrefix:'Healthiest config now: ',
+  copy:'Copy Best Config',
+  copied:'Copied ✓'
+};
+var btn=document.getElementById('mkz-fb-btn'),card=document.getElementById('mkz-fb-card'),
+    title=document.getElementById('mkz-fb-title'),msg=document.getElementById('mkz-fb-msg'),
+    bestBox=document.getElementById('mkz-fb-best'),remark=document.getElementById('mkz-fb-remark'),
+    copyBtn=document.getElementById('mkz-fb-copy'),closeBtn=document.getElementById('mkz-fb-close');
+if(!btn||!card)return;
+btn.textContent=T.btn;
+title.textContent=T.title;
+copyBtn.textContent=T.copy;
+var bestLink='';
+closeBtn.addEventListener('click',function(){card.classList.remove('open');});
+copyBtn.addEventListener('click',function(){
+  if(!bestLink)return;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(bestLink).then(function(){copyBtn.textContent=T.copied;setTimeout(function(){copyBtn.textContent=T.copy;},2000);});
+  }
+});
+btn.addEventListener('click',function(){
+  btn.disabled=true;btn.textContent=T.busy;
+  var url=window.location.pathname.replace(/\/+$/,'')+'/feedback';
+  fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'user_report'})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      card.classList.add('open');
+      if(!d||!d.ok){msg.textContent=T.err;bestBox.style.display='none';return;}
+      msg.textContent=d.ispName?(T.ispPrefix+d.ispName+' — '+T.ok):T.ok;
+      if(d.bestLink){
+        bestLink=d.bestLink;
+        remark.textContent=T.bestPrefix+(d.bestRemark||'');
+        bestBox.style.display='block';
+      }else{bestBox.style.display='none';}
+    })
+    .catch(function(){card.classList.add('open');msg.textContent=T.err;bestBox.style.display='none';})
+    .finally(function(){btn.disabled=false;btn.textContent=T.btn;});
+});
+})();</script>`
+	out := make([]byte, 0, len(html)+len(widget))
+	out = append(out, html[:idx]...)
+	out = append(out, widget...)
+	out = append(out, html[idx:]...)
+	return out
 }

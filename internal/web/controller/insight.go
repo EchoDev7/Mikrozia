@@ -29,6 +29,7 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/alerts", a.getAlerts)
 	g.GET("/sub-preview", a.getSubPreview)
 	g.GET("/user-lookup", a.lookupUserHealth)
+	g.GET("/performance-audit", a.getPerformanceAudit)
 	g.GET("/settings", a.getInsightSettings)
 	g.POST("/settings", a.saveInsightSettings)
 	g.POST("/notify-sub-update", a.notifySubUpdate)
@@ -222,4 +223,13 @@ func (a *InsightController) resetTelemetry(c *gin.Context) {
 		return
 	}
 	jsonObj(c, gin.H{"cleared": true}, nil)
+}
+
+func (a *InsightController) getPerformanceAudit(c *gin.Context) {
+	report, err := a.ispHealthService.GetPerformanceAudit()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, report, nil)
 }

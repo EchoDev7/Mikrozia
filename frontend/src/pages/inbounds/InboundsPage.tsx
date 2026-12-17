@@ -50,6 +50,7 @@ import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
+const PerformanceAuditModal = lazy(() => import('./PerformanceAuditModal'));
 const CloneInboundModal = lazy(() => import('./CloneInboundModal'));
 const InboundInfoModal = lazy(() => import('./info/InboundInfoModal'));
 const AttachClientsModal = lazy(() => import('./clients/AttachClientsModal'));
@@ -158,6 +159,7 @@ export default function InboundsPage() {
   });
 
   const [formOpen, setFormOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
   const [formMode, setFormMode] = useState<'add' | 'edit'>('add');
   const [formDbInbound, setFormDbInbound] = useState<DBInbound | null>(null);
 
@@ -819,6 +821,7 @@ export default function InboundsPage() {
                       hasActiveNode={showNodeInfo}
                       hosts={hosts}
                       onAddInbound={onAddInbound}
+                      onOpenAudit={() => setAuditOpen(true)}
                       onGeneralAction={onGeneralAction}
                       onRowAction={({ key, dbInbound }) =>
                         onRowAction({ key, dbInbound: dbInbound as unknown as DBInbound })
@@ -842,6 +845,18 @@ export default function InboundsPage() {
             dbInbounds={dbInbounds}
             availableNodes={nodesList}
             availableNodesFetched={nodesFetched}
+          />
+        </LazyMount>
+        <LazyMount when={auditOpen}>
+          <PerformanceAuditModal
+            open={auditOpen}
+            onClose={() => setAuditOpen(false)}
+            onEditInbound={(inboundId) => {
+              const target = dbInbounds.find((ib) => ib.id === inboundId);
+              if (target) {
+                void onRowAction({ key: 'edit', dbInbound: target });
+              }
+            }}
           />
         </LazyMount>
         <LazyMount when={infoOpen}>

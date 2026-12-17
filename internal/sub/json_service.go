@@ -223,17 +223,7 @@ func (s *SubJsonService) GetJsonForIPWithProbe(subId string, host string, client
 	}
 	entries = s.appendBalancerEntries(entries, probeURL)
 
-	// Inbounds arrive sorted by (sub_sort_index, id); balancers interleave by
-	// the same key and, on an equal number, follow the inbound group.
-	sort.SliceStable(entries, func(i, j int) bool {
-		if entries[i].sortIndex != entries[j].sortIndex {
-			return entries[i].sortIndex < entries[j].sortIndex
-		}
-		if entries[i].kind != entries[j].kind {
-			return entries[i].kind < entries[j].kind
-		}
-		return entries[i].id < entries[j].id
-	})
+	entries = sortSubConfigEntries(entries, subReq.ispHealthSort)
 	var configArray []json_util.RawMessage
 	if subReq.hostsFirst {
 		// Preserve balancer slots from the legacy sort; reorder endpoint slots only.
@@ -329,6 +319,52 @@ type subConfigEntry struct {
 	kind      int
 	id        int
 	configs   []json_util.RawMessage
+}
+
+// sortSubConfigEntries orders JSON subscription blocks.
+// In legacy mode, endpoints and balancers interleave by (sortIndex, kind, id).
+// When ispHealthSort is active, endpoint entries (kind 0) already arrive in
+// ISP-Health + Diversity-Aware order and must NOT be re-sorted by (sortIndex, id);
+// negative-sortIndex balancers (such as Auto Smart) stay first and custom
+// balancers follow endpoints sorted by (sortIndex, id).
+func sortSubConfigEntries(entries []subConfigEntry, ispHealthSort bool) []subConfigEntry {
+	if !ispHealthSort {
+		sort.SliceStable(entries, func(i, j int) bool {
+			if entries[i].sortIndex != entries[j].sortIndex {
+				return entries[i].sortIndex < entries[j].sortIndex
+			}
+			if entries[i].kind != entries[j].kind {
+				return entries[i].kind < entries[j].kind
+			}
+			return entries[i].id < entries[j].id
+		})
+		return entries
+	}
+	var headBalancers, endpoints, tailBalancers []subConfigEntry
+	for _, entry := range entries {
+		if entry.kind == 0 {
+			endpoints = append(endpoints, entry)
+		} else if entry.sortIndex < 0 {
+			headBalancers = append(headBalancers, entry)
+		} else {
+			tailBalancers = append(tailBalancers, entry)
+		}
+	}
+	sortBalancers := func(list []subConfigEntry) {
+		sort.SliceStable(list, func(i, j int) bool {
+			if list[i].sortIndex != list[j].sortIndex {
+				return list[i].sortIndex < list[j].sortIndex
+			}
+			return list[i].id < list[j].id
+		})
+	}
+	sortBalancers(headBalancers)
+	sortBalancers(tailBalancers)
+	out := make([]subConfigEntry, 0, len(entries))
+	out = append(out, headBalancers...)
+	out = append(out, endpoints...)
+	out = append(out, tailBalancers...)
+	return out
 }
 
 const (

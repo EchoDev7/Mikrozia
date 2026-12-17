@@ -373,6 +373,95 @@
       "resetTraffic": "بازنشانی ترافیک",
       "addInbound": "افزودن ورودی",
       "generalActions": "عملیات کلی",
+      "presets": {
+        "title": "پریست‌های آماده سرعت و ضد‌فیلترینگ",
+        "subtitle": "تنظیمات تست‌شده تک‌کلیکی — پیش از ذخیره پورت و SNI را بررسی کنید",
+        "applied": "پریست «{name}» اعمال شد. پورت و تنظیمات را بررسی و سپس ایجاد را بزنید.",
+        "items": {
+          "reality-vision": {
+            "label": "REALITY + Vision",
+            "desc": "VLESS TCP به‌همراه xtls-rprx-vision، امنیت REALITY، اثرانگشت Chrome uTLS و کلید X25519 خودکار. بهترین تعادل سرعت و پایداری روی TCP."
+          },
+          "xhttp-xmux-reality": {
+            "label": "XHTTP + XMUX",
+            "desc": "VLESS XHTTP (حالت auto) با بهینه‌سازی XMUX و امنیت REALITY. بسیار مقاوم در شبکه‌های محدود و پشت CDN."
+          },
+          "hysteria2-salamander": {
+            "label": "Hysteria2 + Salamander",
+            "desc": "پروتکل پرسرعت QUIC/UDP با مبهم‌سازی Salamander و Chrome uTLS. ایده‌آل برای شبکه‌های شلوغ یا با پکت‌لاس بالا."
+          },
+          "amneziawg-mtu1280": {
+            "label": "AmneziaWG MTU 1280",
+            "desc": "WireGuard مبهم‌شده روی UDP با MTU 1280، کلید جدید Curve25519 و هدرهای ضد‌DPI برای پایداری روی اینترنت موبایل و PPPoE."
+          }
+        }
+      },
+      "audit": {
+        "title": "ممیزی عملکرد",
+        "buttonTip": "بررسی فقط‌خواندنی سرعت، ضد‌فیلترینگ و تنوع لایه انتقال ورودی‌های فعال",
+        "readOnlyNotice": "اسکن تشخیصی فقط‌خواندنی: ورودی‌های فعال و تنظیمات اشتراک را بررسی می‌کند و هیچ تغییری در فایروال/NAT میکروتیک یا کانفیگ Xray نمی‌دهد.",
+        "gradeLabel": "رتبه {grade}",
+        "enabledInbounds": "ورودی‌های فعال",
+        "transportMix": "تنوع انتقال",
+        "passedCount": "{count} بهینه",
+        "warningsCount": "{count} هشدار",
+        "criticalCount": "{count} بحرانی",
+        "noItems": "موردی برای نمایش وجود ندارد. یک ورودی اضافه کنید تا بررسی انجام شود.",
+        "current": "فعلی",
+        "recommended": "پیشنهادی",
+        "severity": {
+          "critical": "بحرانی",
+          "warning": "هشدار",
+          "info": "پیشنهاد",
+          "pass": "بهینه"
+        },
+        "rules": {
+          "unencrypted_transport": {
+            "title": "انتقال بدون رمزنگاری (Plain) شناسایی شد",
+            "desc": "اتصال ساده بدون REALITY یا TLS به‌راحتی توسط DPI شناسایی و مسدود می‌شود. REALITY یا TLS را فعال کنید."
+          },
+          "vless_missing_vision": {
+            "title": "ورودی VLESS TCP بدون جریان xtls-rprx-vision",
+            "desc": "فعال کردن xtls-rprx-vision الگوی TLS-در-TLS را حذف کرده و سرعت انتقال را با zero-copy بهبود می‌دهد."
+          },
+          "tls_missing_utls": {
+            "title": "اثرانگشت مرورگر uTLS تنظیم نشده است",
+            "desc": "مقدار fingerprint را روی chrome یا randomized بگذارید تا هندشیک TLS شبیه مرورگر واقعی باشد."
+          },
+          "xhttp_missing_xmux": {
+            "title": "ورودی XHTTP بدون تنظیمات XMUX",
+            "desc": "افزودن محدودیت‌های هم‌زمانی XMUX پایداری XHTTP را بالا برده و سربار هندشیک را کاهش می‌دهد."
+          },
+          "hysteria_missing_salamander": {
+            "title": "Hysteria2 بدون مبهم‌سازی Salamander",
+            "desc": "افزودن فیلتر UDP Salamander هدرهای QUIC را در برابر محدودسازی UDP اپراتورها پنهان می‌کند."
+          },
+          "awg_wg_high_mtu": {
+            "title": "مقدار MTU در WireGuard / AmneziaWG بیشتر از 1280 است",
+            "desc": "کاهش MTU به 1280 از تکه‌تکه‌شدن بسته‌ها و فریز شدن اتصال در اینترنت موبایل، PPPoE و CGNAT جلوگیری می‌کند."
+          },
+          "sniffing_disabled": {
+            "title": "تشخیص ترافیک (Sniffing) غیرفعال است",
+            "desc": "فعال کردن Sniffing (http، tls، quic) برای دقت مسیریابی دامنه و آمار سلامت اپراتورها ضروری است."
+          },
+          "diversity_single_transport": {
+            "title": "فقط یک لایه انتقال فعال است (ترکیب TCP + UDP کامل نیست)",
+            "desc": "حداقل یک ورودی TCP (مثل REALITY/XHTTP) کنار یک ورودی UDP (مثل Hysteria2/AmneziaWG) داشته باشید تا سوییچ هوشمند در برابر بلاک UDP یا TCP پشتیبان مستقل داشته باشد."
+          },
+          "diversity_ready": {
+            "title": "تنوع لایه انتقال TCP + UDP فعال است",
+            "desc": "کاربران در سوییچ هوشمند (Diversity-Aware Fallback) به‌صورت خودکار مسیر پشتیبان از لایه انتقال مستقل دریافت می‌کنند."
+          },
+          "smart_sub_sort_disabled": {
+            "title": "مرتب‌سازی هوشمند اشتراک (ISP Health) خاموش است",
+            "desc": "در صفحه سلامت اپراتورها، مرتب‌سازی هوشمند ساب را فعال کنید تا بهترین کانفیگ هر اپراتور خودکار در صدر قرار گیرد."
+          },
+          "smart_sub_active": {
+            "title": "مرتب‌سازی هوشمند اشتراک (ISP Health) فعال است",
+            "desc": "لینک‌های اشتراک به‌صورت خودکار بر اساس سلامت زنده اپراتور و پینگ نودها رتبه‌بندی می‌شوند."
+          }
+        }
+      },
       "modifyInbound": "ویرایش ورودی",
       "deleteConfirmTitle": "اینباند «{remark}» حذف شود؟",
       "deleteConfirmContent": "این اینباند و تمام کلاینت‌های آن حذف می‌شود. این عمل غیرقابل بازگشت است.",
@@ -1314,8 +1403,8 @@
       "subBestBadgeTip": "نمایش علامت ⭐ کنار نام سالم‌ترین کانفیگ (#1) برای اپراتور کاربر در لینک اشتراک.",
       "subJsonAutoBalancerLabel": "بالانسر خودکار در Xray JSON",
       "subJsonAutoBalancerTip": "ساخت خودکار یک پروفایل 🛡️ Auto Smart با سوییچ هوشمند leastPing در ابتدای اشتراک JSON.",
-      "subProbeEnableLabel": "اندپوینت تست سلامت ۲0۴ کلاینت",
-      "subProbeEnableTip": "هدایت تست سلامت Clash و Xray JSON به اندپوینت سبک ۲0۴ پنل برای ثبت بازخورد زنده از دید گوشی کاربر.",
+      "subProbeEnableLabel": "اندپوینت تست سلامت ۲۰۴ کلاینت",
+      "subProbeEnableTip": "هدایت تست سلامت Clash و Xray JSON به اندپوینت سبک ۲۰۴ پنل برای ثبت بازخورد زنده از دید گوشی کاربر.",
       "notifySubBtn": "اعلام آپدیت ساب",
       "notifySubTip": "فعال‌سازی پنجره ۲۴ ساعته آپدیت سریع (بازه ۱ ساعته + بنر اعلان در اپ کاربر) تا تغییرات جدید سریع‌تر دریافت شوند.",
       "notifySubSent": "پنجره آپدیت سریع برای ۲۴ ساعت فعال شد (بازه ۱ ساعته + بنر اعلان در اپ کاربران).",

@@ -373,6 +373,95 @@
       "resetTraffic": "Reset Traffic",
       "addInbound": "Add Inbound",
       "generalActions": "General Actions",
+      "presets": {
+        "title": "Speed & Anti-DPI Presets",
+        "subtitle": "1-click tested defaults — review port & SNI before saving",
+        "applied": "Preset \"{name}\" applied. Review port and settings, then click Create.",
+        "items": {
+          "reality-vision": {
+            "label": "REALITY + Vision",
+            "desc": "VLESS TCP + xtls-rprx-vision + REALITY + Chrome uTLS + auto X25519 keypair. Best all-round TCP speed and stealth."
+          },
+          "xhttp-xmux-reality": {
+            "label": "XHTTP + XMUX",
+            "desc": "VLESS XHTTP (auto) + XMUX multiplexing + REALITY + Chrome uTLS. Resilient on restrictive networks and CDNs."
+          },
+          "hysteria2-salamander": {
+            "label": "Hysteria2 + Salamander",
+            "desc": "High-speed QUIC/UDP with Salamander obfuscation and Chrome uTLS. Ideal for high-loss or congested links."
+          },
+          "amneziawg-mtu1280": {
+            "label": "AmneziaWG MTU 1280",
+            "desc": "Obfuscated WireGuard UDP with MTU 1280 and fresh Curve25519 + junk-packet headers for cellular and PPPoE stability."
+          }
+        }
+      },
+      "audit": {
+        "title": "Performance Audit",
+        "buttonTip": "Read-only speed, anti-DPI, and transport diversity diagnostics for your inbounds",
+        "readOnlyNotice": "Read-only diagnostic scan: analyzes your active inbounds and subscription settings without modifying RouterOS firewall/NAT rules or Xray configs.",
+        "gradeLabel": "Grade {grade}",
+        "enabledInbounds": "Active Inbounds",
+        "transportMix": "Transport Mix",
+        "passedCount": "{count} optimal",
+        "warningsCount": "{count} warnings",
+        "criticalCount": "{count} critical",
+        "noItems": "No audit findings yet. Add an inbound to run diagnostics.",
+        "current": "Current",
+        "recommended": "Recommended",
+        "severity": {
+          "critical": "Critical",
+          "warning": "Warning",
+          "info": "Tip",
+          "pass": "Optimal"
+        },
+        "rules": {
+          "unencrypted_transport": {
+            "title": "Unencrypted proxy transport detected",
+            "desc": "Plain TCP/WS without REALITY or TLS is trivially inspected and blocked by DPI. Enable REALITY or TLS."
+          },
+          "vless_missing_vision": {
+            "title": "VLESS TCP without xtls-rprx-vision flow",
+            "desc": "Enabling xtls-rprx-vision eliminates nested TLS-in-TLS signatures and unlocks zero-copy splice performance."
+          },
+          "tls_missing_utls": {
+            "title": "Missing uTLS browser fingerprint",
+            "desc": "Set uTLS fingerprint to chrome or randomized so client TLS handshakes match real browsers."
+          },
+          "xhttp_missing_xmux": {
+            "title": "XHTTP inbound without XMUX tuning",
+            "desc": "Adding XMUX concurrency and connection reuse bounds improves XHTTP stability and reduces handshake overhead."
+          },
+          "hysteria_missing_salamander": {
+            "title": "Hysteria2 without Salamander obfuscation",
+            "desc": "Adding a UDP Salamander finalmask disguises QUIC headers against ISP UDP/QUIC throttling."
+          },
+          "awg_wg_high_mtu": {
+            "title": "WireGuard / AmneziaWG MTU above 1280",
+            "desc": "Lowering MTU to 1280 prevents silent packet fragmentation and stalls on mobile, PPPoE, and CGNAT connections."
+          },
+          "sniffing_disabled": {
+            "title": "Traffic sniffing is disabled",
+            "desc": "Enable sniffing (http, tls, quic) so domain routing rules and ISP Health telemetry work accurately."
+          },
+          "diversity_single_transport": {
+            "title": "Single transport family active (no TCP + UDP mix)",
+            "desc": "Run at least one TCP inbound (REALITY/XHTTP) alongside one UDP inbound (Hysteria2/AmneziaWG) so Diversity-Aware Fallback can survive UDP or TCP blocks."
+          },
+          "diversity_ready": {
+            "title": "TCP + UDP transport diversity is active",
+            "desc": "Subscribers automatically receive an independent backup transport in Diversity-Aware Fallback."
+          },
+          "smart_sub_sort_disabled": {
+            "title": "ISP Health Smart Subscription Ordering is OFF",
+            "desc": "Enable ISP Health Smart Ordering in ISP Health to rank every subscriber's links by live carrier health and latency."
+          },
+          "smart_sub_active": {
+            "title": "ISP Health Smart Subscription Ordering is active",
+            "desc": "Subscriptions automatically prioritize the healthiest inbound and independent fallback per ISP."
+          }
+        }
+      },
       "modifyInbound": "Modify Inbound",
       "deleteConfirmTitle": "Delete inbound \"{remark}\"?",
       "deleteConfirmContent": "This removes the inbound and all its clients. This cannot be undone.",

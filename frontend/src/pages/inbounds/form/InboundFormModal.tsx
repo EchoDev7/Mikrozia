@@ -2,7 +2,24 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import dayjs from 'dayjs';
-import { Alert, Form, Input, InputNumber, Modal, Radio, Select, Switch, Tabs, message } from 'antd';
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Radio,
+  Select,
+  Space,
+  Switch,
+  Tabs,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from 'antd';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import { HttpUtil, NumberFormatter, RandomUtil, SizeFormatter, Wireguard } from '@/utils';
@@ -81,6 +98,7 @@ import {
 import { RealityForm, TlsForm } from './security';
 import { useSecurityActions } from './useSecurityActions';
 import { useInboundFallbacks } from './useInboundFallbacks';
+import { SPEED_PRESETS, buildSpeedPresetPatch, type SpeedPresetId } from './speedPresets';
 import FallbacksCard from './FallbacksCard';
 import SniffingTab from './SniffingTab';
 
@@ -229,6 +247,8 @@ export default function InboundFormModal({
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<RealityScanResult | null>(null);
   const [activeTab, setActiveTab] = useState('basic');
+  const [activePreset, setActivePreset] = useState<SpeedPresetId | null>(null);
+  const [presetLoading, setPresetLoading] = useState<SpeedPresetId | null>(null);
   const {
     fallbacks,
     fallbackChildOptions,
@@ -441,6 +461,7 @@ export default function InboundFormModal({
     realityWatchDraft.current = null;
     setScanResult(null);
     setActiveTab('basic');
+    setActivePreset(null);
     const initialTag = (initial.tag ?? '') as string;
     autoTagRef.current = isAutoInboundTag(initialTag, {
       port: initial.port ?? 0,
@@ -619,6 +640,53 @@ export default function InboundFormModal({
     setActiveTab(tabForValidationPath(issue.path));
     messageApi.error(formatInboundIssue(issue, methods.getValues(), t));
   });
+
+  const applySpeedPreset = async (presetId: SpeedPresetId) => {
+    const meta = SPEED_PRESETS.find((p) => p.id === presetId);
+    if (!meta) return;
+    setPresetLoading(presetId);
+    try {
+      let realityKeys: { privateKey: string; publicKey: string } | null = null;
+      if (meta.needsRealityKeys) {
+        const msg = await HttpUtil.get('/panel/api/server/getNewX25519Cert');
+        if (msg?.success && msg.obj) {
+          realityKeys = msg.obj as { privateKey: string; publicKey: string };
+        }
+      }
+      const currentValues = methods.getValues();
+      const targetNode = currentValues.nodeId ?? null;
+      const usedPorts = new Set<number>(
+        dbInbounds.filter((ib) => (ib.nodeId ?? null) === targetNode).map((ib) => ib.port),
+      );
+      const patch = buildSpeedPresetPatch({ presetId, usedPorts, realityKeys });
+      const merged = {
+        ...currentValues,
+        ...patch,
+      } as InboundFormValues;
+      if (!NODE_ELIGIBLE_PROTOCOLS[merged.protocol]) {
+        merged.nodeId = null;
+      }
+      autoTagRef.current = true;
+      const nextTag = composeInboundTag({
+        port: merged.port ?? 0,
+        nodeId: merged.nodeId ?? null,
+        protocol: merged.protocol,
+        streamSettings: (merged.streamSettings ?? {}) as Record<string, unknown>,
+        settings: (merged.settings ?? {}) as Record<string, unknown>,
+      });
+      merged.tag = nextTag;
+      lastWrittenTagRef.current = nextTag;
+      methods.reset(merged);
+      setActivePreset(presetId);
+      messageApi.success(
+        t('pages.inbounds.presets.applied', {
+          name: t(`pages.inbounds.presets.items.${presetId}.label`),
+        }),
+      );
+    } finally {
+      setPresetLoading(null);
+    }
+  };
 
   const title =
     mode === 'edit' ? t('pages.inbounds.modifyInbound') : t('pages.inbounds.addInbound');
@@ -1170,6 +1238,66 @@ export default function InboundFormModal({
         destroyOnHidden
       >
         <FormProvider {...methods}>
+          {mode === 'add' && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--ant-color-border-secondary, rgba(148,163,184,0.28))',
+                background: 'var(--ant-color-fill-quaternary, rgba(148,163,184,0.06))',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Space size={6}>
+                  <ThunderboltOutlined aria-hidden style={{ color: '#1677ff' }} />
+                  <Typography.Text strong style={{ fontSize: 13 }}>
+                    {t('pages.inbounds.presets.title')}
+                  </Typography.Text>
+                </Space>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('pages.inbounds.presets.subtitle')}
+                </Typography.Text>
+              </div>
+              <Space wrap size={[8, 8]}>
+                {SPEED_PRESETS.map((preset) => (
+                  <Tooltip
+                    key={preset.id}
+                    title={t(`pages.inbounds.presets.items.${preset.id}.desc`)}
+                  >
+                    <Button
+                      size="small"
+                      type={activePreset === preset.id ? 'primary' : 'default'}
+                      loading={presetLoading === preset.id}
+                      onClick={() => void applySpeedPreset(preset.id)}
+                    >
+                      <span>{t(`pages.inbounds.presets.items.${preset.id}.label`)}</span>
+                      <Tag
+                        color={preset.transportBadge === 'UDP' ? 'purple' : 'blue'}
+                        style={{
+                          marginInlineStart: 6,
+                          marginInlineEnd: 0,
+                          fontSize: 10,
+                          lineHeight: '16px',
+                        }}
+                      >
+                        {preset.transportBadge}
+                      </Tag>
+                    </Button>
+                  </Tooltip>
+                ))}
+              </Space>
+            </div>
+          )}
           <Form
             colon={false}
             labelCol={{ sm: { span: 8 } }}

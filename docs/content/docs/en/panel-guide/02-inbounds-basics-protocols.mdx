@@ -180,6 +180,31 @@ If you are still deciding which combination fits your environment, use the inter
 
 ---
 
+## 6. One-Click Speed & Anti-DPI Presets + Performance Audit
+
+To help beginners and operators deploy proven, high-speed configurations without hand-tuning dozens of fields, Mikrozia adds two productivity tools directly on the **Inbounds** page:
+
+### A) One-Click Speed & Anti-DPI Presets (inside **Add Inbound**)
+
+At the top of the **Add Inbound** modal, you can click any of the **4 tested presets** to pre-fill protocol, transport, security, keys, and collision-free port automatically (nothing is saved until you review and click **Create**):
+
+| Preset | Transport | What it configures automatically |
+| --- | :---: | --- |
+| **`REALITY + Vision`** | `TCP` | `VLESS` + `TCP` + `xtls-rprx-vision` + `REALITY` + `chrome` uTLS + fresh `X25519` keypair & `shortIds` + `Sniffing`. |
+| **`XHTTP + XMUX`** | `TCP` | `VLESS` + `XHTTP` (`auto`) + tuned `XMUX` concurrency/reuse bounds + `REALITY` + `chrome` uTLS + fresh `X25519` keypair. |
+| **`Hysteria2 + Salamander`** | `UDP` | `Hysteria2` (`QUIC/UDP`) + `TLS` (`chrome` uTLS) + randomized `Salamander` UDP `FinalMask` password + `Sniffing`. |
+| **`AmneziaWG MTU 1280`** | `UDP` | `AmneziaWG` (`amneziawg-go`) + `MTU 1280` (anti-fragmentation for cellular/PPPoE) + fresh `Curve25519` keys + `v3.1` obfuscation headers. |
+
+### B) Read-Only Performance Audit (`GET /panel/api/insight/performance-audit`)
+
+Click **`Performance Audit`** in the **Inbounds** toolbar to run a fast, **100% read-only** diagnostic check across all active local and remote inbounds (it never modifies RouterOS firewall/NAT rules or Xray configs):
+
+- Scores your setup from **`0` to `100`** (`Grade A–D`) and reports your active **TCP / UDP transport diversity**.
+- Flags actionable bottlenecks: unencrypted transports, `VLESS TCP` missing `xtls-rprx-vision`, missing `uTLS` fingerprint, `XHTTP` without `XMUX`, `Hysteria2` without `Salamander`, `WireGuard/AmneziaWG` with `MTU > 1280`, disabled `Sniffing`, single-transport setups lacking `Diversity-Aware Fallback`, and disabled `ISP Health Smart Ordering`.
+- Includes a 1-click **`Edit`** shortcut next to each inbound finding so you can jump straight to fixing it.
+
+---
+
 ## Next Steps
 
 <Cards>
