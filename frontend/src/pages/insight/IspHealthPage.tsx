@@ -10,6 +10,7 @@ import {
   Input,
   Layout,
   Popconfirm,
+  Popover,
   Segmented,
   Select,
   Space,
@@ -169,6 +170,10 @@ interface InsightSettings {
   tgAlertsEnabled: boolean;
   autoQuarantine: boolean;
   ispHealthSortEnabled: boolean;
+  subBestBadge?: boolean;
+  subJsonAutoBalancer?: boolean;
+  subProbeEnable?: boolean;
+  subNotifyUntil?: number;
   externalAsnLoaded: boolean;
   asnRangeCount: number;
 }
@@ -288,6 +293,9 @@ export default function IspHealthPage() {
       tgAlertsEnabled: boolean;
       autoQuarantine: boolean;
       ispHealthSortEnabled?: boolean;
+      subBestBadge?: boolean;
+      subJsonAutoBalancer?: boolean;
+      subProbeEnable?: boolean;
     }) => {
       const res = await HttpUtil.post<InsightSettings>('/panel/api/insight/settings', next, {
         headers: { 'Content-Type': 'application/json' },
@@ -301,6 +309,27 @@ export default function IspHealthPage() {
       void queryClient.invalidateQueries({ queryKey: ['insight-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['insight-sub-preview'] });
       void messageApi.success(t('pages.insight.settingsSaved'), 3);
+    },
+    onError: () => {
+      void messageApi.error(t('pages.insight.loadFailed'), 4);
+    },
+  });
+
+  const notifySubMutation = useMutation({
+    mutationFn: async () => {
+      const res = await HttpUtil.post<{ subNotifyUntil: number }>(
+        '/panel/api/insight/notify-sub-update',
+        {},
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+      if (!res.success) {
+        throw new Error(res.msg || 'Notify failed');
+      }
+      return res.obj;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['insight-settings'] });
+      void messageApi.success(t('pages.insight.notifySubSent'), 4);
     },
     onError: () => {
       void messageApi.error(t('pages.insight.loadFailed'), 4);
@@ -629,6 +658,123 @@ export default function IspHealthPage() {
                   )}
                 </Space>
                 <Space wrap size={8}>
+                  <Popover
+                    trigger="click"
+                    placement="bottom"
+                    title={t('pages.insight.smartSubOptionsTitle')}
+                    content={
+                      <div
+                        style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 320 }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                              {t('pages.insight.subBestBadgeLabel')}
+                            </div>
+                            <div style={{ fontSize: 11.5, opacity: 0.72 }}>
+                              {t('pages.insight.subBestBadgeTip')}
+                            </div>
+                          </div>
+                          <Switch
+                            size="small"
+                            aria-label={t('pages.insight.subBestBadgeLabel')}
+                            checked={insightSettings?.subBestBadge ?? false}
+                            loading={saveSettingsMutation.isPending}
+                            onChange={(checked) =>
+                              saveSettingsMutation.mutate({
+                                tgAlertsEnabled: insightSettings?.tgAlertsEnabled ?? false,
+                                autoQuarantine: insightSettings?.autoQuarantine ?? false,
+                                subBestBadge: checked,
+                              })
+                            }
+                          />
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                              {t('pages.insight.subJsonAutoBalancerLabel')}
+                            </div>
+                            <div style={{ fontSize: 11.5, opacity: 0.72 }}>
+                              {t('pages.insight.subJsonAutoBalancerTip')}
+                            </div>
+                          </div>
+                          <Switch
+                            size="small"
+                            aria-label={t('pages.insight.subJsonAutoBalancerLabel')}
+                            checked={insightSettings?.subJsonAutoBalancer ?? false}
+                            loading={saveSettingsMutation.isPending}
+                            onChange={(checked) =>
+                              saveSettingsMutation.mutate({
+                                tgAlertsEnabled: insightSettings?.tgAlertsEnabled ?? false,
+                                autoQuarantine: insightSettings?.autoQuarantine ?? false,
+                                subJsonAutoBalancer: checked,
+                              })
+                            }
+                          />
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                              {t('pages.insight.subProbeEnableLabel')}
+                            </div>
+                            <div style={{ fontSize: 11.5, opacity: 0.72 }}>
+                              {t('pages.insight.subProbeEnableTip')}
+                            </div>
+                          </div>
+                          <Switch
+                            size="small"
+                            aria-label={t('pages.insight.subProbeEnableLabel')}
+                            checked={insightSettings?.subProbeEnable ?? false}
+                            loading={saveSettingsMutation.isPending}
+                            onChange={(checked) =>
+                              saveSettingsMutation.mutate({
+                                tgAlertsEnabled: insightSettings?.tgAlertsEnabled ?? false,
+                                autoQuarantine: insightSettings?.autoQuarantine ?? false,
+                                subProbeEnable: checked,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    }
+                  >
+                    <Button size="small" icon={<ThunderboltOutlined aria-hidden />}>
+                      {t('pages.insight.smartSubOptionsBtn')}
+                    </Button>
+                  </Popover>
+                  <Tooltip title={t('pages.insight.notifySubTip')}>
+                    <Button
+                      size="small"
+                      type={(insightSettings?.subNotifyUntil ?? 0) > 0 ? 'primary' : 'default'}
+                      ghost={(insightSettings?.subNotifyUntil ?? 0) > 0}
+                      icon={<BellOutlined aria-hidden />}
+                      loading={notifySubMutation.isPending}
+                      onClick={() => notifySubMutation.mutate()}
+                    >
+                      {t('pages.insight.notifySubBtn')}
+                    </Button>
+                  </Tooltip>
                   <Button
                     size="small"
                     icon={<UserOutlined aria-hidden />}

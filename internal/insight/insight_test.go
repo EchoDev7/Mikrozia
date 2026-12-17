@@ -282,3 +282,42 @@ func TestSharedIPIsolationDeviceDetectionAndFullClear(t *testing.T) {
 		t.Fatalf("MCI rotated IP after Shatel refresh = %q, want Hiddify", got)
 	}
 }
+
+func TestLatencyRankingAndDiversityFallback(t *testing.T) {
+	// Closer node (100ms) beats farther node (300ms) on equal score/samples.
+	eu := EffectiveRankWithLatency(100, 200, 100)
+	us := EffectiveRankWithLatency(100, 200, 300)
+	if eu <= us {
+		t.Fatalf("expected closer node (%.2f) > farther node (%.2f)", eu, us)
+	}
+	// Genuine health advantage still beats latency.
+	healthyFar := EffectiveRankWithLatency(98, 200, 300)
+	degradedNear := EffectiveRankWithLatency(82, 200, 50)
+	if healthyFar <= degradedNear {
+		t.Fatalf("expected healthy far node (%.2f) > degraded near node (%.2f)", healthyFar, degradedNear)
+	}
+
+	// Diversity-Aware Fallback: if #1 and #2 are both (Node 1, UDP), promote the
+	// first healthy (Node 0, TCP) candidate to #2 while keeping #1 untouched.
+	type cand struct {
+		id       int
+		node     int
+		netProto string
+		score    int
+	}
+	list := []cand{
+		{id: 1, node: 1, netProto: "udp", score: 100},
+		{id: 2, node: 1, netProto: "udp", score: 99},
+		{id: 3, node: 0, netProto: "tcp", score: 50}, // unhealthy, must be skipped
+		{id: 4, node: 0, netProto: "tcp", score: 97}, // healthy diff node + diff transport -> promoted!
+	}
+	ApplyDiversityFallback(
+		list,
+		func(c cand) int { return c.score },
+		func(c cand) int { return c.node },
+		func(c cand) string { return c.netProto },
+	)
+	if list[0].id != 1 || list[1].id != 4 || list[2].id != 2 || list[3].id != 3 {
+		t.Fatalf("unexpected DiversityFallback order: %+v", list)
+	}
+}

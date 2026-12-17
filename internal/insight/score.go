@@ -2,6 +2,7 @@ package insight
 
 import (
 	"math"
+	"strings"
 	"sync"
 	"time"
 )
@@ -126,6 +127,82 @@ func EffectiveRankScore(score, samples int) float64 {
 		return 0
 	}
 	return (float64(score)*float64(samples) + priorScore*priorWeight) / (float64(samples) + priorWeight)
+}
+
+// EffectiveRankWithLatency combines EffectiveRankScore with a gentle, bounded
+// node-latency penalty (at most -3.0 points) so among equal-scoring paths,
+// closer/lower-latency nodes rank ahead without ever overriding a genuine
+// health-score advantage.
+func EffectiveRankWithLatency(score, samples int, latencyMs float64) float64 {
+	rank := EffectiveRankScore(score, samples)
+	if rank <= 0 || latencyMs <= 0 {
+		return rank
+	}
+	penalty := math.Min(3.0, latencyMs/200.0)
+	return rank - penalty
+}
+
+// ProtocolNetProto classifies an inbound protocol into its L4 transport ("udp" or "tcp").
+func ProtocolNetProto(proto string) string {
+	switch strings.ToLower(strings.TrimSpace(proto)) {
+	case "hysteria", "hysteria2", "masque", "amneziawg", "wireguard", "tuic":
+		return "udp"
+	default:
+		return "tcp"
+	}
+}
+
+// ApplyDiversityFallback ensures slot #2 (items[1]) provides a genuine backup
+// when items[0] and items[1] share the same (node, L4 transport). It keeps
+// items[0] (#1 best) untouched and promotes the first healthy candidate
+// (score >= 70) that differs in BOTH node and transport — or transport alone
+// (TCP <-> UDP) — or node alone — shifting intermediate items right by 1.
+func ApplyDiversityFallback[T any](
+	items []T,
+	scoreOf func(T) int,
+	nodeOf func(T) int,
+	netProtoOf func(T) string,
+) {
+	if len(items) < 3 {
+		return
+	}
+	topNode := nodeOf(items[0])
+	topNet := netProtoOf(items[0])
+	if nodeOf(items[1]) != topNode || netProtoOf(items[1]) != topNet {
+		return
+	}
+
+	pickIdx := -1
+	bestTier := 0 // 3 = diff node & net, 2 = diff net (TCP<->UDP), 1 = diff node
+	for i := 2; i < len(items); i++ {
+		if scoreOf(items[i]) < 70 {
+			continue
+		}
+		diffNode := nodeOf(items[i]) != topNode
+		diffNet := netProtoOf(items[i]) != topNet
+		tier := 0
+		switch {
+		case diffNode && diffNet:
+			tier = 3
+		case diffNet:
+			tier = 2
+		case diffNode:
+			tier = 1
+		}
+		if tier > bestTier {
+			bestTier = tier
+			pickIdx = i
+			if tier == 3 {
+				break
+			}
+		}
+	}
+	if pickIdx <= 1 {
+		return
+	}
+	chosen := items[pickIdx]
+	copy(items[2:pickIdx+1], items[1:pickIdx])
+	items[1] = chosen
 }
 
 // SwitchAwayEvent is emitted when the same client rapidly abandons one inbound

@@ -33,24 +33,29 @@ func NewSubClashService(enableRouting bool, clashRules string, clashRemoteDNS bo
 }
 
 func (s *SubClashService) GetClash(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, "", false)
+	return s.getClash(subId, host, "", "", false)
 }
 
 func (s *SubClashService) GetClashForIP(subId string, host string, clientIP string) (string, string, error) {
-	return s.getClash(subId, host, clientIP, false)
+	return s.getClash(subId, host, clientIP, "", false)
+}
+
+func (s *SubClashService) GetClashForIPWithProbe(subId string, host string, clientIP string, probeURL string) (string, string, error) {
+	return s.getClash(subId, host, clientIP, probeURL, false)
 }
 
 func (s *SubClashService) GetClashLegacy(subId string, host string) (string, string, error) {
-	return s.getClash(subId, host, "", true)
+	return s.getClash(subId, host, "", "", true)
 }
 
 func (s *SubClashService) GetClashLegacyForIP(subId string, host string, clientIP string) (string, string, error) {
-	return s.getClash(subId, host, clientIP, true)
+	return s.getClash(subId, host, clientIP, "", true)
 }
 
-func (s *SubClashService) getClash(subId string, host string, clientIP string, legacy bool) (string, string, error) {
+func (s *SubClashService) getClash(subId string, host string, clientIP string, probeURL string, legacy bool) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
 	subReq.SetClientIP(clientIP)
+	subReq.SetProbeURL(probeURL)
 	subReq.subscriptionBody = true
 	inbounds, err := subReq.getInboundsBySubId(subId)
 	if err != nil {
@@ -177,7 +182,7 @@ func (s *SubClashService) getClash(subId string, host string, clientIP string, l
 		return "", header, nil
 	}
 
-	config := newClashConfig(proxies, true)
+	config := newClashConfigWithSmartGroups(proxies, true, subReq.ispHealthSort && !legacy, subReq.probeURL)
 
 	// Custom Clash routing can inject Mihomo-only groups, rules, providers or a
 	// top-level proxies key — exactly what the legacy filter just removed.
@@ -203,28 +208,75 @@ func (s *SubClashService) getClash(subId string, host string, clientIP string, l
 }
 
 func newClashConfig(proxies []map[string]any, allowDirect bool) map[string]any {
+	return newClashConfigWithSmartGroups(proxies, allowDirect, false, "")
+}
+
+func newClashConfigWithSmartGroups(proxies []map[string]any, allowDirect, smartAutoGroups bool, probeURL string) map[string]any {
 	ensureUniqueProxyNames(proxies)
-	proxyNames := make([]string, 0, len(proxies)+1)
+	realProxyNames := make([]string, 0, len(proxies))
+	proxyNames := make([]string, 0, len(proxies)+3)
 	for _, proxy := range proxies {
 		if isDummyProxy(proxy) && len(proxies) > 1 {
 			continue
 		}
 		if name, ok := proxy["name"].(string); ok && name != "" {
-			proxyNames = append(proxyNames, name)
+			realProxyNames = append(realProxyNames, name)
 		}
 	}
-	if allowDirect {
-		proxyNames = append(proxyNames, "DIRECT")
-	}
 
-	config := map[string]any{
-		"proxies": proxies,
-		"proxy-groups": []map[string]any{{
+	const (
+		groupFallback = "🛡️ Auto-Fallback"
+		groupAutoBest = "⚡ Auto-Best"
+	)
+	groups := make([]map[string]any, 0, 3)
+	if smartAutoGroups && len(realProxyNames) >= 2 {
+		testURL := strings.TrimSpace(probeURL)
+		if testURL == "" {
+			testURL = "https://www.gstatic.com/generate_204"
+		}
+		proxyNames = append(proxyNames, groupFallback, groupAutoBest)
+		proxyNames = append(proxyNames, realProxyNames...)
+		if allowDirect {
+			proxyNames = append(proxyNames, "DIRECT")
+		}
+		groups = append(groups,
+			map[string]any{
+				"name":    "PROXY",
+				"type":    "select",
+				"proxies": proxyNames,
+			},
+			map[string]any{
+				"name":     groupFallback,
+				"type":     "fallback",
+				"proxies":  realProxyNames,
+				"url":      testURL,
+				"interval": 120,
+			},
+			map[string]any{
+				"name":      groupAutoBest,
+				"type":      "url-test",
+				"proxies":   realProxyNames,
+				"url":       testURL,
+				"interval":  120,
+				"tolerance": 50,
+			},
+		)
+	} else {
+		proxyNames = append(proxyNames, realProxyNames...)
+		if allowDirect {
+			proxyNames = append(proxyNames, "DIRECT")
+		}
+		groups = append(groups, map[string]any{
 			"name":    "PROXY",
 			"type":    "select",
 			"proxies": proxyNames,
-		}},
-		"rules": []string{"MATCH,PROXY"},
+		})
+	}
+
+	config := map[string]any{
+		"proxies":      proxies,
+		"proxy-groups": groups,
+		"rules":        []string{"MATCH,PROXY"},
 	}
 
 	if !allowDirect {

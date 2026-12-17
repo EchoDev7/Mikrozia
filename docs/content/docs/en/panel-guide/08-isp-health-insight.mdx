@@ -1,12 +1,12 @@
 ---
 title: ISP Health & Mikrozia Insight
-description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.16.11-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
+description: Complete guide to Mikrozia Insight (ISP Health) in Mikrozia v2.17.0-mikrozia — live ISP × Inbound matrix, 6h trend deltas, Per-User Lookup, Smart Config Blueprints, Probing Radar, and 1-click ISP-aware subscription sorting.
 icon: Radar
 ---
 
 # Chapter 8: ISP Health & Mikrozia Insight
 
-**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.16.11-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
+**Mikrozia Insight** (`/panel/isp-health`) is the real-time connection health and anti-DPI intelligence engine built into **Mikrozia (`v2.17.0-mikrozia`)**. It automatically correlates passive telemetry across **every enabled inbound** (local and remote nodes, including Xray protocols and embedded userspace `AmneziaWG`) so you always know which protocols, ports, transports, and servers perform best for each subscriber ISP.
 
 <Callout type="info">
   **Zero RouterOS Firewall Changes:** `Mikrozia Insight` reads MikroTik `Conntrack` strictly **read-only** over a single persistent `RouterOS API` session and never creates or modifies RouterOS firewall or NAT rules.
@@ -74,7 +74,12 @@ Based on real telemetry over the selected window, `Insight` synthesizes the high
 
 ## 6. Automation Controls
 
-- **1-Click ISP-Aware Sub Sort:** Toggle **`ISP-Aware Sub Sort`** directly in the Insight header (equivalent to `Host Sort Mode = ISP Health` in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so every subscriber automatically receives their healthiest configs first.
+- **1-Click ISP-Aware Sub Sort & Diversity-Aware Fallback:** Toggle **`ISP-Aware Sub Sort`** directly in the Insight header (equivalent to `Host Sort Mode = ISP Health` in [Panel Settings → Subscription](/docs/panel-guide/07-settings-routeros-sub-bots)) so every subscriber automatically receives their healthiest, lowest-latency config first (`#1`) paired with an independent backup in slot `#2` (differing in `TCP`/`UDP` transport and/or node). In `Clash / Mihomo`, Mikrozia automatically generates **`🛡️ Auto-Fallback`** and **`⚡ Auto-Best`** groups.
+- **Smart Sub Options (`Smart Sub` popover) & `Notify Sub Update`:**
+  - **Adaptive Sub Update Interval:** Automatically drops `Profile-Update-Interval` to `1` hour whenever the subscriber's ISP is degraded/blocked, returning to normal once healthy.
+  - **`Notify Sub Update`:** Activates a 24-hour fast-refresh window (`1h` interval + client `announce` banner) after you add or rotate inbounds.
+  - **Optional Toggles:** **`⭐ Best Config Badge`** (prefixes `#1` with `⭐`), **`Xray JSON Auto-Fallback Balancer`** (prepends a `🛡️ Auto Smart` `leastPing` observatory profile), and **`Mikrozia Probe 204 Endpoint`** (optional zero-byte `204` probe URL feeding live `client_probe` telemetry back to `ISP Health`).
+- **1-Click Subscriber Feedback & Browser Client Hints (`Sub Page`):** Subscribers can click **"Connection slow or blocked? Find best config"** on their Subscription Page to record a `user_report` signal for their carrier/region and immediately copy the healthiest config; modern mobile browsers also send `Sec-CH-UA-Model` hints for non-HWID device visibility.
 - **Auto-Quarantine Blocked:** Temporarily hides confirmed-blocked inbounds from subscriptions for that specific ISP (always preserving at least one fallback inbound) and restores them automatically once health recovers.
 - **ISP Subscription Order Simulator (`Preview Sub Order`):** Live preview of the exact config ranking any ISP will receive right now, including sample counts and confidence percentages.
 - **Telegram Smart Alerts:** Sends concise admin notifications on critical blocks or UDP whitelisting events with a 30-minute cooldown to prevent alert spam.

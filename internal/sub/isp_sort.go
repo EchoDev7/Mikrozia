@@ -25,6 +25,13 @@ func (s *SubService) SetClientIP(ip string) {
 	s.clientIP = strings.TrimSpace(ip)
 }
 
+// SetProbeURL attaches the optional Mikrozia Probe 204 URL to this per-request
+// SubService so Clash url-test/fallback and Xray JSON observatory can report
+// live client-side reachability back to ISP Health.
+func (s *SubService) SetProbeURL(u string) {
+	s.probeURL = strings.TrimSpace(u)
+}
+
 // applyIspHealthSort resolves the subscriber's ISP from s.clientIP, computes
 // 24h composite health scores from isp_health_buckets for that operator, sets
 // s.detectedISP and s.ispBestRemark for the Subscription Page, and — when
@@ -143,9 +150,26 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		return sc, c.samples, sc.Status != insight.StatusInsufficient
 	}
 
+	nodeLatencyByID := map[int]float64{}
+	var nodeRows []model.Node
+	if err := db.Select("id, latency_ms").Find(&nodeRows).Error; err == nil {
+		for _, n := range nodeRows {
+			if n.LatencyMs > 0 {
+				nodeLatencyByID[n.Id] = float64(n.LatencyMs)
+			}
+		}
+	}
+	inboundLatency := func(ib *model.Inbound) float64 {
+		if ib.NodeID == nil || *ib.NodeID == 0 {
+			return 0
+		}
+		return nodeLatencyByID[*ib.NodeID]
+	}
+
 	scores := make(map[int]insight.ScoreResult, len(inbounds))
 	sampleCounts := make(map[int]int, len(inbounds))
 	hasScore := make(map[int]bool, len(inbounds))
+	s.ispDegraded = false
 	bestRank := -1.0
 	bestRemark := ""
 	for _, ib := range inbounds {
@@ -153,7 +177,10 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			scores[ib.Id] = sc
 			sampleCounts[ib.Id] = cnt
 			hasScore[ib.Id] = true
-			rank := insight.EffectiveRankScore(sc.Score, cnt)
+			if sc.Status == insight.StatusBlocked || sc.Status == insight.StatusDegraded {
+				s.ispDegraded = true
+			}
+			rank := insight.EffectiveRankWithLatency(sc.Score, cnt, inboundLatency(ib))
 			if sc.Score >= ispRecommendMinScore && rank > bestRank {
 				bestRank = rank
 				remark := strings.TrimSpace(ib.Remark)
@@ -179,13 +206,35 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankScore(scores[idI].Score, sampleCounts[idI])
-		rJ := insight.EffectiveRankScore(scores[idJ].Score, sampleCounts[idJ])
+		rI := insight.EffectiveRankWithLatency(scores[idI].Score, sampleCounts[idI], inboundLatency(inbounds[i]))
+		rJ := insight.EffectiveRankWithLatency(scores[idJ].Score, sampleCounts[idJ], inboundLatency(inbounds[j]))
 		if rI != rJ {
 			return rI > rJ
 		}
 		return scores[idI].Score > scores[idJ].Score
 	})
+
+	// Diversity-Aware Fallback: keep #1 untouched and ensure #2 differs in
+	// L4 transport (TCP <-> UDP) and/or node so a single UDP block or node
+	// outage immediately fails over to an independent backup path.
+	insight.ApplyDiversityFallback(
+		inbounds,
+		func(ib *model.Inbound) int {
+			if sc, ok := scores[ib.Id]; ok {
+				return sc.Score
+			}
+			return 0
+		},
+		func(ib *model.Inbound) int {
+			if ib.NodeID != nil {
+				return *ib.NodeID
+			}
+			return 0
+		},
+		func(ib *model.Inbound) string {
+			return insight.ProtocolNetProto(string(ib.Protocol))
+		},
+	)
 
 	if len(inbounds) > 0 {
 		topIB := inbounds[0]

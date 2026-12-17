@@ -376,6 +376,9 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	gLink.HEAD(":subid", a.subs)
 	gLink.GET(":subid/hwid-status", a.hwidStatus)
 	gLink.HEAD(":subid/hwid-status", a.hwidStatus)
+	gLink.GET(":subid/probe", a.subProbe)
+	gLink.HEAD(":subid/probe", a.subProbe)
+	gLink.POST(":subid/feedback", a.subFeedback)
 	jsonRouteRegistered := false
 	if a.subJsonPath != "" && !sameSubscriptionPath(a.subJsonPath, a.subPath) {
 		gJson := g.Group(a.subJsonPath, setNoCacheHeaders)
@@ -435,6 +438,8 @@ func (a *SUBController) maybeServeSubPage(c *gin.Context, format string) bool {
 	if !wantsHTML {
 		return false
 	}
+	c.Writer.Header().Set("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version")
+	a.recordBrowserDeviceHints(c, c.Param("subid"))
 	page, ok := a.buildSubPageData(c)
 	if !ok {
 		return true
@@ -976,7 +981,7 @@ func (a *SUBController) serveJson(c *gin.Context, alwaysReturnArray bool, conten
 func (a *SUBController) serveJsonBody(c *gin.Context, alwaysReturnArray bool, contentType string, rawDownload bool) bool {
 	subId := c.Param("subid")
 	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
-	jsonSub, header, err := a.subJsonService.GetJsonForIP(subId, host, c.ClientIP(), alwaysReturnArray)
+	jsonSub, header, err := a.subJsonService.GetJsonForIPWithProbe(subId, host, c.ClientIP(), a.resolveRequestProbeURL(c, subId), alwaysReturnArray)
 	if err != nil {
 		writeSubError(c, err)
 		return true
@@ -1043,7 +1048,7 @@ func (a *SUBController) serveClashBody(c *gin.Context, rawDownload bool, legacy 
 	if legacy {
 		clashSub, header, err = a.subClashService.GetClashLegacyForIP(subId, host, c.ClientIP())
 	} else {
-		clashSub, header, err = a.subClashService.GetClashForIP(subId, host, c.ClientIP())
+		clashSub, header, err = a.subClashService.GetClashForIPWithProbe(subId, host, c.ClientIP(), a.resolveRequestProbeURL(c, subId))
 	}
 	if err != nil {
 		if errors.Is(err, errNoLegacyClashProxies) {
@@ -1092,8 +1097,24 @@ func (a *SUBController) ApplyCommonHeaders(
 	profileRoutingRules string,
 	profileHideSettings bool,
 ) {
+	// Adaptive Sub Update Interval & Notify Sub Update:
+	// 1. If admin triggered Notify Sub Update within the last 24h -> 1h interval + announce banner.
+	// 2. Else if subscriber's ISP currently shows degraded/blocked paths -> 1h interval.
+	// 3. Else -> admin's normal configured updateInterval.
+	effectiveInterval := updateInterval
+	effectiveAnnounce := profileAnnounce
+	if isSubNotifyWindowActive() {
+		effectiveInterval = "1"
+		if effectiveAnnounce == "" {
+			effectiveAnnounce = "⚡ Updated server configs are ready — please refresh your subscription."
+		}
+	}
+	if effectiveInterval != "1" && c != nil && c.Request != nil && isClientISPDegraded(c.ClientIP()) {
+		effectiveInterval = "1"
+	}
+
 	c.Writer.Header().Set("Subscription-Userinfo", header)
-	c.Writer.Header().Set("Profile-Update-Interval", updateInterval)
+	c.Writer.Header().Set("Profile-Update-Interval", effectiveInterval)
 
 	// Basics
 	if profileTitle != "" {
@@ -1105,8 +1126,8 @@ func (a *SUBController) ApplyCommonHeaders(
 	if profileUrl != "" {
 		c.Writer.Header().Set("Profile-Web-Page-Url", profileUrl)
 	}
-	if profileAnnounce != "" {
-		c.Writer.Header().Set("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(profileAnnounce)))
+	if effectiveAnnounce != "" {
+		c.Writer.Header().Set("Announce", "base64:"+base64.StdEncoding.EncodeToString([]byte(effectiveAnnounce)))
 	}
 
 	// The Happ tab is Happ-only, so INCY reads it as blank and gets the shared

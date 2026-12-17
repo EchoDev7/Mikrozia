@@ -38,7 +38,9 @@ interface ConnectionEvent {
     | 'throttled'
     | 'switch_away'
     | 'sub_retry'
-    | 'sub_bypass';
+    | 'sub_bypass'
+    | 'client_probe'
+    | 'user_report';
   detail?: string;
   bytes?: number;
 }
@@ -194,6 +196,10 @@ export default function IspCellDetailModal({
         return <Tag color="purple">{t('pages.insight.sigSubRetry')}</Tag>;
       case 'sub_bypass':
         return <Tag color="magenta">{t('pages.insight.sigSubBypass')}</Tag>;
+      case 'client_probe':
+        return <Tag color="cyan">{t('pages.insight.sigClientProbe')}</Tag>;
+      case 'user_report':
+        return <Tag color="magenta">{t('pages.insight.sigUserReport')}</Tag>;
     }
   };
 

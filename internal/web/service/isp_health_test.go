@@ -189,17 +189,24 @@ func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
 		t.Fatalf("unexpected user summary: %+v", u)
 	}
 
-	// Verify 1-click ISP-Aware Sub Sort toggle
+	// Verify 1-click ISP-Aware Sub Sort & Smart Sub toggles + Notify Sub Update
 	enableSort := true
-	if err := svc.SaveInsightSettings(true, true, &enableSort); err != nil {
+	bestBadge := true
+	autoBal := true
+	probeOn := true
+	if err := svc.SaveInsightSettings(true, true, &enableSort, &bestBadge, &autoBal, &probeOn); err != nil {
 		t.Fatalf("SaveInsightSettings(true): %v", err)
 	}
+	if _, err := svc.NotifySubUpdate(); err != nil {
+		t.Fatalf("NotifySubUpdate(): %v", err)
+	}
 	st := svc.GetInsightSettings()
-	if !st.IspHealthSortEnabled || !st.TgAlertsEnabled || !st.AutoQuarantine {
-		t.Fatalf("expected all insight toggles enabled, got %+v", st)
+	if !st.IspHealthSortEnabled || !st.TgAlertsEnabled || !st.AutoQuarantine ||
+		!st.SubBestBadge || !st.SubJsonAutoBalancer || !st.SubProbeEnable || st.SubNotifyUntil == 0 {
+		t.Fatalf("expected all insight & smart-sub toggles enabled, got %+v", st)
 	}
 	disableSort := false
-	if err := svc.SaveInsightSettings(true, false, &disableSort); err != nil {
+	if err := svc.SaveInsightSettings(true, false, &disableSort, nil, nil, nil); err != nil {
 		t.Fatalf("SaveInsightSettings(false): %v", err)
 	}
 	st2 := svc.GetInsightSettings()

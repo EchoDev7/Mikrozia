@@ -122,8 +122,13 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 // GetJsonForIP generates a JSON subscription configuration with optional
 // ISP-Aware ordering based on the requesting subscriber's IP address.
 func (s *SubJsonService) GetJsonForIP(subId string, host string, clientIP string, alwaysReturnArray bool) (string, string, error) {
+	return s.GetJsonForIPWithProbe(subId, host, clientIP, "", alwaysReturnArray)
+}
+
+func (s *SubJsonService) GetJsonForIPWithProbe(subId string, host string, clientIP string, probeURL string, alwaysReturnArray bool) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
 	subReq.SetClientIP(clientIP)
+	subReq.SetProbeURL(probeURL)
 	subReq.subscriptionBody = true
 	inbounds, err := subReq.getInboundsBySubId(subId)
 	if err != nil {
@@ -216,7 +221,7 @@ func (s *SubJsonService) GetJsonForIP(subId string, host string, clientIP string
 			}
 		}
 	}
-	entries = s.appendBalancerEntries(entries)
+	entries = s.appendBalancerEntries(entries, probeURL)
 
 	// Inbounds arrive sorted by (sub_sort_index, id); balancers interleave by
 	// the same key and, on an equal number, follow the inbound group.
@@ -411,12 +416,16 @@ func validProbeURL(s string) bool {
 	return u.Scheme == "http" || u.Scheme == "https"
 }
 
-func (s *SubJsonService) balancerObservatory(prefix string) map[string]any {
+func (s *SubJsonService) balancerObservatory(prefix, probeURL string) map[string]any {
 	o := s.observatory
+	dest := o.Destination
+	if strings.TrimSpace(probeURL) != "" {
+		dest = strings.TrimSpace(probeURL)
+	}
 	return map[string]any{
 		"subjectSelector": []string{prefix},
 		"pingConfig": map[string]any{
-			"destination":  o.Destination,
+			"destination":  dest,
 			"connectivity": o.Connectivity,
 			"interval":     o.Interval,
 			"sampling":     o.Sampling,
@@ -457,15 +466,25 @@ func selectsPresentBalancer(inboundIds []int, sources []subConfigEntry) bool {
 }
 
 // appendBalancerEntries appends one entry per enabled balancer that has at
-// least one member outbound among the inbound entries.
-func (s *SubJsonService) appendBalancerEntries(entries []subConfigEntry) []subConfigEntry {
+// least one member outbound among the inbound entries, plus an optional
+// automatic "🛡️ Auto Smart (ISP Health)" balancer when subJsonAutoBalancer is enabled.
+func (s *SubJsonService) appendBalancerEntries(entries []subConfigEntry, probeURL string) []subConfigEntry {
 	balancers := getEnabledSubBalancers()
-	if len(balancers) == 0 {
+	autoEnabled := false
+	if db := database.GetDB(); db != nil {
+		var autoSetting model.Setting
+		if err := db.Where("key = ?", "subJsonAutoBalancer").First(&autoSetting).Error; err == nil {
+			autoEnabled = strings.EqualFold(strings.TrimSpace(autoSetting.Value), "true")
+		}
+	}
+	if len(balancers) == 0 && !autoEnabled {
 		return entries
 	}
 	// Pre-pass: pull each inbound doc's proxy outbound once so every balancer
 	// reuses it instead of re-unmarshalling the whole document per balancer.
 	entryProxies := make([][]map[string]any, len(entries))
+	autoInboundIDs := make([]int, 0, len(entries))
+	proxyEntryCount := 0
 	for i, entry := range entries {
 		if entry.kind != 0 {
 			continue
@@ -475,9 +494,33 @@ func (s *SubJsonService) appendBalancerEntries(entries []subConfigEntry) []subCo
 				entryProxies[i] = append(entryProxies[i], proxy)
 			}
 		}
+		if len(entryProxies[i]) > 0 {
+			proxyEntryCount++
+			autoInboundIDs = append(autoInboundIDs, entry.id)
+		}
+	}
+	if autoEnabled && proxyEntryCount >= 2 {
+		autoBal := model.SubBalancer{
+			Id:         -1,
+			Remark:     "🛡️ Auto Smart (ISP Health)",
+			Strategy:   "leastPing",
+			Enabled:    true,
+			InboundIds: autoInboundIDs,
+			SortOrder:  -1000000,
+		}
+		if cfg := s.buildBalancerConfig(&autoBal, entries, entryProxies, probeURL); cfg != nil {
+			entries = append([]subConfigEntry{{
+				sortIndex: autoBal.SortOrder,
+				kind:      1,
+				id:        autoBal.Id,
+				configs:   []json_util.RawMessage{cfg},
+			}}, entries...)
+			// Re-align entryProxies for manual balancers below.
+			entryProxies = append([][]map[string]any{nil}, entryProxies...)
+		}
 	}
 	for i := range balancers {
-		config := s.buildBalancerConfig(&balancers[i], entries, entryProxies)
+		config := s.buildBalancerConfig(&balancers[i], entries, entryProxies, probeURL)
 		if config == nil {
 			// Balancers are global, entries are this subscriber's: an empty
 			// intersection is normal, only a present-but-memberless one warns.
@@ -570,7 +613,7 @@ func leastLoadCosts(balancer *model.SubBalancer, members []balMember) []any {
 
 // buildBalancerConfig assembles the balancer profile: members retagged under a
 // per-balancer prefix, a routing.balancers entry, and (for leastPing/leastLoad) an observatory.
-func (s *SubJsonService) buildBalancerConfig(balancer *model.SubBalancer, entries []subConfigEntry, entryProxies [][]map[string]any) json_util.RawMessage {
+func (s *SubJsonService) buildBalancerConfig(balancer *model.SubBalancer, entries []subConfigEntry, entryProxies [][]map[string]any, probeURL string) json_util.RawMessage {
 	prefix := fmt.Sprintf("bal-%d-", balancer.Id)
 	usedTags := make(map[string]bool)
 	var proxies []json_util.RawMessage
@@ -659,7 +702,7 @@ func (s *SubJsonService) buildBalancerConfig(balancer *model.SubBalancer, entrie
 	// leastPing/leastLoad require a burst observatory (Xray refuses to start
 	// them without one); fallbackTag above covers the probe-outage case.
 	if isObservatory {
-		newConfigJson["burstObservatory"] = s.balancerObservatory(prefix)
+		newConfigJson["burstObservatory"] = s.balancerObservatory(prefix, probeURL)
 	}
 
 	config, _ := json.MarshalIndent(newConfigJson, "", "  ")

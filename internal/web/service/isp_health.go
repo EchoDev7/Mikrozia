@@ -1354,6 +1354,20 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		LastCollectedAt:    lastCol,
 	}
 
+	nodeLatencyByID := map[int]float64{}
+	var nodeRows []model.Node
+	if err := db.Select("id, latency_ms").Find(&nodeRows).Error; err == nil {
+		for _, n := range nodeRows {
+			if n.LatencyMs > 0 {
+				nodeLatencyByID[n.Id] = float64(n.LatencyMs)
+			}
+		}
+	}
+	colNodeIDByKey := make(map[string]int, len(columns))
+	for _, c := range columns {
+		colNodeIDByKey[c.Key] = c.NodeId
+	}
+
 	rows := make([]IspHealthRow, 0, len(rowMap))
 	for rowKey, ra := range rowMap {
 		cells := make(map[string]IspHealthCell, len(ra.cells))
@@ -1426,7 +1440,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 
 			if sc.Status != insight.StatusInsufficient {
-				rank := insight.EffectiveRankScore(sc.Score, ca.samples)
+				rank := insight.EffectiveRankWithLatency(sc.Score, ca.samples, nodeLatencyByID[colNodeIDByKey[colKey]])
 				hasBytes := ca.bytesTotal > 0
 				better := false
 				switch {

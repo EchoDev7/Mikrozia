@@ -105,3 +105,31 @@ func TestApplyIspHealthSort_OrdersBestForOperatorFirst(t *testing.T) {
 		t.Fatalf("expected ispBestRemark still populated when sort=false, got %q", svcOff.ispBestRemark)
 	}
 }
+
+func TestClashSmartAutoGroupsAndProbeURL(t *testing.T) {
+	proxies := []map[string]any{
+		{"name": "SE-REALITY-443", "type": "vless"},
+		{"name": "US-HYSTERIA2-443", "type": "hysteria2"},
+	}
+
+	// Default (smartAutoGroups=false) keeps the single PROXY select group.
+	legacy := newClashConfigWithSmartGroups(proxies, true, false, "")
+	legacyGroups, _ := legacy["proxy-groups"].([]map[string]any)
+	if len(legacyGroups) != 1 || legacyGroups[0]["name"] != "PROXY" {
+		t.Fatalf("expected 1 legacy PROXY group, got %+v", legacyGroups)
+	}
+
+	// Smart mode emits PROXY + Auto-Fallback + Auto-Best wired to custom probeURL.
+	probe := "https://sub.example.com/sub/abc123/probe"
+	smart := newClashConfigWithSmartGroups(proxies, true, true, probe)
+	groups, _ := smart["proxy-groups"].([]map[string]any)
+	if len(groups) != 3 {
+		t.Fatalf("expected 3 smart groups, got %d (%+v)", len(groups), groups)
+	}
+	if groups[1]["type"] != "fallback" || groups[1]["url"] != probe {
+		t.Fatalf("unexpected fallback group: %+v", groups[1])
+	}
+	if groups[2]["type"] != "url-test" || groups[2]["url"] != probe {
+		t.Fatalf("unexpected url-test group: %+v", groups[2])
+	}
+}

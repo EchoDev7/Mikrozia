@@ -55,9 +55,12 @@ type SubService struct {
 	subExpiredTemplate         string
 	subTrafficDepletedTemplate string
 	ispHealthSort              bool
+	ispBestBadge               bool
+	probeURL                   string
 	clientIP                   string
 	detectedISP                insight.ISPInfo
 	ispBestRemark              string
+	ispDegraded                bool
 	inboundService             service.InboundService
 	settingService             service.SettingService
 	// nodesByID is populated per request from the Node table so
@@ -137,9 +140,18 @@ func (s *SubService) PrepareForRequest(host string) {
 	mode, _ := s.settingService.GetSubHostSortMode()
 	s.hostsFirst = mode == "hosts-first"
 	s.ispHealthSort = mode == "isp-health"
+	s.ispBestBadge = false
+	if db := database.GetDB(); db != nil {
+		var badgeSetting model.Setting
+		if err := db.Where("key = ?", "subIspBestBadge").First(&badgeSetting).Error; err == nil {
+			s.ispBestBadge = strings.EqualFold(strings.TrimSpace(badgeSetting.Value), "true")
+		}
+	}
 	s.clientIP = ""
+	s.probeURL = ""
 	s.detectedISP = insight.ISPInfo{}
 	s.ispBestRemark = ""
+	s.ispDegraded = false
 	s.loadNodes()
 	s.loadRemarkSettings()
 	s.subCalendarExpireInclusive, _ = s.settingService.GetSubCalendarExpireInclusive()
@@ -2588,10 +2600,18 @@ func cloneStringMap(source map[string]string) map[string]string {
 // name-only part on displays); with no template it falls back to the inbound
 // remark, extra and email joined by "-".
 func (s *SubService) genRemark(inbound *model.Inbound, email string, extra string, transport string) string {
+	var base string
 	if s.remarkTemplate != "" {
-		return s.genTemplatedRemark(inbound, s.lookupClient(inbound, email), extra, transport)
+		base = s.genTemplatedRemark(inbound, s.lookupClient(inbound, email), extra, transport)
+	} else {
+		base = fallbackRemark(inbound.Remark, extra, email)
 	}
-	return fallbackRemark(inbound.Remark, extra, email)
+	if s.ispBestBadge && s.ispBestRemark != "" && !strings.HasPrefix(base, "⭐") {
+		if strings.TrimSpace(inbound.Remark) == s.ispBestRemark || strings.TrimSpace(inbound.Tag) == s.ispBestRemark {
+			return "⭐ " + base
+		}
+	}
+	return base
 }
 
 func fallbackRemark(parts ...string) string {

@@ -117,6 +117,10 @@ function signalColor(sig: string): string {
     case 'sub_retry':
     case 'sub_bypass':
       return 'orange';
+    case 'client_probe':
+      return 'cyan';
+    case 'user_report':
+      return 'magenta';
     case 'unreplied':
     case 'early_drop':
       return 'red';
@@ -141,6 +145,10 @@ function signalLabel(sig: string, t: (key: string) => string): string {
       return t('pages.insight.sigSubRetry');
     case 'sub_bypass':
       return t('pages.insight.sigSubBypass');
+    case 'client_probe':
+      return t('pages.insight.sigClientProbe');
+    case 'user_report':
+      return t('pages.insight.sigUserReport');
     default:
       return sig;
   }

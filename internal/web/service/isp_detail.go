@@ -378,11 +378,15 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 // InsightSettings holds operator-configurable automation toggles and live ASN
 // database status for Mikrozia Insight.
 type InsightSettings struct {
-	TgAlertsEnabled      bool `json:"tgAlertsEnabled"`
-	AutoQuarantine       bool `json:"autoQuarantine"`
-	IspHealthSortEnabled bool `json:"ispHealthSortEnabled"`
-	ExternalAsnLoaded    bool `json:"externalAsnLoaded"`
-	AsnRangeCount        int  `json:"asnRangeCount"`
+	TgAlertsEnabled      bool  `json:"tgAlertsEnabled"`
+	AutoQuarantine       bool  `json:"autoQuarantine"`
+	IspHealthSortEnabled bool  `json:"ispHealthSortEnabled"`
+	SubBestBadge         bool  `json:"subBestBadge"`
+	SubJsonAutoBalancer  bool  `json:"subJsonAutoBalancer"`
+	SubProbeEnable       bool  `json:"subProbeEnable"`
+	SubNotifyUntil       int64 `json:"subNotifyUntil"`
+	ExternalAsnLoaded    bool  `json:"externalAsnLoaded"`
+	AsnRangeCount        int   `json:"asnRangeCount"`
 }
 
 // GetInsightSettings returns the current Mikrozia Insight toggle settings.
@@ -391,19 +395,37 @@ func (s *IspHealthService) GetInsightSettings() InsightSettings {
 	tgAlerts, _ := ss.getBool("insightTgAlertsEnabled")
 	quarantine, _ := ss.getBool("subIspAutoQuarantine")
 	sortMode, _ := ss.getString("subHostSortMode")
+	bestBadge, _ := ss.getBool("subIspBestBadge")
+	jsonAutoBal, _ := ss.getBool("subJsonAutoBalancer")
+	probeEnable, _ := ss.getBool("subProbeEnable")
+	notifyRaw, _ := ss.getString("subNotifyUpdateUntil")
+	var notifyUntil int64
+	if strings.TrimSpace(notifyRaw) != "" {
+		_, _ = fmt.Sscanf(strings.TrimSpace(notifyRaw), "%d", &notifyUntil)
+		if notifyUntil <= time.Now().Unix() {
+			notifyUntil = 0
+		}
+	}
 	r := insight.DefaultResolver()
 	return InsightSettings{
 		TgAlertsEnabled:      tgAlerts,
 		AutoQuarantine:       quarantine,
 		IspHealthSortEnabled: strings.EqualFold(strings.TrimSpace(sortMode), "isp-health"),
+		SubBestBadge:         bestBadge,
+		SubJsonAutoBalancer:  jsonAutoBal,
+		SubProbeEnable:       probeEnable,
+		SubNotifyUntil:       notifyUntil,
 		ExternalAsnLoaded:    r.ExternalLoaded(),
 		AsnRangeCount:        r.RangeCount(),
 	}
 }
 
-// SaveInsightSettings updates insightTgAlertsEnabled, subIspAutoQuarantine,
-// and optionally toggles ISP-aware subscription sorting (subHostSortMode).
-func (s *IspHealthService) SaveInsightSettings(tgAlerts, autoQuarantine bool, ispHealthSort *bool) error {
+// SaveInsightSettings updates Mikrozia Insight automation toggles and optional
+// smart-subscription flags.
+func (s *IspHealthService) SaveInsightSettings(
+	tgAlerts, autoQuarantine bool,
+	ispHealthSort, subBestBadge, subJsonAutoBalancer, subProbeEnable *bool,
+) error {
 	ss := &SettingService{}
 	if err := ss.saveSetting("insightTgAlertsEnabled", boolStr(tgAlerts)); err != nil {
 		return err
@@ -425,7 +447,34 @@ func (s *IspHealthService) SaveInsightSettings(tgAlerts, autoQuarantine bool, is
 			}
 		}
 	}
+	if subBestBadge != nil {
+		if err := ss.saveSetting("subIspBestBadge", boolStr(*subBestBadge)); err != nil {
+			return err
+		}
+	}
+	if subJsonAutoBalancer != nil {
+		if err := ss.saveSetting("subJsonAutoBalancer", boolStr(*subJsonAutoBalancer)); err != nil {
+			return err
+		}
+	}
+	if subProbeEnable != nil {
+		if err := ss.saveSetting("subProbeEnable", boolStr(*subProbeEnable)); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// NotifySubUpdate activates a 24-hour fast-refresh window (1h update interval
+// + client announce banner) so subscriber apps pick up newly changed inbounds
+// or ports as quickly as possible.
+func (s *IspHealthService) NotifySubUpdate() (int64, error) {
+	until := time.Now().Add(24 * time.Hour).Unix()
+	ss := &SettingService{}
+	if err := ss.saveSetting("subNotifyUpdateUntil", fmt.Sprintf("%d", until)); err != nil {
+		return 0, err
+	}
+	return until, nil
 }
 
 func boolStr(v bool) string {
@@ -474,10 +523,14 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 	db := database.GetDB()
 
 	nodeNameByID := map[int]string{0: "Local"}
+	nodeLatencyByID := map[int]float64{}
 	var nodes []model.Node
 	_ = db.Find(&nodes).Error
 	for _, n := range nodes {
 		nodeNameByID[n.Id] = n.Name
+		if n.LatencyMs > 0 {
+			nodeLatencyByID[n.Id] = float64(n.LatencyMs)
+		}
 	}
 
 	var inbounds []model.Inbound
@@ -567,7 +620,7 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		})
 	}
 
-	// Sort identical to internal/sub/isp_sort.go (confidence-weighted rank)
+	// Sort identical to internal/sub/isp_sort.go (latency-weighted rank + diversity #2)
 	sort.SliceStable(items, func(i, j int) bool {
 		okI := items[i].Status != string(insight.StatusInsufficient)
 		okJ := items[j].Status != string(insight.StatusInsufficient)
@@ -577,13 +630,19 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankScore(items[i].Score, items[i].Samples)
-		rJ := insight.EffectiveRankScore(items[j].Score, items[j].Samples)
+		rI := insight.EffectiveRankWithLatency(items[i].Score, items[i].Samples, nodeLatencyByID[items[i].NodeId])
+		rJ := insight.EffectiveRankWithLatency(items[j].Score, items[j].Samples, nodeLatencyByID[items[j].NodeId])
 		if rI != rJ {
 			return rI > rJ
 		}
 		return items[i].Score > items[j].Score
 	})
+	insight.ApplyDiversityFallback(
+		items,
+		func(it SubPreviewItem) int { return it.Score },
+		func(it SubPreviewItem) int { return it.NodeId },
+		func(it SubPreviewItem) string { return it.NetProto },
+	)
 
 	nonQuarantined := 0
 	for i := range items {

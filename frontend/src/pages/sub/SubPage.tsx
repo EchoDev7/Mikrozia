@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, ConfigProvider, Layout, Tabs, message } from 'antd';
+import { Alert, Button, Card, ConfigProvider, Layout, Tabs, message } from 'antd';
 import type { TabsProps } from 'antd';
 import {
   AppstoreOutlined,
   ClockCircleOutlined,
   CustomerServiceOutlined,
   LinkOutlined,
+  ThunderboltOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
 
@@ -69,6 +70,37 @@ export default function SubPage() {
     setMessageInstance(messageApi);
   }, [messageApi]);
   const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage('subscription'));
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackResult, setFeedbackResult] = useState<{
+    isp: string;
+    bestRemark: string;
+  } | null>(null);
+
+  const reportConnectionIssue = useCallback(async () => {
+    if (!subUrl || feedbackBusy) return;
+    setFeedbackBusy(true);
+    try {
+      const endpoint = `${subUrl.replace(/\/$/, '')}/feedback`;
+      const resp = await fetch(endpoint, { method: 'POST' });
+      const data = (await resp.json()) as {
+        success?: boolean;
+        obj?: { detectedIsp?: string; detectedIspFa?: string; bestRemark?: string };
+      };
+      if (data?.success && data.obj) {
+        const isFa = lang.startsWith('fa');
+        const ispName = (isFa && data.obj.detectedIspFa) || data.obj.detectedIsp || '';
+        setFeedbackResult({
+          isp: ispName,
+          bestRemark: data.obj.bestRemark || '',
+        });
+        messageApi.success(t('subscription.feedbackThanks'));
+      }
+    } catch {
+      messageApi.error(t('somethingWentWrong'));
+    } finally {
+      setFeedbackBusy(false);
+    }
+  }, [feedbackBusy, lang, messageApi, t]);
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);
@@ -150,6 +182,43 @@ export default function SubPage() {
             />
             {announce && <Alert type="info" showIcon title={announce} className="sub-announce" />}
             <SubHero {...heroData} lang={lang} />
+            {subUrl && (
+              <div
+                style={{ margin: '10px 0 4px', display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                <Button
+                  size="small"
+                  icon={<ThunderboltOutlined aria-hidden />}
+                  loading={feedbackBusy}
+                  onClick={() => void reportConnectionIssue()}
+                >
+                  {t('subscription.reportConnectionBtn')}
+                </Button>
+                {feedbackResult && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    closable
+                    onClose={() => setFeedbackResult(null)}
+                    title={
+                      feedbackResult.bestRemark
+                        ? t('subscription.feedbackBestConfig', {
+                            isp: feedbackResult.isp || 'ISP',
+                            config: feedbackResult.bestRemark,
+                          })
+                        : t('subscription.feedbackThanks')
+                    }
+                    action={
+                      links[0] ? (
+                        <Button size="small" type="primary" onClick={() => void copy(links[0])}>
+                          {t('copy')}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                )}
+              </div>
+            )}
             {tabs.length > 0 && <Tabs className="sub-tabs" tabBarGutter={24} items={tabs} />}
             {(updateHours > 0 || subSupportUrl) && (
               <footer className="sub-footer">

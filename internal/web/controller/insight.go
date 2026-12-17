@@ -31,6 +31,7 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/user-lookup", a.lookupUserHealth)
 	g.GET("/settings", a.getInsightSettings)
 	g.POST("/settings", a.saveInsightSettings)
+	g.POST("/notify-sub-update", a.notifySubUpdate)
 	g.POST("/apply-blueprint", a.applyBlueprint)
 	g.POST("/rotate-inbound", a.rotateInbound)
 	g.POST("/reset-telemetry", a.resetTelemetry)
@@ -165,16 +166,35 @@ func (a *InsightController) saveInsightSettings(c *gin.Context) {
 		TgAlertsEnabled      bool  `json:"tgAlertsEnabled" form:"tgAlertsEnabled"`
 		AutoQuarantine       bool  `json:"autoQuarantine" form:"autoQuarantine"`
 		IspHealthSortEnabled *bool `json:"ispHealthSortEnabled" form:"ispHealthSortEnabled"`
+		SubBestBadge         *bool `json:"subBestBadge" form:"subBestBadge"`
+		SubJsonAutoBalancer  *bool `json:"subJsonAutoBalancer" form:"subJsonAutoBalancer"`
+		SubProbeEnable       *bool `json:"subProbeEnable" form:"subProbeEnable"`
 	}
 	if err := c.ShouldBind(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
 	}
-	if err := a.ispHealthService.SaveInsightSettings(req.TgAlertsEnabled, req.AutoQuarantine, req.IspHealthSortEnabled); err != nil {
+	if err := a.ispHealthService.SaveInsightSettings(
+		req.TgAlertsEnabled,
+		req.AutoQuarantine,
+		req.IspHealthSortEnabled,
+		req.SubBestBadge,
+		req.SubJsonAutoBalancer,
+		req.SubProbeEnable,
+	); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
 	}
 	jsonObj(c, a.ispHealthService.GetInsightSettings(), nil)
+}
+
+func (a *InsightController) notifySubUpdate(c *gin.Context) {
+	until, err := a.ispHealthService.NotifySubUpdate()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, gin.H{"subNotifyUntil": until}, nil)
 }
 
 func (a *InsightController) rotateInbound(c *gin.Context) {
