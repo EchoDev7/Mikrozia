@@ -29,15 +29,26 @@ COPY scripts/build ./scripts/build
 RUN ./DockerInit.sh "$TARGETARCH" "$TARGETVARIANT" "$XRAY_VERSION" "$MTG_VERSION"
 
 # ========================================================
-# Stage: Builder (Go binary)
+# Stage: Cross-compile helpers (QEMU-free multi-arch Go + CGO)
 # ========================================================
-FROM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM tonistiigi/xx:1.10.0 AS xx
+
+# ========================================================
+# Stage: Builder (Go binary — native $BUILDPLATFORM cross-compilation)
+# ========================================================
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+COPY --from=xx / /
 WORKDIR /app
+ARG TARGETPLATFORM
 ARG MIKROZIA_VERSION
 
 RUN apk --no-cache --update add \
-  build-base \
-  gcc
+  clang \
+  lld \
+  build-base
+RUN xx-apk --no-cache add \
+  gcc \
+  musl-dev
 
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -52,7 +63,8 @@ ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-D_LARGEFILE64_SOURCE"
 RUN --mount=type=cache,target=/go/pkg/mod \
   --mount=type=cache,target=/root/.cache/go-build \
-  go build -ldflags "-w -s -X 'github.com/echodev7/mikrozia/v3/internal/config.mikroziaVersion=$(cat /tmp/mikrozia-version)'" -o build/x-ui .
+  xx-go build -ldflags "-w -s -X 'github.com/echodev7/mikrozia/v3/internal/config.mikroziaVersion=$(cat /tmp/mikrozia-version)'" -o build/x-ui . \
+  && xx-verify build/x-ui
 
 # ========================================================
 # Stage: Final Image of Mikrozia
