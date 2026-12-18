@@ -101,6 +101,8 @@
     "scanHint": "Scan this code in your VPN app to add the subscription without copying the link.",
     "updateInterval": "Auto-updates every {hours} hours",
     "reportConnectionBtn": "Connection slow or blocked? Find best config",
+    "pingTestBtn": "📶 Ping Test",
+    "pingFailed": "Could not reach server probe endpoint.",
     "feedbackThanks": "Feedback recorded — your subscription has been prioritized for your carrier.",
     "feedbackBestConfig": "Best config right now for {isp}: {config}",
     "support": "Support",
@@ -377,6 +379,8 @@
         "title": "Speed & Anti-DPI Presets",
         "subtitle": "1-click tested defaults — review port & SNI before saving",
         "applied": "Preset \"{name}\" applied. Review port and settings, then click Create.",
+        "scanFastestSni": "Find Fastest SNI",
+        "scanFastestSniTip": "Scan REALITY candidates from this server and pick the lowest-latency TLS 1.3 + H2 target",
         "items": {
           "reality-vision": {
             "label": "REALITY + Vision",
@@ -385,6 +389,10 @@
           "xhttp-xmux-reality": {
             "label": "XHTTP + XMUX",
             "desc": "VLESS XHTTP (auto) + XMUX multiplexing + REALITY + Chrome uTLS. Resilient on restrictive networks and CDNs."
+          },
+          "xhttp-split-reality": {
+            "label": "XHTTP Split",
+            "desc": "VLESS XHTTP (packet-up asymmetric split) + tuned XMUX + REALITY + Chrome uTLS. Breaks symmetric DPI traffic analysis."
           },
           "hysteria2-salamander": {
             "label": "Hysteria2 + Salamander",
@@ -409,6 +417,8 @@
         "noItems": "No audit findings yet. Add an inbound to run diagnostics.",
         "current": "Current",
         "recommended": "Recommended",
+        "quickFix": "Quick Fix",
+        "fixApplied": "Safe optimization applied and Xray reload scheduled.",
         "severity": {
           "critical": "Critical",
           "warning": "Warning",
@@ -1528,6 +1538,15 @@
       "subJsonAutoBalancerTip": "Prepend an automatic leastPing observatory balancer profile to JSON subscriptions.",
       "subProbeEnableLabel": "Mikrozia Probe 204 Endpoint",
       "subProbeEnableTip": "Point Clash url-test and Xray JSON observatory probes to this panel's 204 endpoint for live client reachability feedback.",
+      "subHideOfflineNodesLabel": "Auto-Hide Offline Nodes",
+      "subHideOfflineNodesTip": "Temporarily omit inbounds belonging to offline remote nodes from subscriptions (always preserving at least one healthy fallback).",
+      "subInspector": {
+        "tabRanking": "Ranking Order",
+        "tabInspector": "Live Output Inspector",
+        "headersTitle": "Effective Subscription HTTP Headers",
+        "featuresTitle": "Active Smart Subscription Features",
+        "noProfileMatched": "No Per-ISP (ASN) profile matched this ISP yet. Add one in ISP Profiles to inject Fragment, Noise, XMUX, or FinalMask."
+      },
       "notifySubBtn": "Notify Sub Update",
       "notifySubTip": "Activate a 24h fast-refresh window (1h update interval + client announce banner) so apps pull your latest configs sooner.",
       "notifySubSent": "Fast-refresh window activated for 24h (1h update interval + announce banner).",

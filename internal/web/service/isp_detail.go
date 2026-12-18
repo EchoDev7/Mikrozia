@@ -384,6 +384,7 @@ type InsightSettings struct {
 	SubBestBadge         bool  `json:"subBestBadge"`
 	SubJsonAutoBalancer  bool  `json:"subJsonAutoBalancer"`
 	SubProbeEnable       bool  `json:"subProbeEnable"`
+	SubHideOfflineNodes  bool  `json:"subHideOfflineNodes"`
 	SubNotifyUntil       int64 `json:"subNotifyUntil"`
 	ExternalAsnLoaded    bool  `json:"externalAsnLoaded"`
 	AsnRangeCount        int   `json:"asnRangeCount"`
@@ -398,6 +399,7 @@ func (s *IspHealthService) GetInsightSettings() InsightSettings {
 	bestBadge, _ := ss.getBool("subIspBestBadge")
 	jsonAutoBal, _ := ss.getBool("subJsonAutoBalancer")
 	probeEnable, _ := ss.getBool("subProbeEnable")
+	hideOfflineNodes, _ := ss.getBool("subHideOfflineNodes")
 	notifyRaw, _ := ss.getString("subNotifyUpdateUntil")
 	var notifyUntil int64
 	if strings.TrimSpace(notifyRaw) != "" {
@@ -414,6 +416,7 @@ func (s *IspHealthService) GetInsightSettings() InsightSettings {
 		SubBestBadge:         bestBadge,
 		SubJsonAutoBalancer:  jsonAutoBal,
 		SubProbeEnable:       probeEnable,
+		SubHideOfflineNodes:  hideOfflineNodes,
 		SubNotifyUntil:       notifyUntil,
 		ExternalAsnLoaded:    r.ExternalLoaded(),
 		AsnRangeCount:        r.RangeCount(),
@@ -463,6 +466,13 @@ func (s *IspHealthService) SaveInsightSettings(
 		}
 	}
 	return nil
+}
+
+// SaveSubHideOfflineNodes toggles whether offline remote-node inbounds are
+// automatically hidden from subscriptions while the node is unreachable.
+func (s *IspHealthService) SaveSubHideOfflineNodes(enabled bool) error {
+	ss := &SettingService{}
+	return ss.saveSetting("subHideOfflineNodes", boolStr(enabled))
 }
 
 // NotifySubUpdate activates a 24-hour fast-refresh window (1h update interval

@@ -611,6 +611,12 @@ func (s *SubService) getSubs(subId string) ([]string, []string, int64, xray.Clie
 	traffic, lastOnline := s.AggregateTrafficByEmails(uniqueEmails)
 	traffic.Enable = hasEnabledClient
 
+	if ispProfile := resolveClientIspProfile(s.clientIP); ispProfile != nil {
+		for i, link := range result {
+			result[i] = ApplyIspProfileToLink(link, ispProfile)
+		}
+	}
+
 	if mode, remark := s.resolveInfoNodeRemark(subId, uniqueEmails, traffic, len(result) > 0); mode != infoNodeNone {
 		dummyLink := (statusNode{remark: remark}).link()
 		if mode == infoNodeExpired || mode == infoNodeDepleted {
@@ -766,6 +772,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 	if err != nil {
 		return nil, err
 	}
+	inbounds = applyOfflineNodeFilter(inbounds)
 	inbounds = s.applyIspHealthSort(inbounds)
 	if err := s.loadSubscriptionHosts(inbounds); err != nil {
 		return nil, err

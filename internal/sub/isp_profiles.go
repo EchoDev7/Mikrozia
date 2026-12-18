@@ -2,8 +2,12 @@ package sub
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
+	"time"
 
+	"github.com/echodev7/mikrozia/v3/internal/database"
+	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
 	"github.com/echodev7/mikrozia/v3/internal/util/json_util"
 	"github.com/echodev7/mikrozia/v3/internal/web/service"
@@ -192,4 +196,146 @@ func nonEmptyOr(v, fallback string) string {
 		return s
 	}
 	return fallback
+}
+
+// ApplyIspProfileToLink applies compatible per-ISP profile overrides (such as
+// XHTTP XMUX via the standard ?extra={"xmux":...} URI parameter) to Base64
+// share links used by V2Box, Happ, Hiddify, and v2rayNG.
+func ApplyIspProfileToLink(rawLink string, profile *service.IspSubProfile) string {
+	if profile == nil || !profile.Enabled || !profile.XmuxEnabled {
+		return rawLink
+	}
+	trimmed := strings.TrimSpace(rawLink)
+	if !strings.HasPrefix(strings.ToLower(trimmed), "vless://") {
+		return rawLink
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return rawLink
+	}
+	q := u.Query()
+	netType := strings.ToLower(strings.TrimSpace(q.Get("type")))
+	if netType != "xhttp" && netType != "splithttp" {
+		return rawLink
+	}
+
+	extraMap := map[string]any{}
+	if existing := strings.TrimSpace(q.Get("extra")); existing != "" {
+		_ = json.Unmarshal([]byte(existing), &extraMap)
+	}
+	xmuxMap, _ := extraMap["xmux"].(map[string]any)
+	if xmuxMap == nil {
+		xmuxMap = map[string]any{}
+	}
+	changed := false
+	if profile.XmuxMaxConc != "" {
+		xmuxMap["maxConcurrency"] = profile.XmuxMaxConc
+		changed = true
+	}
+	if profile.XmuxCMaxReuse != "" {
+		xmuxMap["cMaxReuseTimes"] = profile.XmuxCMaxReuse
+		changed = true
+	}
+	if profile.XmuxHMaxReq != "" {
+		xmuxMap["hMaxRequestTimes"] = profile.XmuxHMaxReq
+		changed = true
+	}
+	if !changed {
+		return rawLink
+	}
+	extraMap["xmux"] = xmuxMap
+	encoded, err := json.Marshal(extraMap)
+	if err != nil {
+		return rawLink
+	}
+	q.Set("extra", string(encoded))
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// ApplyIspProfileToClashProxy applies compatible per-ISP profile overrides to
+// a Mihomo / Clash proxy entry (ensuring browser client-fingerprint and optional
+// h2mux smux when XMUX is enabled on non-Vision TCP/XHTTP/WS proxies).
+func ApplyIspProfileToClashProxy(proxy map[string]any, profile *service.IspSubProfile) bool {
+	if proxy == nil || profile == nil || !profile.Enabled {
+		return false
+	}
+	pType, _ := proxy["type"].(string)
+	pType = strings.ToLower(strings.TrimSpace(pType))
+	if pType != "vless" && pType != "vmess" && pType != "trojan" {
+		return false
+	}
+	modified := false
+
+	// Ensure browser uTLS client-fingerprint when TLS or REALITY is active.
+	tlsOn, _ := proxy["tls"].(bool)
+	_, hasReality := proxy["reality-opts"]
+	if tlsOn || hasReality {
+		if fp, _ := proxy["client-fingerprint"].(string); strings.TrimSpace(fp) == "" {
+			proxy["client-fingerprint"] = "chrome"
+			modified = true
+		}
+	}
+
+	// Enable Mihomo smux when profile XMUX is enabled (never on xtls-rprx-vision).
+	flow, _ := proxy["flow"].(string)
+	if profile.XmuxEnabled && !strings.Contains(strings.ToLower(flow), "vision") {
+		if _, exists := proxy["smux"]; !exists {
+			proxy["smux"] = map[string]any{
+				"enabled":         true,
+				"protocol":        "h2mux",
+				"max-connections": 4,
+				"min-streams":     4,
+			}
+			modified = true
+		}
+	}
+	return modified
+}
+
+// FilterOfflineNodeInbounds removes inbounds belonging to offline remote nodes
+// while guaranteeing at least one inbound always remains so subscribers never
+// receive an empty subscription.
+func FilterOfflineNodeInbounds(inbounds []*model.Inbound, offlineNodeIDs map[int]bool) []*model.Inbound {
+	if len(inbounds) <= 1 || len(offlineNodeIDs) == 0 {
+		return inbounds
+	}
+	filtered := make([]*model.Inbound, 0, len(inbounds))
+	for _, ib := range inbounds {
+		if ib.NodeID != nil && *ib.NodeID > 0 && offlineNodeIDs[*ib.NodeID] {
+			continue
+		}
+		filtered = append(filtered, ib)
+	}
+	if len(filtered) == 0 {
+		return inbounds
+	}
+	return filtered
+}
+
+func applyOfflineNodeFilter(inbounds []*model.Inbound) []*model.Inbound {
+	if len(inbounds) <= 1 {
+		return inbounds
+	}
+	db := database.GetDB()
+	if db == nil {
+		return inbounds
+	}
+	var st model.Setting
+	if err := db.Where("key = ?", "subHideOfflineNodes").First(&st).Error; err != nil ||
+		!strings.EqualFold(strings.TrimSpace(st.Value), "true") {
+		return inbounds
+	}
+	var nodes []model.Node
+	if err := db.Where("enable = ?", true).Find(&nodes).Error; err != nil || len(nodes) == 0 {
+		return inbounds
+	}
+	cutoff := time.Now().Add(-2 * time.Minute).Unix()
+	offline := make(map[int]bool)
+	for _, n := range nodes {
+		if !strings.EqualFold(strings.TrimSpace(n.Status), "online") || (n.LastHeartbeat > 0 && n.LastHeartbeat < cutoff) {
+			offline[n.Id] = true
+		}
+	}
+	return FilterOfflineNodeInbounds(inbounds, offline)
 }

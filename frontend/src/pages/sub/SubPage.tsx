@@ -75,6 +75,36 @@ export default function SubPage() {
     isp: string;
     bestRemark: string;
   } | null>(null);
+  const [pingBusy, setPingBusy] = useState(false);
+  const [pingMs, setPingMs] = useState<number | null>(null);
+
+  const runLivePing = useCallback(async () => {
+    if (!subUrl || pingBusy) return;
+    setPingBusy(true);
+    try {
+      const probeUrl = `${subUrl.replace(/\/+$/, '')}/probe`;
+      const samples: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        try {
+          const resp = await fetch(probeUrl, { method: 'HEAD', cache: 'no-store' });
+          if (resp.ok || resp.status === 204) {
+            samples.push(performance.now() - t0);
+          }
+        } catch {
+          // ignore individual probe failure
+        }
+      }
+      if (samples.length > 0) {
+        samples.sort((a, b) => a - b);
+        setPingMs(Math.round(samples[Math.floor(samples.length / 2)]));
+      } else {
+        messageApi.warning(t('subscription.pingFailed'));
+      }
+    } finally {
+      setPingBusy(false);
+    }
+  }, [pingBusy, messageApi, t]);
 
   const reportConnectionIssue = useCallback(async () => {
     if (!subUrl || feedbackBusy) return;
@@ -186,14 +216,20 @@ export default function SubPage() {
               <div
                 style={{ margin: '10px 0 4px', display: 'flex', flexDirection: 'column', gap: 8 }}
               >
-                <Button
-                  size="small"
-                  icon={<ThunderboltOutlined aria-hidden />}
-                  loading={feedbackBusy}
-                  onClick={() => void reportConnectionIssue()}
-                >
-                  {t('subscription.reportConnectionBtn')}
-                </Button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="small"
+                    icon={<ThunderboltOutlined aria-hidden />}
+                    loading={feedbackBusy}
+                    onClick={() => void reportConnectionIssue()}
+                    style={{ flex: 1 }}
+                  >
+                    {t('subscription.reportConnectionBtn')}
+                  </Button>
+                  <Button size="small" loading={pingBusy} onClick={() => void runLivePing()}>
+                    {pingMs != null ? `📶 ${pingMs} ms` : t('subscription.pingTestBtn')}
+                  </Button>
+                </div>
                 {feedbackResult && (
                   <Alert
                     type="info"

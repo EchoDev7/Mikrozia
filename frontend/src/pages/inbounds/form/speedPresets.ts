@@ -12,6 +12,7 @@ import type { InboundFormValues } from '@/schemas/forms/inbound-form';
 export type SpeedPresetId =
   | 'reality-vision'
   | 'xhttp-xmux-reality'
+  | 'xhttp-split-reality'
   | 'hysteria2-salamander'
   | 'amneziawg-mtu1280';
 
@@ -37,6 +38,13 @@ export const SPEED_PRESETS: SpeedPresetMeta[] = [
     transportBadge: 'TCP',
     needsRealityKeys: true,
     preferredPort: 8443,
+  },
+  {
+    id: 'xhttp-split-reality',
+    badge: 'XHTTP Split',
+    transportBadge: 'TCP',
+    needsRealityKeys: true,
+    preferredPort: 2096,
   },
   {
     id: 'hysteria2-salamander',
@@ -157,6 +165,48 @@ export function buildSpeedPresetPatch({
         remark: 'XHTTP-XMUX-REALITY',
         protocol: Protocols.VLESS,
         port: pickAvailablePort(8443, usedPorts),
+        disableFlow: true,
+        settings,
+        streamSettings: {
+          network: 'xhttp',
+          security: 'reality',
+          realitySettings: reality,
+          xhttpSettings: xhttp,
+        },
+        sniffing: sniffingOn,
+      } as Partial<InboundFormValues>;
+    }
+
+    case 'xhttp-split-reality': {
+      const settings = (createDefaultInboundSettings(Protocols.VLESS) ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const reality = RealityStreamSettingsSchema.parse({
+        target: 'www.microsoft.com:443',
+        serverNames: ['www.microsoft.com'],
+        privateKey: realityKeys?.privateKey ?? '',
+        shortIds: shortIds.slice(0, 2),
+        settings: {
+          publicKey: realityKeys?.publicKey ?? '',
+          fingerprint: 'chrome',
+          spiderX: '/',
+        },
+      });
+      const xhttp = XHttpStreamSettingsSchema.parse({
+        path: `/${RandomUtil.randomLowerAndNum(10)}`,
+        mode: 'packet-up',
+        xmux: {
+          maxConcurrency: '8-16',
+          cMaxReuseTimes: '32-64',
+          hMaxRequestTimes: '600-900',
+          hMaxReusableSecs: '1800-3000',
+        },
+      });
+      return {
+        remark: 'XHTTP-Split-REALITY',
+        protocol: Protocols.VLESS,
+        port: pickAvailablePort(2096, usedPorts),
         disableFlow: true,
         settings,
         streamSettings: {

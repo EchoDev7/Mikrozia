@@ -28,8 +28,10 @@ func (a *InsightController) initRouter(g *gin.RouterGroup) {
 	g.GET("/blueprints", a.getBlueprints)
 	g.GET("/alerts", a.getAlerts)
 	g.GET("/sub-preview", a.getSubPreview)
+	g.GET("/sub-inspect", a.inspectSubForISP)
 	g.GET("/user-lookup", a.lookupUserHealth)
 	g.GET("/performance-audit", a.getPerformanceAudit)
+	g.POST("/performance-audit/fix", a.applyPerformanceAuditFix)
 	g.GET("/isp-profiles", a.getIspProfiles)
 	g.POST("/isp-profiles", a.saveIspProfiles)
 	g.GET("/settings", a.getInsightSettings)
@@ -172,6 +174,7 @@ func (a *InsightController) saveInsightSettings(c *gin.Context) {
 		SubBestBadge         *bool `json:"subBestBadge" form:"subBestBadge"`
 		SubJsonAutoBalancer  *bool `json:"subJsonAutoBalancer" form:"subJsonAutoBalancer"`
 		SubProbeEnable       *bool `json:"subProbeEnable" form:"subProbeEnable"`
+		SubHideOfflineNodes  *bool `json:"subHideOfflineNodes" form:"subHideOfflineNodes"`
 	}
 	if err := c.ShouldBind(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
@@ -187,6 +190,12 @@ func (a *InsightController) saveInsightSettings(c *gin.Context) {
 	); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
 		return
+	}
+	if req.SubHideOfflineNodes != nil {
+		if err := a.ispHealthService.SaveSubHideOfflineNodes(*req.SubHideOfflineNodes); err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+			return
+		}
 	}
 	jsonObj(c, a.ispHealthService.GetInsightSettings(), nil)
 }
@@ -234,6 +243,34 @@ func (a *InsightController) getPerformanceAudit(c *gin.Context) {
 		return
 	}
 	jsonObj(c, report, nil)
+}
+
+func (a *InsightController) applyPerformanceAuditFix(c *gin.Context) {
+	var req struct {
+		InboundId int    `json:"inboundId"`
+		Code      string `json:"code"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.saveFailed"), err)
+		return
+	}
+	if err := a.ispHealthService.ApplyPerformanceAuditFix(req.InboundId, req.Code); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.saveFailed"), err)
+		return
+	}
+	jsonObj(c, gin.H{"fixed": true}, nil)
+}
+
+func (a *InsightController) inspectSubForISP(c *gin.Context) {
+	asn, _ := strconv.Atoi(c.DefaultQuery("asn", "0"))
+	ispName := c.Query("ispName")
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	res, err := a.ispHealthService.InspectSubForISP(asn, ispName, hours)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.insight.loadFailed"), err)
+		return
+	}
+	jsonObj(c, res, nil)
 }
 
 func (a *InsightController) getIspProfiles(c *gin.Context) {

@@ -186,12 +186,13 @@ To help beginners and operators deploy proven, high-speed configurations without
 
 ### A) One-Click Speed & Anti-DPI Presets (inside **Add Inbound**)
 
-At the top of the **Add Inbound** modal, you can click any of the **4 tested presets** to pre-fill protocol, transport, security, keys, and collision-free port automatically (nothing is saved until you review and click **Create**):
+At the top of the **Add Inbound** modal, you can click any of the **5 tested presets** to pre-fill protocol, transport, security, keys, and collision-free port automatically (plus **`Find Fastest SNI`** on REALITY presets to scan the lowest-latency TLS 1.3 + H2 target from your server; nothing is saved until you review and click **Create**):
 
 | Preset | Transport | What it configures automatically |
 | --- | :---: | --- |
 | **`REALITY + Vision`** | `TCP` | `VLESS` + `TCP` + `xtls-rprx-vision` + `REALITY` + `chrome` uTLS + fresh `X25519` keypair & `shortIds` + `Sniffing`. |
 | **`XHTTP + XMUX`** | `TCP` | `VLESS` + `XHTTP` (`auto`) + tuned `XMUX` concurrency/reuse bounds + `REALITY` + `chrome` uTLS + fresh `X25519` keypair. |
+| **`XHTTP Split`** | `TCP` | `VLESS` + `XHTTP` (`packet-up` asymmetric upload/download split) + tuned `XMUX` + `REALITY` + `chrome` uTLS. |
 | **`Hysteria2 + Salamander`** | `UDP` | `Hysteria2` (`QUIC/UDP`) + `TLS` (`chrome` uTLS) + randomized `Salamander` UDP `FinalMask` password + `Sniffing`. |
 | **`AmneziaWG MTU 1280`** | `UDP` | `AmneziaWG` (`amneziawg-go`) + `MTU 1280` (anti-fragmentation for cellular/PPPoE) + fresh `Curve25519` keys + `v3.1` obfuscation headers. |
 
@@ -201,7 +202,7 @@ Click **`Performance Audit`** in the **Inbounds** toolbar to run a fast, **100% 
 
 - Scores your setup from **`0` to `100`** (`Grade A–D`) and reports your active **TCP / UDP transport diversity**.
 - Flags actionable bottlenecks: unencrypted transports, `VLESS TCP` missing `xtls-rprx-vision`, missing `uTLS` fingerprint, `XHTTP` without `XMUX`, `Hysteria2` without `Salamander`, `WireGuard/AmneziaWG` with `MTU > 1280`, disabled `Sniffing`, single-transport setups lacking `Diversity-Aware Fallback`, and disabled `ISP Health Smart Ordering`.
-- Includes a 1-click **`Edit`** shortcut next to each inbound finding so you can jump straight to fixing it.
+- Includes a 1-click **`Quick Fix`** button for bounded, RouterOS-safe local optimizations (`MTU 1280`, `chrome` uTLS, `XMUX`, `Sniffing`, `ISP Health` sort) alongside **`Edit`** (never touches RouterOS firewall/NAT rules).
 
 ---
 

@@ -18871,6 +18871,36 @@
         }
       }
     },
+    "/panel/api/insight/sub-inspect": {
+      "get": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Inspect live effective subscription headers, matched Per-ISP (ASN) profile, and injected Base64/Clash/Xray JSON blocks for a given ISP.",
+        "operationId": "get_panel_api_insight_sub_inspect",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/insight/user-lookup": {
       "get": {
         "tags": [
@@ -18908,6 +18938,36 @@
         ],
         "summary": "Run a read-only speed, anti-DPI, and transport-diversity performance audit across all active inbounds and subscription settings.",
         "operationId": "get_panel_api_insight_performance_audit",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/insight/performance-audit/fix": {
+      "post": {
+        "tags": [
+          "Mikrozia Insight (ISP Health)"
+        ],
+        "summary": "Apply a bounded, RouterOS-safe 1-click optimization fix for a supported Performance Audit finding.",
+        "operationId": "post_panel_api_insight_performance_audit_fix",
         "responses": {
           "200": {
             "description": "Successful response",

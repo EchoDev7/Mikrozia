@@ -101,6 +101,8 @@
     "scanHint": "این کد را در اپلیکیشن VPN اسکن کنید تا اشتراک بدون کپی‌کردن لینک اضافه شود.",
     "updateInterval": "به‌روزرسانی خودکار هر {hours} ساعت",
     "reportConnectionBtn": "اتصالم کند یا قطع است — بهترین کانفیگ اینترنت من",
+    "pingTestBtn": "📶 تست پینگ",
+    "pingFailed": "پاسخی از اندپوینت تست پینگ دریافت نشد.",
     "feedbackThanks": "بازخورد شما ثبت شد و بهترین مسیر برای اپراتور فعلی شما بررسی شد.",
     "feedbackBestConfig": "بهترین کانفیگ الان برای {isp}: {config}",
     "support": "پشتیبانی",
@@ -377,6 +379,8 @@
         "title": "پریست‌های آماده سرعت و ضد‌فیلترینگ",
         "subtitle": "تنظیمات تست‌شده تک‌کلیکی — پیش از ذخیره پورت و SNI را بررسی کنید",
         "applied": "پریست «{name}» اعمال شد. پورت و تنظیمات را بررسی و سپس ایجاد را بزنید.",
+        "scanFastestSni": "یافتن سریع‌ترین SNI",
+        "scanFastestSniTip": "اسکن تارگت‌های REALITY از همین سرور و انتخاب کم‌پینگ‌ترین دامنه TLS 1.3 + H2",
         "items": {
           "reality-vision": {
             "label": "REALITY + Vision",
@@ -385,6 +389,10 @@
           "xhttp-xmux-reality": {
             "label": "XHTTP + XMUX",
             "desc": "VLESS XHTTP (حالت auto) با بهینه‌سازی XMUX و امنیت REALITY. بسیار مقاوم در شبکه‌های محدود و پشت CDN."
+          },
+          "xhttp-split-reality": {
+            "label": "XHTTP Split",
+            "desc": "VLESS XHTTP (حالت نامتقارن packet-up) با XMUX بهینه و امنیت REALITY. مناسب شکستن تحلیل ترافیک متقارن DPI."
           },
           "hysteria2-salamander": {
             "label": "Hysteria2 + Salamander",
@@ -409,6 +417,8 @@
         "noItems": "موردی برای نمایش وجود ندارد. یک ورودی اضافه کنید تا بررسی انجام شود.",
         "current": "فعلی",
         "recommended": "پیشنهادی",
+        "quickFix": "اصلاح فوری",
+        "fixApplied": "اصلاح امن اعمال شد و ری‌لود Xray زمان‌بندی گردید.",
         "severity": {
           "critical": "بحرانی",
           "warning": "هشدار",
@@ -1405,6 +1415,15 @@
       "subJsonAutoBalancerTip": "ساخت خودکار یک پروفایل 🛡️ Auto Smart با سوییچ هوشمند leastPing در ابتدای اشتراک JSON.",
       "subProbeEnableLabel": "اندپوینت تست سلامت ۲۰۴ کلاینت",
       "subProbeEnableTip": "هدایت تست سلامت Clash و Xray JSON به اندپوینت سبک ۲۰۴ پنل برای ثبت بازخورد زنده از دید گوشی کاربر.",
+      "subHideOfflineNodesLabel": "مخفی‌سازی خودکار نود آفلاین",
+      "subHideOfflineNodesTip": "حذف موقت اینباندهای نودهای ریموت آفلاین از لینک اشتراک (همیشه با حفظ حداقل یک مسیر پشتیبان سالم).",
+      "subInspector": {
+        "tabRanking": "ترتیب رتبه‌بندی",
+        "tabInspector": "بازرس خروجی زنده",
+        "headersTitle": "هدرهای HTTP موثر اشتراک",
+        "featuresTitle": "قابلیت‌های هوشمند فعال روی اشتراک",
+        "noProfileMatched": "هیچ پروفایل اختصاصی (ASN) برای این اپراتور فعال نیست. از بخش «پروفایل اپراتورها» می‌توانید Fragment، Noise، XMUX یا FinalMask اضافه کنید."
+      },
       "notifySubBtn": "اعلام آپدیت ساب",
       "notifySubTip": "فعال‌سازی پنجره ۲۴ ساعته آپدیت سریع (بازه ۱ ساعته + بنر اعلان در اپ کاربر) تا تغییرات جدید سریع‌تر دریافت شوند.",
       "notifySubSent": "پنجره آپدیت سریع برای ۲۴ ساعت فعال شد (بازه ۱ ساعته + بنر اعلان در اپ کاربران).",

@@ -1,8 +1,11 @@
 package sub
 
 import (
+	"encoding/json"
+	"net/url"
 	"testing"
 
+	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/web/service"
 )
 
@@ -98,5 +101,74 @@ func TestApplyIspProfileToXrayDoc(t *testing.T) {
 	}
 	if len(fragSettings["noises"].([]any)) != 1 {
 		t.Fatalf("expected 1 noise entry")
+	}
+}
+
+func TestApplyIspProfileToLinkAndClashAndOfflineNodes(t *testing.T) {
+	prof := &service.IspSubProfile{
+		ID:            "xhttp-prof",
+		ASN:           197207,
+		Enabled:       true,
+		XmuxEnabled:   true,
+		XmuxMaxConc:   "8-16",
+		XmuxCMaxReuse: "32-64",
+		XmuxHMaxReq:   "600-900",
+	}
+
+	raw := "vless://uuid@example.com:8443?type=xhttp&security=reality&path=%2Fapi#XHTTP-Test"
+	got := ApplyIspProfileToLink(raw, prof)
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("url.Parse: %v", err)
+	}
+	var extra map[string]any
+	if err := json.Unmarshal([]byte(u.Query().Get("extra")), &extra); err != nil {
+		t.Fatalf("extra json parse failed: %v (raw=%s)", err, got)
+	}
+	xmux, _ := extra["xmux"].(map[string]any)
+	if xmux["maxConcurrency"] != "8-16" || xmux["hMaxRequestTimes"] != "600-900" {
+		t.Fatalf("unexpected link xmux: %+v", xmux)
+	}
+	if u.Fragment != "XHTTP-Test" {
+		t.Fatalf("fragment=%q want XHTTP-Test", u.Fragment)
+	}
+
+	// Non-XHTTP link should stay untouched.
+	tcpLink := "vless://uuid@example.com:443?type=tcp&security=reality#TCP"
+	if ApplyIspProfileToLink(tcpLink, prof) != tcpLink {
+		t.Fatalf("expected non-xhttp link to remain untouched")
+	}
+
+	// Clash proxy gets client-fingerprint + smux (non-vision).
+	clashProxy := map[string]any{
+		"name": "XHTTP-1",
+		"type": "vless",
+		"tls":  true,
+	}
+	if !ApplyIspProfileToClashProxy(clashProxy, prof) {
+		t.Fatalf("expected clash proxy modification")
+	}
+	if clashProxy["client-fingerprint"] != "chrome" {
+		t.Fatalf("client-fingerprint=%v want chrome", clashProxy["client-fingerprint"])
+	}
+	if smux, ok := clashProxy["smux"].(map[string]any); !ok || smux["enabled"] != true {
+		t.Fatalf("expected smux enabled, got %+v", clashProxy["smux"])
+	}
+
+	// Offline node filter drops offline remote node while keeping local fallback.
+	n1, n2 := 1, 2
+	inbounds := []*model.Inbound{
+		{Id: 1, Remark: "Local"},
+		{Id: 2, Remark: "Sweden-Offline", NodeID: &n1},
+		{Id: 3, Remark: "Germany-Online", NodeID: &n2},
+	}
+	filtered := FilterOfflineNodeInbounds(inbounds, map[int]bool{1: true})
+	if len(filtered) != 2 || filtered[0].Id != 1 || filtered[1].Id != 3 {
+		t.Fatalf("filtered ids = %+v, want [1,3]", filtered)
+	}
+	// Safety guard: never drop ALL inbounds if every inbound is on an offline node.
+	allOffline := FilterOfflineNodeInbounds([]*model.Inbound{{Id: 2, NodeID: &n1}}, map[int]bool{1: true})
+	if len(allOffline) != 1 {
+		t.Fatalf("expected safety guard to keep at least 1 inbound")
 	}
 }

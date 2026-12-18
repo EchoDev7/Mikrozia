@@ -1202,9 +1202,12 @@ func injectCustomThemeFeedbackWidget(html []byte) []byte {
 	const widget = `
 <style id="mkz-fb-style">
 #mkz-fb-wrap{position:fixed;bottom:18px;inset-inline-end:18px;z-index:9999;font-family:inherit;max-width:340px}
-#mkz-fb-btn{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(15,23,42,.35);transition:transform .15s,opacity .15s}
-#mkz-fb-btn:hover{transform:translateY(-1px)}
-#mkz-fb-btn:disabled{opacity:.65;cursor:wait}
+#mkz-fb-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#mkz-fb-btn,#mkz-ping-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(15,23,42,.35);transition:transform .15s,opacity .15s}
+#mkz-fb-btn{background:linear-gradient(135deg,#0ea5e9,#6366f1)}
+#mkz-ping-btn{background:rgba(15,23,42,.88);backdrop-filter:blur(8px)}
+#mkz-fb-btn:hover,#mkz-ping-btn:hover{transform:translateY(-1px)}
+#mkz-fb-btn:disabled,#mkz-ping-btn:disabled{opacity:.65;cursor:wait}
 #mkz-fb-card{margin-top:8px;padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.94);color:#f8fafc;border:1px solid rgba(148,163,184,.25);box-shadow:0 12px 32px rgba(0,0,0,.45);font-size:12.5px;line-height:1.5;backdrop-filter:blur(10px);display:none}
 #mkz-fb-card.open{display:block}
 #mkz-fb-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-weight:700}
@@ -1213,7 +1216,10 @@ func injectCustomThemeFeedbackWidget(html []byte) []byte {
 #mkz-fb-copy{margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:none;background:#10b981;color:#fff;font-weight:600;font-size:12px;cursor:pointer}
 </style>
 <div id="mkz-fb-wrap">
-  <button id="mkz-fb-btn" type="button"></button>
+  <div id="mkz-fb-actions">
+    <button id="mkz-ping-btn" type="button"></button>
+    <button id="mkz-fb-btn" type="button"></button>
+  </div>
   <div id="mkz-fb-card" role="status" aria-live="polite">
     <div id="mkz-fb-head"><span id="mkz-fb-title"></span><button id="mkz-fb-close" type="button" aria-label="Close">&times;</button></div>
     <div id="mkz-fb-msg"></div>
@@ -1224,6 +1230,12 @@ func injectCustomThemeFeedbackWidget(html []byte) []byte {
 var rtl=(document.documentElement.dir||'').toLowerCase()==='rtl'||/^fa/i.test(document.documentElement.lang||'');
 var T=rtl?{
   btn:'⚡ گزارش قطعی / بهترین کانفیگ',
+  pingBtn:'📶 تست پینگ',
+  pingBusy:'در حال تست...',
+  pingFail:'پاسخ دریافت نشد',
+  pingGreat:'عالی',
+  pingGood:'خوب',
+  pingSlow:'کند',
   busy:'در حال بررسی اپراتور شما...',
   title:'گزارش ثبت شد',
   err:'ارسال گزارش ناموفق بود. لطفاً دوباره تلاش کنید.',
@@ -1234,6 +1246,12 @@ var T=rtl?{
   copied:'کپی شد ✓'
 }:{
   btn:'⚡ Report Issue / Best Config',
+  pingBtn:'📶 Ping Test',
+  pingBusy:'Testing...',
+  pingFail:'Unreachable',
+  pingGreat:'Great',
+  pingGood:'Good',
+  pingSlow:'Slow',
   busy:'Checking your ISP...',
   title:'Feedback Recorded',
   err:'Could not submit feedback. Please try again.',
@@ -1243,16 +1261,43 @@ var T=rtl?{
   copy:'Copy Best Config',
   copied:'Copied ✓'
 };
-var btn=document.getElementById('mkz-fb-btn'),card=document.getElementById('mkz-fb-card'),
+var btn=document.getElementById('mkz-fb-btn'),pingBtn=document.getElementById('mkz-ping-btn'),card=document.getElementById('mkz-fb-card'),
     title=document.getElementById('mkz-fb-title'),msg=document.getElementById('mkz-fb-msg'),
     bestBox=document.getElementById('mkz-fb-best'),remark=document.getElementById('mkz-fb-remark'),
     copyBtn=document.getElementById('mkz-fb-copy'),closeBtn=document.getElementById('mkz-fb-close');
 if(!btn||!card)return;
 btn.textContent=T.btn;
+if(pingBtn)pingBtn.textContent=T.pingBtn;
 title.textContent=T.title;
 copyBtn.textContent=T.copy;
 var bestLink='';
 closeBtn.addEventListener('click',function(){card.classList.remove('open');});
+if(pingBtn){
+  pingBtn.addEventListener('click',function(){
+    pingBtn.disabled=true;pingBtn.textContent=T.pingBusy;
+    var probeUrl=window.location.pathname.replace(/\/+$/,'')+'/probe';
+    var samples=[];
+    var run=function(n){
+      if(n<=0){
+        if(!samples.length){pingBtn.textContent=T.pingFail;}
+        else{
+          samples.sort(function(a,b){return a-b;});
+          var ms=Math.round(samples[Math.floor(samples.length/2)]);
+          var q=ms<120?T.pingGreat:(ms<250?T.pingGood:T.pingSlow);
+          pingBtn.textContent='📶 '+ms+' ms ('+q+')';
+        }
+        pingBtn.disabled=false;
+        return;
+      }
+      var t0=performance.now();
+      fetch(probeUrl,{method:'HEAD',cache:'no-store'})
+        .then(function(r){if(r.ok||r.status===204)samples.push(performance.now()-t0);})
+        .catch(function(){})
+        .finally(function(){run(n-1);});
+    };
+    run(3);
+  });
+}
 copyBtn.addEventListener('click',function(){
   if(!bestLink)return;
   if(navigator.clipboard&&navigator.clipboard.writeText){

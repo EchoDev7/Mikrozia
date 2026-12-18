@@ -24,6 +24,7 @@ type PerformanceAuditItem struct {
 	Code        string `json:"code"`
 	Current     string `json:"current,omitempty"`
 	Recommended string `json:"recommended,omitempty"`
+	Fixable     bool   `json:"fixable,omitempty"`
 }
 
 // PerformanceAuditSummary aggregates inbound transport mix and issue counts.
@@ -128,6 +129,7 @@ func EvaluatePerformanceAudit(inbounds []model.Inbound, nodeNames map[int]string
 				Code:        code,
 				Current:     current,
 				Recommended: recommended,
+				Fixable:     isSafeFixableAuditCode(code) && (ib.NodeID == nil || *ib.NodeID == 0),
 			})
 		}
 
@@ -224,6 +226,7 @@ func EvaluatePerformanceAudit(inbounds []model.Inbound, nodeNames map[int]string
 			Code:        "smart_sub_sort_disabled",
 			Current:     "OFF",
 			Recommended: "ON",
+			Fixable:     true,
 		})
 	} else {
 		resp.Items = append(resp.Items, PerformanceAuditItem{
@@ -387,4 +390,138 @@ func hasSalamanderMask(stream map[string]any) bool {
 		}
 	}
 	return false
+}
+
+func isSafeFixableAuditCode(code string) bool {
+	switch code {
+	case "awg_wg_high_mtu", "tls_missing_utls", "xhttp_missing_xmux", "sniffing_disabled", "smart_sub_sort_disabled":
+		return true
+	}
+	return false
+}
+
+// ApplyPerformanceAuditFix applies a strictly bounded, RouterOS-safe 1-click
+// optimization for a supported Performance Audit rule. Never modifies RouterOS
+// firewall/NAT rules.
+func (s *IspHealthService) ApplyPerformanceAuditFix(inboundId int, code string) error {
+	if !isSafeFixableAuditCode(code) {
+		return fmt.Errorf("audit rule %q does not support automatic 1-click fix", code)
+	}
+	if code == "smart_sub_sort_disabled" {
+		ss := &SettingService{}
+		return ss.saveSetting("subHostSortMode", "isp-health")
+	}
+	if inboundId <= 0 {
+		return fmt.Errorf("valid inboundId is required for rule %q", code)
+	}
+	db := database.GetDB()
+	var ib model.Inbound
+	if err := db.First(&ib, inboundId).Error; err != nil {
+		return err
+	}
+	if ib.NodeID != nil && *ib.NodeID > 0 {
+		return fmt.Errorf("remote node inbound #%d must be edited via inbound edit form", inboundId)
+	}
+	if err := applyPerformanceAuditFixToInbound(&ib, code); err != nil {
+		return err
+	}
+	if err := db.Save(&ib).Error; err != nil {
+		return err
+	}
+	var xraySvc XrayService
+	xraySvc.SetToNeedRestart()
+	return nil
+}
+
+func applyPerformanceAuditFixToInbound(ib *model.Inbound, code string) error {
+	switch code {
+	case "awg_wg_high_mtu":
+		settings := parseJSONMap(ib.Settings)
+		if settings == nil {
+			settings = map[string]any{}
+		}
+		if strings.EqualFold(string(ib.Protocol), "amneziawg") {
+			srv, _ := settings["server"].(map[string]any)
+			if srv == nil {
+				srv = map[string]any{}
+				settings["server"] = srv
+			}
+			srv["mtu"] = 1280
+		} else {
+			settings["mtu"] = 1280
+		}
+		encoded, err := json.MarshalIndent(settings, "", "  ")
+		if err != nil {
+			return err
+		}
+		ib.Settings = string(encoded)
+		return nil
+
+	case "tls_missing_utls":
+		stream := parseJSONMap(ib.StreamSettings)
+		if stream == nil {
+			return fmt.Errorf("missing streamSettings")
+		}
+		sec := strings.ToLower(getString(stream, "security"))
+		key := "tlsSettings"
+		if sec == "reality" {
+			key = "realitySettings"
+		}
+		secMap, _ := stream[key].(map[string]any)
+		if secMap == nil {
+			secMap = map[string]any{}
+			stream[key] = secMap
+		}
+		inner, _ := secMap["settings"].(map[string]any)
+		if inner == nil {
+			inner = map[string]any{}
+			secMap["settings"] = inner
+		}
+		inner["fingerprint"] = "chrome"
+		encoded, err := json.MarshalIndent(stream, "", "  ")
+		if err != nil {
+			return err
+		}
+		ib.StreamSettings = string(encoded)
+		return nil
+
+	case "xhttp_missing_xmux":
+		stream := parseJSONMap(ib.StreamSettings)
+		if stream == nil {
+			return fmt.Errorf("missing streamSettings")
+		}
+		xhttp, _ := stream["xhttpSettings"].(map[string]any)
+		if xhttp == nil {
+			xhttp = map[string]any{}
+			stream["xhttpSettings"] = xhttp
+		}
+		xhttp["xmux"] = map[string]any{
+			"maxConcurrency":   "16-32",
+			"cMaxReuseTimes":   "64-128",
+			"hMaxRequestTimes": "600-900",
+		}
+		encoded, err := json.MarshalIndent(stream, "", "  ")
+		if err != nil {
+			return err
+		}
+		ib.StreamSettings = string(encoded)
+		return nil
+
+	case "sniffing_disabled":
+		sniff := parseJSONMap(ib.Sniffing)
+		if sniff == nil {
+			sniff = map[string]any{}
+		}
+		sniff["enabled"] = true
+		if _, ok := sniff["destOverride"]; !ok {
+			sniff["destOverride"] = []string{"http", "tls", "quic"}
+		}
+		encoded, err := json.MarshalIndent(sniff, "", "  ")
+		if err != nil {
+			return err
+		}
+		ib.Sniffing = string(encoded)
+		return nil
+	}
+	return fmt.Errorf("unsupported audit fix code %q", code)
 }

@@ -149,3 +149,41 @@ func TestEvaluatePerformanceAuditPerfectScore(t *testing.T) {
 		t.Fatalf("passCount=%d want 2", report.Summary.PassCount)
 	}
 }
+
+func TestApplyPerformanceAuditFixToInbound(t *testing.T) {
+	awg := &model.Inbound{
+		Protocol: model.AmneziaWG,
+		Settings: `{"server":{"mtu":1360,"subnetIp":"10.8.1.0"}}`,
+	}
+	if err := applyPerformanceAuditFixToInbound(awg, "awg_wg_high_mtu"); err != nil {
+		t.Fatalf("awg_wg_high_mtu fix failed: %v", err)
+	}
+	parsed := parseJSONMap(awg.Settings)
+	if got := getInt(parsed["server"].(map[string]any), "mtu"); got != 1280 {
+		t.Fatalf("amneziawg mtu=%d want 1280", got)
+	}
+
+	xhttp := &model.Inbound{
+		Protocol:       model.VLESS,
+		StreamSettings: `{"network":"xhttp","security":"reality","realitySettings":{"settings":{"fingerprint":""}},"xhttpSettings":{"path":"/api"}}`,
+		Sniffing:       `{"enabled":false}`,
+	}
+	if err := applyPerformanceAuditFixToInbound(xhttp, "tls_missing_utls"); err != nil {
+		t.Fatalf("tls_missing_utls fix failed: %v", err)
+	}
+	if err := applyPerformanceAuditFixToInbound(xhttp, "xhttp_missing_xmux"); err != nil {
+		t.Fatalf("xhttp_missing_xmux fix failed: %v", err)
+	}
+	if err := applyPerformanceAuditFixToInbound(xhttp, "sniffing_disabled"); err != nil {
+		t.Fatalf("sniffing_disabled fix failed: %v", err)
+	}
+	if extractUTLSFingerprint(parseJSONMap(xhttp.StreamSettings), "reality") != "chrome" {
+		t.Fatalf("expected fingerprint=chrome")
+	}
+	if !hasXhttpXmux(parseJSONMap(xhttp.StreamSettings)) {
+		t.Fatalf("expected xmux to be configured")
+	}
+	if enabled, _ := parseJSONMap(xhttp.Sniffing)["enabled"].(bool); !enabled {
+		t.Fatalf("expected sniffing enabled")
+	}
+}

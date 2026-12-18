@@ -3172,6 +3172,12 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/insight/sub-inspect',
+        summary:
+          'Inspect live effective subscription headers, matched Per-ISP (ASN) profile, and injected Base64/Clash/Xray JSON blocks for a given ISP.',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/insight/user-lookup',
         summary:
           'Look up a subscriber by username/email to inspect their observed ISP, provinces, inbounds, traffic, and drop/switch-away events.',
@@ -3181,6 +3187,12 @@ export const sections: readonly Section[] = [
         path: '/panel/api/insight/performance-audit',
         summary:
           'Run a read-only speed, anti-DPI, and transport-diversity performance audit across all active inbounds and subscription settings.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/insight/performance-audit/fix',
+        summary:
+          'Apply a bounded, RouterOS-safe 1-click optimization fix for a supported Performance Audit finding.',
       },
       {
         method: 'GET',

@@ -1295,6 +1295,18 @@ export default function InboundFormModal({
                     </Button>
                   </Tooltip>
                 ))}
+                {security === 'reality' && (
+                  <Tooltip title={t('pages.inbounds.presets.scanFastestSniTip')}>
+                    <Button
+                      size="small"
+                      type="dashed"
+                      loading={scanning}
+                      onClick={() => void scanRealityCandidates()}
+                    >
+                      {t('pages.inbounds.presets.scanFastestSni')}
+                    </Button>
+                  </Tooltip>
+                )}
               </Space>
             </div>
           )}

@@ -29,6 +29,10 @@ _openapi:
         status for a given ISP.
       url: '#simulate-the-exact-isp-aware-subscription-ordering-and-auto-quarantine-status-for-a-given-isp'
     - depth: 2
+      title: Inspect live effective subscription headers, matched Per-ISP (ASN)
+        profile, and injected Base64/Clash/Xray JSON blocks for a given ISP.
+      url: '#inspect-live-effective-subscription-headers-matched-per-isp-asn-profile-and-injected-base64clashxray-json-blocks-for-a-given-isp'
+    - depth: 2
       title: Look up a subscriber by username/email to inspect their observed ISP,
         provinces, inbounds, traffic, and drop/switch-away events.
       url: '#look-up-a-subscriber-by-usernameemail-to-inspect-their-observed-isp-provinces-inbounds-traffic-and-dropswitch-away-events'
@@ -36,6 +40,10 @@ _openapi:
       title: Run a read-only speed, anti-DPI, and transport-diversity performance
         audit across all active inbounds and subscription settings.
       url: '#run-a-read-only-speed-anti-dpi-and-transport-diversity-performance-audit-across-all-active-inbounds-and-subscription-settings'
+    - depth: 2
+      title: Apply a bounded, RouterOS-safe 1-click optimization fix for a supported
+        Performance Audit finding.
+      url: '#apply-a-bounded-routeros-safe-1-click-optimization-fix-for-a-supported-performance-audit-finding'
     - depth: 2
       title: List configured per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask
         subscription profiles.
@@ -96,12 +104,18 @@ _openapi:
       - content: Simulate the exact ISP-aware subscription ordering and auto-quarantine
           status for a given ISP.
         id: simulate-the-exact-isp-aware-subscription-ordering-and-auto-quarantine-status-for-a-given-isp
+      - content: Inspect live effective subscription headers, matched Per-ISP (ASN)
+          profile, and injected Base64/Clash/Xray JSON blocks for a given ISP.
+        id: inspect-live-effective-subscription-headers-matched-per-isp-asn-profile-and-injected-base64clashxray-json-blocks-for-a-given-isp
       - content: Look up a subscriber by username/email to inspect their observed ISP,
           provinces, inbounds, traffic, and drop/switch-away events.
         id: look-up-a-subscriber-by-usernameemail-to-inspect-their-observed-isp-provinces-inbounds-traffic-and-dropswitch-away-events
       - content: Run a read-only speed, anti-DPI, and transport-diversity performance
           audit across all active inbounds and subscription settings.
         id: run-a-read-only-speed-anti-dpi-and-transport-diversity-performance-audit-across-all-active-inbounds-and-subscription-settings
+      - content: Apply a bounded, RouterOS-safe 1-click optimization fix for a supported
+          Performance Audit finding.
+        id: apply-a-bounded-routeros-safe-1-click-optimization-fix-for-a-supported-performance-audit-finding
       - content: List configured per-ISP (ASN) Fragment, UDP Noise, XMUX, and FinalMask
           subscription profiles.
         id: list-configured-per-isp-asn-fragment-udp-noise-xmux-and-finalmask-subscription-profiles
@@ -144,7 +158,7 @@ export default function Layout(props) {
   return (
     <>
       {props.children}
-      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/insight/matrix","method":"get"},{"path":"/panel/api/insight/cell-detail","method":"get"},{"path":"/panel/api/insight/blueprints","method":"get"},{"path":"/panel/api/insight/alerts","method":"get"},{"path":"/panel/api/insight/sub-preview","method":"get"},{"path":"/panel/api/insight/user-lookup","method":"get"},{"path":"/panel/api/insight/performance-audit","method":"get"},{"path":"/panel/api/insight/isp-profiles","method":"get"},{"path":"/panel/api/insight/isp-profiles","method":"post"},{"path":"/panel/api/insight/notify-sub-update","method":"post"},{"path":"/panel/api/insight/settings","method":"get"},{"path":"/panel/api/insight/settings","method":"post"},{"path":"/panel/api/insight/apply-blueprint","method":"post"},{"path":"/panel/api/insight/rotate-inbound","method":"post"},{"path":"/panel/api/insight/reset-telemetry","method":"post"},{"path":"/panel/api/insight/collect","method":"post"},{"path":"/panel/api/insight/node-export","method":"get"},{"path":"/panel/api/insight/node-events","method":"get"}]} showTitle />
+      <OpenAPIPage document="./public/openapi.json" webhooks={[]} operations={[{"path":"/panel/api/insight/matrix","method":"get"},{"path":"/panel/api/insight/cell-detail","method":"get"},{"path":"/panel/api/insight/blueprints","method":"get"},{"path":"/panel/api/insight/alerts","method":"get"},{"path":"/panel/api/insight/sub-preview","method":"get"},{"path":"/panel/api/insight/sub-inspect","method":"get"},{"path":"/panel/api/insight/user-lookup","method":"get"},{"path":"/panel/api/insight/performance-audit","method":"get"},{"path":"/panel/api/insight/performance-audit/fix","method":"post"},{"path":"/panel/api/insight/isp-profiles","method":"get"},{"path":"/panel/api/insight/isp-profiles","method":"post"},{"path":"/panel/api/insight/notify-sub-update","method":"post"},{"path":"/panel/api/insight/settings","method":"get"},{"path":"/panel/api/insight/settings","method":"post"},{"path":"/panel/api/insight/apply-blueprint","method":"post"},{"path":"/panel/api/insight/rotate-inbound","method":"post"},{"path":"/panel/api/insight/reset-telemetry","method":"post"},{"path":"/panel/api/insight/collect","method":"post"},{"path":"/panel/api/insight/node-export","method":"get"},{"path":"/panel/api/insight/node-events","method":"get"}]} showTitle />
     </>
   );
 }

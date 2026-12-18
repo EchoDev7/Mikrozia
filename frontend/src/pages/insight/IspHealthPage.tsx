@@ -175,6 +175,7 @@ interface InsightSettings {
   subBestBadge?: boolean;
   subJsonAutoBalancer?: boolean;
   subProbeEnable?: boolean;
+  subHideOfflineNodes?: boolean;
   subNotifyUntil?: number;
   externalAsnLoaded: boolean;
   asnRangeCount: number;
@@ -299,6 +300,7 @@ export default function IspHealthPage() {
       subBestBadge?: boolean;
       subJsonAutoBalancer?: boolean;
       subProbeEnable?: boolean;
+      subHideOfflineNodes?: boolean;
     }) => {
       const res = await HttpUtil.post<InsightSettings>('/panel/api/insight/settings', next, {
         headers: { 'Content-Type': 'application/json' },
@@ -757,6 +759,36 @@ export default function IspHealthPage() {
                                 tgAlertsEnabled: insightSettings?.tgAlertsEnabled ?? false,
                                 autoQuarantine: insightSettings?.autoQuarantine ?? false,
                                 subProbeEnable: checked,
+                              })
+                            }
+                          />
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                              {t('pages.insight.subHideOfflineNodesLabel')}
+                            </div>
+                            <div style={{ fontSize: 11.5, opacity: 0.72 }}>
+                              {t('pages.insight.subHideOfflineNodesTip')}
+                            </div>
+                          </div>
+                          <Switch
+                            size="small"
+                            aria-label={t('pages.insight.subHideOfflineNodesLabel')}
+                            checked={insightSettings?.subHideOfflineNodes ?? false}
+                            loading={saveSettingsMutation.isPending}
+                            onChange={(checked) =>
+                              saveSettingsMutation.mutate({
+                                tgAlertsEnabled: insightSettings?.tgAlertsEnabled ?? false,
+                                autoQuarantine: insightSettings?.autoQuarantine ?? false,
+                                subHideOfflineNodes: checked,
                               })
                             }
                           />

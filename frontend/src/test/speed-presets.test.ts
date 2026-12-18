@@ -88,10 +88,28 @@ describe('buildSpeedPresetPatch', () => {
     expect(typeof settings.server?.jc).toBe('number');
   });
 
-  it('exposes all 4 expected presets', () => {
+  it('builds XHTTP Asymmetric Split (packet-up) + REALITY preset', () => {
+    const patch = buildSpeedPresetPatch({
+      presetId: 'xhttp-split-reality',
+      usedPorts: new Set(),
+      realityKeys: { privateKey: 'p1', publicKey: 'p2' },
+    });
+    expect(patch.protocol).toBe(Protocols.VLESS);
+    expect(patch.port).toBe(2096);
+    const stream = patch.streamSettings as {
+      network?: string;
+      xhttpSettings?: { mode?: string; xmux?: { maxConcurrency?: string } };
+    };
+    expect(stream.network).toBe('xhttp');
+    expect(stream.xhttpSettings?.mode).toBe('packet-up');
+    expect(stream.xhttpSettings?.xmux?.maxConcurrency).toBe('8-16');
+  });
+
+  it('exposes all 5 expected presets', () => {
     expect(SPEED_PRESETS.map((p) => p.id)).toEqual([
       'reality-vision',
       'xhttp-xmux-reality',
+      'xhttp-split-reality',
       'hysteria2-salamander',
       'amneziawg-mtu1280',
     ]);

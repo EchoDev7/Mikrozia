@@ -182,6 +182,12 @@ func (s *SubClashService) getClash(subId string, host string, clientIP string, p
 		return "", header, nil
 	}
 
+	if ispProfile := resolveClientIspProfile(subReq.clientIP); ispProfile != nil && !legacy {
+		for _, proxy := range proxies {
+			ApplyIspProfileToClashProxy(proxy, ispProfile)
+		}
+	}
+
 	config := newClashConfigWithSmartGroups(proxies, true, subReq.ispHealthSort && !legacy, subReq.probeURL)
 
 	// Custom Clash routing can inject Mihomo-only groups, rules, providers or a
