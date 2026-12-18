@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 )
 
@@ -104,6 +105,11 @@ func (g *GeoResolver) Lookup(rawIP string) GeoInfo {
 }
 
 func (g *GeoResolver) enqueue(p24, ipStr string) {
+	// Never spawn background external HTTP GeoIP lookups during unit tests:
+	// stray goroutines can outlive a test and race with the next test's DB setup.
+	if testing.Testing() {
+		return
+	}
 	g.mu.Lock()
 	if !g.lookupAllow {
 		g.mu.Unlock()
