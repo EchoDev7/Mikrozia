@@ -44,6 +44,13 @@ export const XrayInfoSchema = z
   })
   .partial();
 
+export const AmneziaWGInfoSchema = z
+  .object({
+    configured: z.boolean(),
+    running: z.boolean(),
+  })
+  .partial();
+
 export const TlsCertInfoSchema = z.object({
   configured: z.boolean(),
   subject: z.string().optional(),
@@ -83,6 +90,7 @@ export const StatusSchema = z.object({
   appUptime: z.number().optional(),
   appStats: AppStatsSchema.optional(),
   xray: XrayInfoSchema.optional(),
+  amneziawg: AmneziaWGInfoSchema.optional(),
   tlsCert: TlsCertInfoSchema.nullable().optional(),
   network: NetworkInfoSchema.nullable().optional(),
   serverTime: z.number().optional(),

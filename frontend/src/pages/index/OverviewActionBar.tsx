@@ -248,9 +248,12 @@ export default function OverviewActionBar({
             total: nodesSummary.total,
           })}
           {nodesSummary.avgLatencyMs > 0 ? (
-            <span dir="ltr" style={{ unicodeBidi: 'isolate', marginInlineStart: 4 }}>
-              {`· ${nodesSummary.avgLatencyMs} ms`}
-            </span>
+            <>
+              {' · '}
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                {`${nodesSummary.avgLatencyMs} ms`}
+              </span>
+            </>
           ) : null}
         </Tag>
       )}

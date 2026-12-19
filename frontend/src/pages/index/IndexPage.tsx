@@ -153,7 +153,14 @@ export default function IndexPage() {
     refetchInterval: 60_000,
     queryFn: async () => {
       const res = await HttpUtil.get<{
-        summary?: { ispCount?: number; blockedCount?: number; degradedCount?: number };
+        summary?: {
+          totalIsps?: number;
+          blockedPaths?: number;
+          degradedPaths?: number;
+          ispCount?: number;
+          blockedCount?: number;
+          degradedCount?: number;
+        };
       }>(
         '/panel/api/insight/matrix?hours=24&transport=all&country=all&includeScanners=false',
         undefined,
@@ -163,9 +170,9 @@ export default function IndexPage() {
       );
       const sum = res?.success ? res.obj?.summary : undefined;
       return {
-        ispCount: sum?.ispCount ?? 0,
-        blockedCount: sum?.blockedCount ?? 0,
-        degradedCount: sum?.degradedCount ?? 0,
+        ispCount: sum?.totalIsps ?? sum?.ispCount ?? 0,
+        blockedCount: sum?.blockedPaths ?? sum?.blockedCount ?? 0,
+        degradedCount: sum?.degradedPaths ?? sum?.degradedCount ?? 0,
       };
     },
   });
@@ -395,16 +402,16 @@ export default function IndexPage() {
                       const rosDetail =
                         rosValid && ros.cpuCount != null && ros.cpuCount > 0
                           ? ros.cpuFrequencyMhz != null && ros.cpuFrequencyMhz > 0
-                            ? `${t('pages.index.logicalCpus', { cpus: ros.cpuCount })} · ${CPUFormatter.cpuSpeedFormat(ros.cpuFrequencyMhz)}`
+                            ? `${t('pages.index.logicalCpus', { cpus: ros.cpuCount })} · \u2066${CPUFormatter.cpuSpeedFormat(ros.cpuFrequencyMhz)}\u2069`
                             : t('pages.index.logicalCpus', { cpus: ros.cpuCount })
                           : '—';
                       const rosFootLeft =
                         rosValid && ros.cpuAvg != null
-                          ? `${t('pages.index.avg15m')} ${ros.cpuAvg.toFixed(0)}%`
+                          ? `${t('pages.index.avg15m')} \u2066${ros.cpuAvg.toFixed(0)}%\u2069`
                           : '—';
                       const rosFootRight =
                         rosValid && ros.cpuPeak != null
-                          ? `${t('pages.index.peak24h')} ${ros.cpuPeak}%`
+                          ? `${t('pages.index.peak24h')} \u2066${ros.cpuPeak}%\u2069`
                           : '—';
                       const rosSeries = rosValid ? (ros.cpuHistory ?? []) : [];
                       const containerCpuValue =
@@ -456,15 +463,15 @@ export default function IndexPage() {
                             ? t('pages.index.routerosApiNotConfigured')
                             : t('pages.index.unavailable');
                       const rosMemDetail = rosMemValid
-                        ? `${SizeFormatter.sizeFormat(ros.memUsed)} / ${SizeFormatter.sizeFormat(ros.memTotal)}`
+                        ? `\u2066${SizeFormatter.sizeFormat(ros.memUsed)} / ${SizeFormatter.sizeFormat(ros.memTotal)}\u2069`
                         : '—';
                       const rosMemFootLeft =
                         rosMemValid && ros.memAvg != null
-                          ? `${t('pages.index.avg15m')} ${ros.memAvg.toFixed(0)}%`
+                          ? `${t('pages.index.avg15m')} \u2066${ros.memAvg.toFixed(0)}%\u2069`
                           : '—';
                       const rosMemFootRight =
                         rosMemValid && ros.memPeak != null
-                          ? `${t('pages.index.peak24h')} ${ros.memPeak.toFixed(0)}%`
+                          ? `${t('pages.index.peak24h')} \u2066${ros.memPeak.toFixed(0)}%\u2069`
                           : '—';
                       const rosMemSeries = rosMemValid ? (ros.memHistory ?? []) : [];
                       const cm = status.containerMem;
@@ -513,7 +520,7 @@ export default function IndexPage() {
                       label={t('pages.index.storage')}
                       percent={status.disk.percent}
                       statusColor={status.disk.color}
-                      detail={`${SizeFormatter.sizeFormat(status.disk.current)} / ${SizeFormatter.sizeFormat(totalDisk)}`}
+                      detail={`\u2066${SizeFormatter.sizeFormat(status.disk.current)} / ${SizeFormatter.sizeFormat(totalDisk)}\u2069`}
                       footLeft={`${t('pages.index.free')} \u2066${SizeFormatter.sizeFormat(freeDisk)}\u2069`}
                       footRight={`${t('pages.index.peak24h')} \u2066${Math.max(status.disk.percent, status.diskPeak24h).toFixed(1)}%\u2069`}
                       data={history.series.diskUsage}

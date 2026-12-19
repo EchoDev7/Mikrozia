@@ -80,7 +80,7 @@ export default function VitalTile({
         </div>
       )}
 
-      <div className="ov-tile-detail" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+      <div className="ov-tile-detail" style={{ unicodeBidi: 'isolate' }}>
         {available ? detail : '—'}
       </div>
 

@@ -139,7 +139,7 @@ func TestApplyIspProfileToLinkAndClashAndOfflineNodes(t *testing.T) {
 		t.Fatalf("expected non-xhttp link to remain untouched")
 	}
 
-	// Clash proxy gets client-fingerprint + smux (non-vision).
+	// Clash proxy gets client-fingerprint, and NEVER injects smux (Xray-core does not support sp.mux.sing-box.arpa).
 	clashProxy := map[string]any{
 		"name": "XHTTP-1",
 		"type": "vless",
@@ -151,8 +151,8 @@ func TestApplyIspProfileToLinkAndClashAndOfflineNodes(t *testing.T) {
 	if clashProxy["client-fingerprint"] != "chrome" {
 		t.Fatalf("client-fingerprint=%v want chrome", clashProxy["client-fingerprint"])
 	}
-	if smux, ok := clashProxy["smux"].(map[string]any); !ok || smux["enabled"] != true {
-		t.Fatalf("expected smux enabled, got %+v", clashProxy["smux"])
+	if _, hasSmux := clashProxy["smux"]; hasSmux {
+		t.Fatalf("expected no smux on Xray-backed Clash proxy, got %+v", clashProxy["smux"])
 	}
 
 	// Offline node filter drops offline remote node while keeping local fallback.

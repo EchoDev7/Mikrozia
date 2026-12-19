@@ -1,6 +1,7 @@
 .sparkline-plot {
   display: block;
   width: 100%;
+  direction: ltr;
 }
 
 .sparkline-plot .uplot,
@@ -59,7 +60,9 @@
 }
 
 .sparkline-tooltip .spk-tt-val {
-  margin-left: auto;
+  margin-inline-start: auto;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .sparkline-extrema {

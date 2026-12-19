@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.21.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.21.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.21.0-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.21.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-19`
-- **Active workstream:** Released **`v2.21.0-mikrozia`** — **Overview Dashboard Audit & Persistence Overhaul** + Happ flag-preserving `⭐` suffix: shared `DefaultRouterOSAPIService()` across background CPU/RAM jobs and Overview controller so 24h peaks collect continuously even when the browser is closed, flash-friendly persisted 24h peaks (`overviewPeaks24h` in `overview_peaks.go` covering CPU, RAM, Storage, and Network Up/Down across container restarts), cumulative `AllTimeTraffic` (`Total (Since Install)`) alongside session `veth` totals in `ThroughputCard.tsx`, `dir="ltr"` bidi isolation on all Overview numeric/unit displays in Persian RTL, live `AmneziaWG`, clickable `Nodes` and `ISP Health` status chips in `OverviewActionBar.tsx`, clarified `Panel Uptime` in `SystemStrip.tsx`, and moved `⭐` best-config badge to suffix (`genRemark`) so Happ preserves leading country flags.
+- **Active workstream:** Released **`v2.21.1-mikrozia`** — **Hiddify/Clash Xray Compatibility & Overview Polish**: removed incompatible `smux` (`h2mux` / `sp.mux.sing-box.arpa`) injection from Clash/Mihomo ISP profiles in `internal/sub/isp_profiles.go` (fixing `EOF` errors in Hiddify/sing-box on Xray-core servers while keeping `XMUX` for Xray XHTTP/JSON and `client-fingerprint: chrome` for Clash), wired `amneziawg` into `StatusSchema` (`frontend/src/schemas/status.ts`) and `totalIsps`/`blockedPaths`/`degradedPaths` in `IndexPage.tsx` so both `AmneziaWG` and `ISP Health` status tags render in `OverviewActionBar`, and polished Persian RTL bidi isolation across CPU cores/freq, CPU/RAM footer `%`, Nodes latency dot, and `Sparkline` Y-axis/tooltip units.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

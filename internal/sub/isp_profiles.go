@@ -253,9 +253,11 @@ func ApplyIspProfileToLink(rawLink string, profile *service.IspSubProfile) strin
 	return u.String()
 }
 
-// ApplyIspProfileToClashProxy applies compatible per-ISP profile overrides to
-// a Mihomo / Clash proxy entry (ensuring browser client-fingerprint and optional
-// h2mux smux when XMUX is enabled on non-Vision TCP/XHTTP/WS proxies).
+// ApplyIspProfileToClashProxy applies Xray-compatible per-ISP profile overrides
+// to a Mihomo / Clash proxy entry (ensuring browser uTLS client-fingerprint).
+// Note: Xray-core does NOT support sing-box/Mihomo smux (sp.mux.sing-box.arpa),
+// so profile.XmuxEnabled intentionally applies only to Xray XHTTP/JSON configs
+// and is never emitted as Clash smux.
 func ApplyIspProfileToClashProxy(proxy map[string]any, profile *service.IspSubProfile) bool {
 	if proxy == nil || profile == nil || !profile.Enabled {
 		return false
@@ -277,19 +279,6 @@ func ApplyIspProfileToClashProxy(proxy map[string]any, profile *service.IspSubPr
 		}
 	}
 
-	// Enable Mihomo smux when profile XMUX is enabled (never on xtls-rprx-vision).
-	flow, _ := proxy["flow"].(string)
-	if profile.XmuxEnabled && !strings.Contains(strings.ToLower(flow), "vision") {
-		if _, exists := proxy["smux"]; !exists {
-			proxy["smux"] = map[string]any{
-				"enabled":         true,
-				"protocol":        "h2mux",
-				"max-connections": 4,
-				"min-streams":     4,
-			}
-			modified = true
-		}
-	}
 	return modified
 }
 
