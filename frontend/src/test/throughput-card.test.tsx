@@ -34,7 +34,7 @@ describe('ThroughputCard', () => {
 
     expect(screen.getByText('Overall Speed')).toBeDefined();
     expect(screen.getAllByText('0.00 Mb/s').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('0 B').length).toBe(2);
+    expect(screen.getAllByText('0 B').length).toBe(3);
     expect(screen.queryByText('Unavailable')).toBeNull();
   });
 
@@ -57,7 +57,8 @@ describe('ThroughputCard', () => {
 
     expect(screen.getAllByText('Unavailable').length).toBe(2);
     expect(screen.queryByText('0.00 Mb/s')).toBeNull();
-    expect(screen.getByText(/peak \(24h\) —/i)).toBeDefined();
+    const peakBadge = document.querySelector('.ov-peak-badge');
+    expect(peakBadge?.textContent).toMatch(/peak \(24h\)\s+—/i);
   });
 
   it('renders normal traffic rates, totals, window averages, and scope hint', async () => {
@@ -67,6 +68,7 @@ describe('ThroughputCard', () => {
           new Status({
             netIO: { up: 1024, down: 2048 },
             netTraffic: { sent: 4096, recv: 8192 },
+            allTimeTraffic: { up: 1024 * 1024, down: 2 * 1024 * 1024 },
           })
         }
         up={[1024, 2048]}
@@ -78,11 +80,13 @@ describe('ThroughputCard', () => {
 
     expect(screen.getByText('0.01 Mb/s')).toBeDefined();
     expect(screen.getByText('0.02 Mb/s')).toBeDefined();
+    expect(screen.getByText('3.00 MB')).toBeDefined();
     expect(screen.getByText('4.00 KB')).toBeDefined();
     expect(screen.getByText('8.00 KB')).toBeDefined();
     expect(screen.getByText('↑ 0.01 Mb/s')).toBeDefined();
     expect(screen.getByText('↓ 0.02 Mb/s')).toBeDefined();
-    expect(screen.getByText(/peak \(24h\) ↓ 0\.03 Mb\/s · ↑ 0\.02 Mb\/s/i)).toBeDefined();
+    const peakBadge = document.querySelector('.ov-peak-badge');
+    expect(peakBadge?.textContent).toMatch(/peak \(24h\)\s+↓ 0\.03 Mb\/s · ↑ 0\.02 Mb\/s/i);
 
     const hintBtn = screen.getByRole('button', {
       name: /traffic visible from the container network interface/i,
@@ -111,6 +115,7 @@ describe('ThroughputCard', () => {
       />,
     );
 
-    expect(screen.getByText(/peak \(24h\) ↓ 24\.00 Mb\/s · ↑ 8\.00 Mb\/s/i)).toBeDefined();
+    const peakBadge = document.querySelector('.ov-peak-badge');
+    expect(peakBadge?.textContent).toMatch(/peak \(24h\)\s+↓ 24\.00 Mb\/s · ↑ 8\.00 Mb\/s/i);
   });
 });

@@ -250,7 +250,6 @@
       "importDatabasePgDesc": "Click to select and upload a PostgreSQL backup (.dump), a SQLite database (.db), or a SQLite migration dump to restore your database. This replaces all current data.",
       "migrationDownload": "Download Migration",
       "migrationDownloadPgDesc": "Click to download a .db SQLite database built from your PostgreSQL data, ready to run this panel on SQLite.",
-      "avg": "Avg",
       "avg15m": "Avg (15m)",
       "peak24h": "Peak (24h)",
       "free": "free",

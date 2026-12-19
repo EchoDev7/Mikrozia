@@ -37,7 +37,7 @@ describe('SystemStrip', () => {
     expect(screen.getByText('MikroTik')).toBeInTheDocument();
     expect(screen.getAllByText('Container').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Network')).toBeInTheDocument();
-    expect(screen.getByText(/Xray Uptime/i)).toBeInTheDocument();
+    expect(screen.getByText(/Panel Uptime/i)).toBeInTheDocument();
     expect(screen.getByText(/CT:/)).toBeInTheDocument();
     expect(screen.getByText('172.16.10.2')).toBeInTheDocument();
     expect(screen.getByText('203.0.113.10')).toBeInTheDocument();
