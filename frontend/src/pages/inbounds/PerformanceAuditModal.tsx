@@ -120,10 +120,14 @@ export default function PerformanceAuditModal({
   const applyQuickFix = async (item: PerformanceAuditItem) => {
     setFixingId(item.id);
     try {
-      const res = await HttpUtil.post('/panel/api/insight/performance-audit/fix', {
-        inboundId: item.inboundId ?? 0,
-        code: item.code,
-      });
+      const res = await HttpUtil.post(
+        '/panel/api/insight/performance-audit/fix',
+        {
+          inboundId: item.inboundId ?? 0,
+          code: item.code,
+        },
+        { headers: { 'Content-Type': 'application/json' } },
+      );
       if (res?.success) {
         messageApi.success(t('pages.inbounds.audit.fixApplied'));
         await refetch();

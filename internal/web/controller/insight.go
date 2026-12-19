@@ -247,10 +247,10 @@ func (a *InsightController) getPerformanceAudit(c *gin.Context) {
 
 func (a *InsightController) applyPerformanceAuditFix(c *gin.Context) {
 	var req struct {
-		InboundId int    `json:"inboundId"`
-		Code      string `json:"code"`
+		InboundId int    `json:"inboundId" form:"inboundId"`
+		Code      string `json:"code" form:"code"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBind(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.insight.saveFailed"), err)
 		return
 	}

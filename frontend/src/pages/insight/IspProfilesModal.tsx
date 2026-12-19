@@ -103,7 +103,11 @@ export default function IspProfilesModal({ open, onClose, observedIsps }: IspPro
 
   const saveMutation = useMutation({
     mutationFn: async (next: IspSubProfile[]) => {
-      const msg = await HttpUtil.post('/panel/api/insight/isp-profiles', { profiles: next });
+      const msg = await HttpUtil.post(
+        '/panel/api/insight/isp-profiles',
+        { profiles: next },
+        { headers: { 'Content-Type': 'application/json' } },
+      );
       if (!msg?.success) {
         throw new Error(msg?.msg || t('pages.insight.saveFailed'));
       }

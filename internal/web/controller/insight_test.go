@@ -163,4 +163,32 @@ func TestInsightController_EndToEndAll4Phases(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &applyEnv); err != nil || !applyEnv.Success || applyEnv.Obj.Port != 20443 || applyEnv.Obj.InboundId <= 0 {
 		t.Fatalf("POST /apply-blueprint unexpected response: %+v err=%v", applyEnv, err)
 	}
+
+	// 6. POST /isp-profiles (JSON) + GET /isp-profiles
+	profBody := []byte(`{"profiles":[{"id":"p1","asn":197207,"name":"MCI Test","enabled":true,"fragmentEnabled":true,"fragmentPackets":"tlshello","fragmentLength":"10-20","fragmentInterval":"10-20"}]}`)
+	req = httptest.NewRequest(http.MethodPost, "/panel/api/insight/isp-profiles", bytes.NewReader(profBody))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"success":true`)) {
+		t.Fatalf("POST /isp-profiles failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 7. POST /performance-audit/fix accepts BOTH JSON and form-urlencoded
+	for _, tc := range []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{"json", "application/json", `{"inboundId":0,"code":"smart_sub_sort_disabled"}`},
+		{"form", "application/x-www-form-urlencoded", `inboundId=0&code=smart_sub_sort_disabled`},
+	} {
+		req = httptest.NewRequest(http.MethodPost, "/panel/api/insight/performance-audit/fix", bytes.NewBufferString(tc.body))
+		req.Header.Set("Content-Type", tc.contentType)
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"success":true`)) {
+			t.Fatalf("POST /performance-audit/fix (%s) failed: status=%d body=%s", tc.name, rec.Code, rec.Body.String())
+		}
+	}
 }

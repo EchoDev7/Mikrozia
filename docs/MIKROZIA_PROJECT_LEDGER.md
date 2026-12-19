@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.20.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.20.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.20.0-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.20.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.20.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.20.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
-- **Last reconciled date:** `2026-12-18`
-- **Active workstream:** Released **`v2.20.0-mikrozia`** — **Module 1 Full Completion Polish (all 7 enhancements)**: extended Per-ISP (`ASN`) profiles to `Base64` (`?extra={"xmux":...}` for XHTTP) and `Clash/Mihomo` (`client-fingerprint`/`smux`), added opt-in `Auto-Hide Offline Nodes` (`subHideOfflineNodes`) with safety fallback, added `Live Output Inspector` tab (`GET /panel/api/insight/sub-inspect`) inside `Preview Sub Order`, added 5th `XHTTP Split (packet-up)` preset + 1-click `Find Fastest SNI` in `InboundFormModal`, added bounded 1-click safe `Quick Fix` (`POST /panel/api/insight/performance-audit/fix`) in `Performance Audit`, and added Sub Page `Ping Test` (`/probe 204`) on both custom (`aurora-bento`) and default themes.
+- **Last reconciled date:** `2026-12-19`
+- **Active workstream:** Released **`v2.20.1-mikrozia`** — Patch fixing `Content-Type: application/json` headers on `POST /panel/api/insight/performance-audit/fix` (`PerformanceAuditModal.tsx`) and `POST /panel/api/insight/isp-profiles` (`IspProfilesModal.tsx`), dual JSON/form binding on `applyPerformanceAuditFix` (`insight.go`), and HTTP controller regression tests (`insight_test.go`).
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules
