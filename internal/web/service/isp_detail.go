@@ -575,6 +575,7 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 
 	type agg struct {
 		samples, healthy, unreplied, earlyDrop, switchAway int
+		bytesTotal                                         int64
 	}
 	byKey := make(map[string]*agg)
 	for _, b := range buckets {
@@ -589,9 +590,12 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		a.unreplied += b.UnrepliedSamples
 		a.earlyDrop += b.EarlyDropSamples
 		a.switchAway += b.SwitchAwayCount
+		a.bytesTotal += b.BytesTotal
 	}
 
 	items := make([]SubPreviewItem, 0, len(inbounds))
+	exactByInbound := make(map[int]float64, len(inbounds))
+	bytesByInbound := make(map[int]int64, len(inbounds))
 	for _, ib := range inbounds {
 		nodeID := 0
 		if ib.NodeID != nil {
@@ -601,8 +605,10 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		colKey := buildPreviewKey(nodeID, m.protocol, m.port)
 		sc := insight.ScoreResult{Status: insight.StatusInsufficient}
 		sampleCount := 0
+		var bytesTot int64
 		if a, ok := byKey[colKey]; ok && a.samples >= 3 {
 			sampleCount = a.samples
+			bytesTot = a.bytesTotal
 			sc = insight.ComputeScore(insight.MetricsInput{
 				Samples:          a.samples,
 				HealthySamples:   a.healthy,
@@ -611,6 +617,8 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 				SwitchAwayCount:  a.switchAway,
 			})
 		}
+		exactByInbound[m.id] = sc.ExactScore
+		bytesByInbound[m.id] = bytesTot
 		items = append(items, SubPreviewItem{
 			NodeId:     nodeID,
 			NodeName:   nodeNameByID[nodeID],
@@ -626,8 +634,7 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		})
 	}
 
-	// Sort identical to internal/sub/isp_sort.go (Bayesian confidence rank + diversity #2,
-	// without Master->Node RTT penalty that artificially demotes closer European nodes).
+	// Sort identical to internal/sub/isp_sort.go (protocol-fair rank + diversity #2).
 	sort.SliceStable(items, func(i, j int) bool {
 		okI := items[i].Status != string(insight.StatusInsufficient)
 		okJ := items[j].Status != string(insight.StatusInsufficient)
@@ -637,8 +644,8 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankScore(items[i].Score, items[i].Samples)
-		rJ := insight.EffectiveRankScore(items[j].Score, items[j].Samples)
+		rI := insight.EffectiveRankFair(exactByInbound[items[i].InboundId], items[i].Samples, bytesByInbound[items[i].InboundId], 0)
+		rJ := insight.EffectiveRankFair(exactByInbound[items[j].InboundId], items[j].Samples, bytesByInbound[items[j].InboundId], 0)
 		if rI != rJ {
 			return rI > rJ
 		}

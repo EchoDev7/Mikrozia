@@ -274,6 +274,8 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 	}
 
 	resolver := insight.DefaultResolver()
+	excludedIPs := loadExcludedOwnNodeIPs(ctx, db)
+	purgeOwnNodeTelemetryOnce(db, excludedIPs)
 	deltas := make(map[bucketDeltaKey]*bucketDelta)
 	getDelta := func(m inboundMeta, isp insight.ISPInfo) *bucketDelta {
 		k := bucketDeltaKey{
@@ -381,7 +383,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				if !ok {
 					continue
 				}
-				if resolver.Lookup(e.SrcIP).LineType == "private" {
+				if excludedIPs[e.SrcIP] || resolver.Lookup(e.SrcIP).LineType == "private" {
 					continue
 				}
 				if healthy, _, _ := e.Classify(); healthy && !e.IsThrottled() {
@@ -396,6 +398,9 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			for _, e := range entries {
 				m, ok := metaByProtoPort[e.Protocol+":"+strconv.Itoa(e.DstPort)]
 				if !ok {
+					continue
+				}
+				if excludedIPs[e.SrcIP] {
 					continue
 				}
 				isp := resolver.Lookup(e.SrcIP)
@@ -1451,10 +1456,9 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 
 			if sc.Status != insight.StatusInsufficient {
-				// Use real client-side avgRtt (not Master->Node control-plane RTT)
-				// so remote European nodes are never artificially penalized behind
-				// a distant US master node.
-				rank := insight.EffectiveRankWithLatency(sc.Score, ca.samples, avgRtt)
+				// Protocol-fair ranking: continuous ExactScore + capped Bayesian
+				// sample weight (250) + proven throughput bonus + real client RTT.
+				rank := insight.EffectiveRankFair(sc.ExactScore, ca.samples, ca.bytesTotal, avgRtt)
 				hasBytes := ca.bytesTotal > 0
 				better := false
 				switch {
@@ -2149,4 +2153,75 @@ func extractInboundMeta(ib model.Inbound) inboundMeta {
 		}
 	}
 	return m
+}
+
+var (
+	ownNodeIPMu      sync.Mutex
+	ownNodeIPCache   map[string]bool
+	ownNodeIPUpdated time.Time
+	ownNodePurgeOnce sync.Once
+)
+
+// loadExcludedOwnNodeIPs resolves all configured remote node addresses (and
+// panel public IP if cached) with a 10-minute cache so inter-node sync or relay
+// traffic never pollutes subscriber ISP Health telemetry.
+func loadExcludedOwnNodeIPs(ctx context.Context, db *gorm.DB) map[string]bool {
+	ownNodeIPMu.Lock()
+	if ownNodeIPCache != nil && time.Since(ownNodeIPUpdated) < 10*time.Minute {
+		cached := ownNodeIPCache
+		ownNodeIPMu.Unlock()
+		return cached
+	}
+	ownNodeIPMu.Unlock()
+
+	excluded := make(map[string]bool)
+	if db != nil {
+		var nodes []model.Node
+		if err := db.Select("address").Find(&nodes).Error; err == nil {
+			rctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			for _, n := range nodes {
+				addr := strings.TrimSpace(n.Address)
+				if addr == "" {
+					continue
+				}
+				if host, _, err := net.SplitHostPort(addr); err == nil {
+					addr = host
+				}
+				if ip := net.ParseIP(addr); ip != nil {
+					excluded[ip.String()] = true
+					continue
+				}
+				if ips, err := net.DefaultResolver.LookupIPAddr(rctx, addr); err == nil {
+					for _, ip := range ips {
+						if ip.IP != nil {
+							excluded[ip.IP.String()] = true
+						}
+					}
+				}
+			}
+		}
+	}
+
+	ownNodeIPMu.Lock()
+	ownNodeIPCache = excluded
+	ownNodeIPUpdated = time.Now()
+	ownNodeIPMu.Unlock()
+	return excluded
+}
+
+// purgeOwnNodeTelemetryOnce removes historical IspHealthEvent rows belonging
+// to configured remote node IPs once per process lifetime so polluted AWS/node
+// IPs (like remote node relay addresses) do not linger in User Lookup.
+func purgeOwnNodeTelemetryOnce(db *gorm.DB, excludedIPs map[string]bool) {
+	if db == nil || len(excludedIPs) == 0 {
+		return
+	}
+	ownNodePurgeOnce.Do(func() {
+		ips := make([]string, 0, len(excludedIPs))
+		for ip := range excludedIPs {
+			ips = append(ips, ip)
+		}
+		_ = db.Where("client_ip IN ?", ips).Delete(&model.IspHealthEvent{}).Error
+	})
 }

@@ -75,7 +75,7 @@ func TestApplyIspHealthSort_OrdersBestForOperatorFirst(t *testing.T) {
 	svc := &SubService{ispHealthSort: true}
 	svc.SetClientIP("5.115.10.20")
 	inbounds := []*model.Inbound{ib1, ib2, ib3}
-	svc.applyIspHealthSort(inbounds)
+	svc.applyIspHealthSort("", inbounds)
 
 	if len(inbounds) != 3 {
 		t.Fatalf("expected all 3 inbounds preserved, got %d", len(inbounds))
@@ -96,7 +96,7 @@ func TestApplyIspHealthSort_OrdersBestForOperatorFirst(t *testing.T) {
 	svcOff := &SubService{ispHealthSort: false}
 	svcOff.SetClientIP("5.115.10.20")
 	orig := []*model.Inbound{ib1, ib2, ib3}
-	svcOff.applyIspHealthSort(orig)
+	svcOff.applyIspHealthSort("", orig)
 	if orig[0].Id != 1 || orig[1].Id != 2 || orig[2].Id != 3 {
 		t.Fatalf("expected original order when ispHealthSort=false, got [%d, %d, %d]",
 			orig[0].Id, orig[1].Id, orig[2].Id)

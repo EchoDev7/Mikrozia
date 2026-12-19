@@ -773,7 +773,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 		return nil, err
 	}
 	inbounds = applyOfflineNodeFilter(inbounds)
-	inbounds = s.applyIspHealthSort(inbounds)
+	inbounds = s.applyIspHealthSort(subId, inbounds)
 	if err := s.loadSubscriptionHosts(inbounds); err != nil {
 		return nil, err
 	}

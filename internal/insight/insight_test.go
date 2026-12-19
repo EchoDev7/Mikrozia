@@ -321,3 +321,34 @@ func TestLatencyRankingAndDiversityFallback(t *testing.T) {
 		t.Fatalf("unexpected DiversityFallback order: %+v", list)
 	}
 }
+
+func TestEffectiveRankFair_EliminatesProtocolSampleInflation(t *testing.T) {
+	// Live Shatel Mobile scenario:
+	// - Hysteria2: 2.75 GB, 100% pass (2538/2539), 0 early drops, 1 switch-away
+	// - AmneziaWG: 103 MB, 98.8% pass (16749/16945), 185 early drops, 4 switch-aways
+	hy2Score := ComputeScore(MetricsInput{
+		Samples:          2539,
+		HealthySamples:   2538,
+		UnrepliedSamples: 1,
+		EarlyDropSamples: 0,
+		SwitchAwayCount:  1,
+	})
+	awgScore := ComputeScore(MetricsInput{
+		Samples:          16945,
+		HealthySamples:   16749,
+		UnrepliedSamples: 11,
+		EarlyDropSamples: 185,
+		SwitchAwayCount:  4,
+	})
+	hy2Rank := EffectiveRankFair(hy2Score.ExactScore, 2539, int64(2.75*1024*1024*1024), 0)
+	awgRank := EffectiveRankFair(awgScore.ExactScore, 16945, int64(103*1024*1024), 0)
+	if hy2Rank <= awgRank {
+		t.Fatalf("expected clean 2.75GB Hysteria2 (%.3f) to outrank 103MB AmneziaWG (%.3f)", hy2Rank, awgRank)
+	}
+
+	// Small-sample protection still prevents 10-sample 100/100 from beating 2500-sample 99/100.
+	tinyRank := EffectiveRankFair(100.0, 10, 1024*1024, 0)
+	if tinyRank >= hy2Rank {
+		t.Fatalf("expected proven Hysteria2 (%.3f) to outrank 10-sample path (%.3f)", hy2Rank, tinyRank)
+	}
+}

@@ -286,6 +286,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		unreplied  int
 		earlyDrop  int
 		switchAway int
+		bytesTotal int64
 	}
 	globalPaths := map[string]*pathAgg{}
 	ispPaths := map[string]map[string]*pathAgg{}
@@ -363,6 +364,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		gp.unreplied += b.UnrepliedSamples
 		gp.earlyDrop += b.EarlyDropSamples
 		gp.switchAway += b.SwitchAwayCount
+		gp.bytesTotal += b.BytesTotal
 
 		ispName := insight.CleanISPName(b.IspName)
 		labelFa := b.IspLabelFa
@@ -391,6 +393,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		ip.unreplied += b.UnrepliedSamples
 		ip.earlyDrop += b.EarlyDropSamples
 		ip.switchAway += b.SwitchAwayCount
+		ip.bytesTotal += b.BytesTotal
 	}
 
 	rankDim := func(m map[string]*dimAgg) []ParameterRank {
@@ -449,15 +452,15 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 			return nil
 		}
 		sort.Slice(list, func(i, j int) bool {
-			rI := insight.EffectiveRankScore(list[i].sc.Score, list[i].agg.samples)
-			rJ := insight.EffectiveRankScore(list[j].sc.Score, list[j].agg.samples)
+			rI := insight.EffectiveRankFair(list[i].sc.ExactScore, list[i].agg.samples, list[i].agg.bytesTotal, 0)
+			rJ := insight.EffectiveRankFair(list[j].sc.ExactScore, list[j].agg.samples, list[j].agg.bytesTotal, 0)
 			if rI != rJ {
 				return rI > rJ
 			}
 			if list[i].sc.Score != list[j].sc.Score {
 				return list[i].sc.Score > list[j].sc.Score
 			}
-			return list[i].agg.samples > list[j].agg.samples
+			return list[i].agg.bytesTotal > list[j].agg.bytesTotal
 		})
 
 		best := list[0]

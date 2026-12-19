@@ -37,11 +37,12 @@ type MetricsInput struct {
 
 // ScoreResult is the computed composite health evaluation for a cell.
 type ScoreResult struct {
-	Score         int          `json:"score"`         // 0..100
-	Confidence    int          `json:"confidence"`    // 0..100
-	PassRate      float64      `json:"passRate"`      // 0..100
-	UnrepliedRate float64      `json:"unrepliedRate"` // 0..100
-	EarlyDropRate float64      `json:"earlyDropRate"` // 0..100
+	Score         int          `json:"score"`                // 0..100
+	ExactScore    float64      `json:"exactScore,omitempty"` // 0..100 unrounded precision for tie-breaking
+	Confidence    int          `json:"confidence"`           // 0..100
+	PassRate      float64      `json:"passRate"`             // 0..100
+	UnrepliedRate float64      `json:"unrepliedRate"`        // 0..100
+	EarlyDropRate float64      `json:"earlyDropRate"`        // 0..100
 	Status        HealthStatus `json:"status"`
 }
 
@@ -63,10 +64,13 @@ func ComputeScore(in MetricsInput) ScoreResult {
 	earlyDropRatio := clamp01(float64(in.EarlyDropSamples) / n)
 	switchRatio := clamp01(float64(in.SwitchAwayCount) / math.Max(n, 3))
 
+	// Amplify switch-away impact gently because a manual user abandonment is a
+	// high-signal frustration indicator even when raw conntrack sample counts are large.
+	effectiveSwitchRatio := clamp01(switchRatio * 4.0)
 	composite := 40.0*passRatio +
 		25.0*(1.0-unrepliedRatio) +
 		20.0*(1.0-earlyDropRatio) +
-		15.0*(1.0-switchRatio)
+		15.0*(1.0-effectiveSwitchRatio)
 
 	// Optional mild latency penalty when RTT is known and very high (>400ms).
 	if in.AvgRttMs > 400 {
@@ -74,7 +78,8 @@ func ComputeScore(in MetricsInput) ScoreResult {
 		composite -= penalty
 	}
 
-	score := int(math.Round(math.Max(0, math.Min(100, composite))))
+	exactScore := math.Max(0, math.Min(100, composite))
+	score := int(math.Round(exactScore))
 	// Reserve 100/100 strictly for zero-failure paths so a path with real drops
 	// or switch-aways never rounds up to 100 and outranks a 100%-clean path.
 	hasFailures := in.HealthySamples < in.Samples || in.UnrepliedSamples > 0 || in.EarlyDropSamples > 0 || in.SwitchAwayCount > 0
@@ -97,6 +102,7 @@ func ComputeScore(in MetricsInput) ScoreResult {
 
 	return ScoreResult{
 		Score:         score,
+		ExactScore:    math.Round(exactScore*100) / 100,
 		Confidence:    confidence,
 		PassRate:      math.Round(passRatio*1000) / 10,
 		UnrepliedRate: math.Round(unrepliedRatio*1000) / 10,
@@ -140,6 +146,37 @@ func EffectiveRankWithLatency(score, samples int, latencyMs float64) float64 {
 	}
 	penalty := math.Min(3.0, latencyMs/200.0)
 	return rank - penalty
+}
+
+// EffectiveRankFair ranks paths fairly across multiplexed UDP/QUIC (Hysteria2)
+// and multi-socket TCP/WG protocols:
+//   - Uses continuous ExactScore (0..100) so clean 99.9% paths beat 98.8% paths
+//     instead of clumping together at integer 99.
+//   - Caps Bayesian sample count at 250 so 178x conntrack sample inflation on
+//     AmneziaWG/TCP cannot override proven multiplexed Hysteria2 paths.
+//   - Adds a gentle proven-throughput bonus (up to +0.60 pts via log10(1+MB))
+//     so multi-GB clean paths win tie-breaks over tiny-traffic paths.
+//   - Applies client-side RTT penalty (up to -3.0 pts) only when real client
+//     RTT is known (never Master->Node control-plane RTT).
+func EffectiveRankFair(exactScore float64, samples int, bytesTotal int64, clientRttMs float64) float64 {
+	const (
+		priorScore      = 70.0
+		priorWeight     = 15.0
+		sampleWeightCap = 250.0
+	)
+	if samples <= 0 || exactScore <= 0 {
+		return 0
+	}
+	effN := math.Min(float64(samples), sampleWeightCap)
+	rank := (exactScore*effN + priorScore*priorWeight) / (effN + priorWeight)
+	if bytesTotal > 0 {
+		mb := float64(bytesTotal) / (1024.0 * 1024.0)
+		rank += math.Min(0.60, math.Log10(1.0+mb)*0.15)
+	}
+	if clientRttMs > 0 {
+		rank -= math.Min(3.0, clientRttMs/200.0)
+	}
+	return rank
 }
 
 // ProtocolNetProto classifies an inbound protocol into its L4 transport ("udp" or "tcp").

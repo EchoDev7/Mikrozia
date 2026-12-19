@@ -8,6 +8,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
 	"github.com/echodev7/mikrozia/v3/internal/insight"
+	"gorm.io/gorm"
 )
 
 const (
@@ -39,32 +40,58 @@ func (s *SubService) SetProbeURL(u string) {
 // configs for this operator appear first. When subIspAutoQuarantine is enabled,
 // confirmed-blocked inbounds (score < 20, confidence >= 50%) are temporarily
 // omitted for that ISP while always preserving at least 1 fallback inbound.
-func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbound {
+func (s *SubService) applyIspHealthSort(subId string, inbounds []*model.Inbound) []*model.Inbound {
 	s.detectedISP = insight.ISPInfo{}
 	s.ispBestRemark = ""
 	if s.clientIP == "" || len(inbounds) == 0 {
 		return inbounds
 	}
 
-	isp := insight.DefaultResolver().Lookup(s.clientIP)
-	if isp.LineType == "private" || (isp.ASN == 0 && isp.Name == "") {
-		return inbounds
-	}
-	s.detectedISP = isp
-
 	db := database.GetDB()
 	if db == nil {
 		return inbounds
 	}
+
+	isp := insight.DefaultResolver().Lookup(s.clientIP)
+	// VPN-aware real-ISP fallback: if the subscriber refreshes their subscription
+	// while already connected to VPN (exit IP is datacenter/VPS/private), resolve
+	// their most recent real non-datacenter ISP from persisted telemetry so they
+	// still receive the right ISP ranking and ⭐ badge.
+	if isp.LineType == "private" || isp.LineType == "datacenter" || (isp.ASN == 0 && isp.Name == "") {
+		if fallbackISP, ok := lookupLastRealISPForSub(db, subId); ok {
+			isp = fallbackISP
+		} else if isp.LineType == "private" || (isp.ASN == 0 && isp.Name == "") {
+			return inbounds
+		}
+	}
+	s.detectedISP = isp
+
 	cutoff := ((time.Now().Unix() / 3600) - ispSortWindowHours) * 3600
 	var buckets []model.IspHealthBucket
-	query := db.Where("bucket_hour >= ?", cutoff)
-	if isp.ASN > 0 {
-		query = query.Where("asn = ? OR isp_name = ?", isp.ASN, isp.Name)
-	} else {
-		query = query.Where("isp_name = ?", isp.Name)
+	queryBuckets := func(target insight.ISPInfo) []model.IspHealthBucket {
+		var out []model.IspHealthBucket
+		q := db.Where("bucket_hour >= ?", cutoff)
+		if target.ASN > 0 {
+			q = q.Where("asn = ? OR isp_name = ?", target.ASN, target.Name)
+		} else {
+			q = q.Where("isp_name = ?", target.Name)
+		}
+		if err := q.Find(&out).Error; err != nil {
+			return nil
+		}
+		return out
 	}
-	if err := query.Find(&buckets).Error; err != nil || len(buckets) == 0 {
+	buckets = queryBuckets(isp)
+	if len(buckets) == 0 {
+		if fallbackISP, ok := lookupLastRealISPForSub(db, subId); ok && (fallbackISP.ASN != isp.ASN || fallbackISP.Name != isp.Name) {
+			if fbBuckets := queryBuckets(fallbackISP); len(fbBuckets) > 0 {
+				isp = fallbackISP
+				s.detectedISP = isp
+				buckets = fbBuckets
+			}
+		}
+	}
+	if len(buckets) == 0 {
 		return inbounds
 	}
 
@@ -79,6 +106,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		unreplied  int
 		earlyDrop  int
 		switchAway int
+		bytesTotal int64
 		rttSum     float64
 		rttCount   int
 	}
@@ -91,6 +119,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		c.unreplied += b.UnrepliedSamples
 		c.earlyDrop += b.EarlyDropSamples
 		c.switchAway += b.SwitchAwayCount
+		c.bytesTotal += b.BytesTotal
 		if b.AvgRttMs > 0 && b.Samples > 0 {
 			c.rttSum += b.AvgRttMs * float64(b.Samples)
 			c.rttCount += b.Samples
@@ -120,7 +149,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		}
 	}
 
-	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, int, float64, bool) {
+	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, int, int64, float64, bool) {
 		var c *aggCounters
 		if ib.NodeID == nil || *ib.NodeID == 0 {
 			c = byLocalID[ib.Id]
@@ -133,7 +162,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			c = byNodeProtoPort[k]
 		}
 		if c == nil || c.samples < ispRecommendMinSamples {
-			return insight.ScoreResult{Status: insight.StatusInsufficient}, 0, 0, false
+			return insight.ScoreResult{Status: insight.StatusInsufficient}, 0, 0, 0, false
 		}
 		avgRtt := 0.0
 		if c.rttCount > 0 {
@@ -147,27 +176,28 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			SwitchAwayCount:  c.switchAway,
 			AvgRttMs:         avgRtt,
 		})
-		return sc, c.samples, avgRtt, sc.Status != insight.StatusInsufficient
+		return sc, c.samples, c.bytesTotal, avgRtt, sc.Status != insight.StatusInsufficient
 	}
 
 	scores := make(map[int]insight.ScoreResult, len(inbounds))
 	sampleCounts := make(map[int]int, len(inbounds))
+	bytesTotals := make(map[int]int64, len(inbounds))
 	avgRtts := make(map[int]float64, len(inbounds))
 	hasScore := make(map[int]bool, len(inbounds))
 	s.ispDegraded = false
 	bestRank := -1.0
 	bestRemark := ""
 	for _, ib := range inbounds {
-		if sc, cnt, avgRtt, ok := scoreForInbound(ib); ok {
+		if sc, cnt, bt, avgRtt, ok := scoreForInbound(ib); ok {
 			scores[ib.Id] = sc
 			sampleCounts[ib.Id] = cnt
+			bytesTotals[ib.Id] = bt
 			avgRtts[ib.Id] = avgRtt
 			hasScore[ib.Id] = true
 			if sc.Status == insight.StatusBlocked || sc.Status == insight.StatusDegraded {
 				s.ispDegraded = true
 			}
-			// Rank by Bayesian score + real client-side RTT (never Master->Node RTT).
-			rank := insight.EffectiveRankWithLatency(sc.Score, cnt, avgRtt)
+			rank := insight.EffectiveRankFair(sc.ExactScore, cnt, bt, avgRtt)
 			if sc.Score >= ispRecommendMinScore && rank > bestRank {
 				bestRank = rank
 				remark := strings.TrimSpace(ib.Remark)
@@ -193,8 +223,8 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankWithLatency(scores[idI].Score, sampleCounts[idI], avgRtts[idI])
-		rJ := insight.EffectiveRankWithLatency(scores[idJ].Score, sampleCounts[idJ], avgRtts[idJ])
+		rI := insight.EffectiveRankFair(scores[idI].ExactScore, sampleCounts[idI], bytesTotals[idI], avgRtts[idI])
+		rJ := insight.EffectiveRankFair(scores[idJ].ExactScore, sampleCounts[idJ], bytesTotals[idJ], avgRtts[idJ])
 		if rI != rJ {
 			return rI > rJ
 		}
@@ -257,4 +287,50 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		}
 	}
 	return inbounds
+}
+
+// lookupLastRealISPForSub finds the subscriber's most recent real (non-private,
+// non-datacenter) ISP from persisted isp_health_events so refreshing a
+// subscription while connected to VPN still sorts for their real operator.
+func lookupLastRealISPForSub(db *gorm.DB, subId string) (insight.ISPInfo, bool) {
+	if db == nil || strings.TrimSpace(subId) == "" {
+		return insight.ISPInfo{}, false
+	}
+	var emails []string
+	if err := db.Table("clients").Where("sub_id = ?", strings.TrimSpace(subId)).Limit(10).Pluck("email", &emails).Error; err != nil || len(emails) == 0 {
+		return insight.ISPInfo{}, false
+	}
+	cutoff := time.Now().Add(-72 * time.Hour).Unix()
+	var evRows []struct {
+		Asn      int
+		IspName  string
+		ClientIp string
+	}
+	if err := db.Model(&model.IspHealthEvent{}).
+		Select("asn, isp_name, client_ip").
+		Where("timestamp >= ? AND client_email IN ? AND asn > 0", cutoff, emails).
+		Order("timestamp DESC").
+		Limit(40).
+		Scan(&evRows).Error; err != nil || len(evRows) == 0 {
+		return insight.ISPInfo{}, false
+	}
+	resolver := insight.DefaultResolver()
+	for _, r := range evRows {
+		if r.ClientIp != "" {
+			info := resolver.Lookup(r.ClientIp)
+			if info.LineType != "private" && info.LineType != "datacenter" && info.ASN > 0 {
+				return info, true
+			}
+		}
+		if canon, ok := insight.CanonicalISP(r.Asn); ok && canon.LineType != "datacenter" && canon.LineType != "private" {
+			return insight.ISPInfo{
+				ASN:      r.Asn,
+				Name:     canon.Name,
+				LabelFa:  canon.LabelFa,
+				Country:  canon.Country,
+				LineType: canon.LineType,
+			}, true
+		}
+	}
+	return insight.ISPInfo{}, false
 }
