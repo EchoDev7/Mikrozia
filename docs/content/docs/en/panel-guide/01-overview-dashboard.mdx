@@ -54,26 +54,26 @@ This bar stays **hidden** during normal operation to keep the dashboard clean, a
 
 ## 3. `KPI Grid` (2×3 Cards) & Live Throughput Chart
 
-### 2×3 KPI Cards
+### 2×3 KPI Cards & Top Status Pills
 
-1. **`CPU`:** Container CPU utilization percentage, core count, and `Load Average`. Clicking opens `SystemHistoryModal`.
-2. **`RAM`:** Memory usage against the container limit (`memory-max` in `RouterOS`). `Mikrozia` automatically sets `GOMEMLIMIT` from the container `cgroup` to prevent `OOM` crashes.
+- **Live Status Pills (Action Bar):** Alongside `Xray` and `RouterOS API`, the top bar displays live status badges for **`AmneziaWG`** (when configured), **`Nodes`** (`online/total · avg latency`, clickable to `/panel/nodes`), and **`ISP Health`** (`ISPs · blocked`, clickable to `/panel/isp-health`).
+1. **`CPU`:** Live host CPU load from RouterOS (plus container CPU usage), core count, 15-minute average, and **persisted 24-hour Peak (`Peak 24h`)** collected continuously in the background and preserved across container restarts.
+2. **`RAM`:** Live host memory usage from RouterOS plus container usage against `memory-max`, 15-minute average, and **persisted 24-hour Peak (`Peak 24h`)**. `Mikrozia` automatically sets `GOMEMLIMIT` from the container `cgroup` to prevent `OOM` crashes.
 3. **`Clients`:** Total clients, currently online clients, and expired/depleted counts. Clicking navigates to [Client Management](/docs/panel-guide/04-clients-groups-hwid).
 4. **`Top Inbounds`:** Highest-traffic inbounds by recorded usage. Clicking navigates to [Inbound Management](/docs/panel-guide/02-inbounds-basics-protocols).
-5. **`Storage`:** Available disk space on the persistent/root container path.
+5. **`Storage`:** Available disk space on the persistent/root container path with **persisted 24-hour Peak (`Peak 24h`)**.
 6. **`SSL Certificate`:** Status of the panel and subscription certificates (valid, expiring soon, or unconfigured). Clicking jumps directly to the Certificates tab in [Panel Settings & `ACME`](/docs/panel-guide/06-settings-panel-acme-mcp).
 
 ### Live Throughput Card (`ThroughputCard — Overall Speed`)
 
-- Displays a live 60-second upload and download chart.
-- When `RouterOS API` is connected, this chart reads **the exact container `veth` interface traffic** from MikroTik (`/interface/monitor-traffic` and `/interface/print`), so `Sent / Received` counters match `WinBox` / `WebFig` and persist across image updates.
-- Shows window average (`Avg`) and peak throughput (`Peak ↓ / ↑`).
+- Displays a live 60-second upload and download chart with **persisted 24-hour Peak (`Peak 24h ↓ / ↑`)** that survives page reloads and container restarts.
+- Shows **`Total (Since Install)`** (cumulative persistent traffic across all local and remote-node inbounds, with upload/download tooltip breakdown) alongside **`Sent (Session)` / `Received (Session)`** from the MikroTik `veth` interface since the last container restart, plus window average (`Avg`).
 
 ### Infrastructure Health Strip (`SystemStrip`)
 
 Three informational columns sit at the bottom of the dashboard:
-1. **`RouterOS & Managed NAT Health`:** Router hardware model (e.g., `CHR x86_64` or `RB5009`), `RouterOS` version, and Managed `NAT` sync state.
-2. **`Uptime`:** Uptime for `Xray`, the container (`CT`), and the router (`RouterOS`).
+1. **`RouterOS & Managed NAT Health`:** Router hardware model (e.g., `CHR x86_64` or `RB5009`), `RouterOS` version, router uptime, and Managed `NAT` sync state.
+2. **`Container & Panel Uptime`:** `Panel Uptime` plus container IP and gateway.
 3. **`IP Addresses`:** Public `IPv4` and `IPv6` addresses with an **Eye** toggle button to mask IPs when taking screenshots.
 
 ---

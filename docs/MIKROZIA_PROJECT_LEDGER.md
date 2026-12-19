@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.20.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.21.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.20.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.20.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.21.0-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-19`
-- **Active workstream:** Released **`v2.20.1-mikrozia`** — Patch fixing `Content-Type: application/json` headers on `POST /panel/api/insight/performance-audit/fix` (`PerformanceAuditModal.tsx`) and `POST /panel/api/insight/isp-profiles` (`IspProfilesModal.tsx`), dual JSON/form binding on `applyPerformanceAuditFix` (`insight.go`), and HTTP controller regression tests (`insight_test.go`).
+- **Active workstream:** Released **`v2.21.0-mikrozia`** — **Overview Dashboard Audit & Persistence Overhaul** + Happ flag-preserving `⭐` suffix: shared `DefaultRouterOSAPIService()` across background CPU/RAM jobs and Overview controller so 24h peaks collect continuously even when the browser is closed, flash-friendly persisted 24h peaks (`overviewPeaks24h` in `overview_peaks.go` covering CPU, RAM, Storage, and Network Up/Down across container restarts), cumulative `AllTimeTraffic` (`Total (Since Install)`) alongside session `veth` totals in `ThroughputCard.tsx`, `dir="ltr"` bidi isolation on all Overview numeric/unit displays in Persian RTL, live `AmneziaWG`, clickable `Nodes` and `ISP Health` status chips in `OverviewActionBar.tsx`, clarified `Panel Uptime` in `SystemStrip.tsx`, and moved `⭐` best-config badge to suffix (`genRemark`) so Happ preserves leading country flags.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

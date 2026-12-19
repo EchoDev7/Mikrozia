@@ -4,6 +4,7 @@ import { ContainerMemorySchema } from '@/generated/zod';
 export const CurTotalInputSchema = z.object({
   current: z.number().optional(),
   total: z.number().optional(),
+  peak24h: z.number().optional(),
 });
 
 export const NetIOSchema = z.object({
@@ -16,6 +17,11 @@ export const NetIOSchema = z.object({
 export const NetTrafficSchema = z.object({
   sent: z.number(),
   recv: z.number(),
+});
+
+export const AllTimeTrafficSchema = z.object({
+  up: z.number(),
+  down: z.number(),
 });
 
 export const PublicIPSchema = z.object({
@@ -68,6 +74,7 @@ export const StatusSchema = z.object({
   containerMem: ContainerMemorySchema.nullable().optional(),
   netIO: NetIOSchema.optional(),
   netTraffic: NetTrafficSchema.optional(),
+  allTimeTraffic: AllTimeTrafficSchema.optional(),
   publicIP: PublicIPSchema.optional(),
   swap: CurTotalInputSchema.optional(),
   tcpCount: z.number().optional(),

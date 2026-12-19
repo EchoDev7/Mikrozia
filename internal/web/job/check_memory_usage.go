@@ -2,12 +2,13 @@ package job
 
 import (
 	"github.com/echodev7/mikrozia/v3/internal/eventbus"
+	"github.com/echodev7/mikrozia/v3/internal/web/service"
 
 	"github.com/shirou/gopsutil/v4/mem"
 )
 
 func readRouterOSMemPercent() (float64, bool) {
-	st := sharedRouterOSMetrics.Status()
+	st := service.DefaultRouterOSAPIService().Status()
 	if st.State == "connected" && !st.Stale && st.MemPercent != nil {
 		return *st.MemPercent, true
 	}

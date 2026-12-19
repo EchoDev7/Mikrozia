@@ -81,8 +81,9 @@ type Status struct {
 		Total   uint64 `json:"total"`
 	} `json:"swap"`
 	Disk struct {
-		Current uint64 `json:"current"`
-		Total   uint64 `json:"total"`
+		Current uint64  `json:"current"`
+		Total   uint64  `json:"total"`
+		Peak24h float64 `json:"peak24h,omitempty"`
 	} `json:"disk"`
 	DiskIO struct {
 		Read  uint64 `json:"read"`
@@ -124,7 +125,8 @@ type Status struct {
 		PktSent uint64 `json:"pktSent"`
 		PktRecv uint64 `json:"pktRecv"`
 	} `json:"netTraffic"`
-	PublicIP struct {
+	AllTimeTraffic AllTimeTraffic `json:"allTimeTraffic"`
+	PublicIP       struct {
 		IPv4 string `json:"ipv4"`
 		IPv6 string `json:"ipv6"`
 	} `json:"publicIP"`
@@ -748,8 +750,23 @@ func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 		collectNetIO(ioStats, err, status, lastStatus, now)
 	}
 	if status.MetricAvailable("netIO") {
-		status.NetIO.PeakUp, status.NetIO.PeakDown = s.recordNetIOPeak(now, status.NetIO.Up, status.NetIO.Down)
+		peakUp, peakDown := s.recordNetIOPeak(now, status.NetIO.Up, status.NetIO.Down)
+		if s.netIOCounters == nil {
+			pUp, pDown := defaultOverviewPeaks.ObserveNet(now, peakUp, peakDown)
+			if pUp > peakUp {
+				peakUp = pUp
+			}
+			if pDown > peakDown {
+				peakDown = pDown
+			}
+		}
+		status.NetIO.PeakUp, status.NetIO.PeakDown = peakUp, peakDown
 	}
+	if status.Disk.Total > 0 {
+		diskPct := float64(status.Disk.Current) * 100 / float64(status.Disk.Total)
+		status.Disk.Peak24h = defaultOverviewPeaks.ObserveDisk(now, diskPct)
+	}
+	status.AllTimeTraffic = defaultOverviewPeaks.GetAllTimeInboundTraffic(now)
 
 	// TCP/UDP connections
 	status.TcpCount, err = sys.GetTCPCount()

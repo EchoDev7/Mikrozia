@@ -91,7 +91,11 @@ export default function TopInboundsTile({
                     <span className="ov-top-inbounds-disabled">{t('disabled')}</span>
                   )}
                 </span>
-                <span className="ov-top-inbounds-traffic">
+                <span
+                  className="ov-top-inbounds-traffic"
+                  dir="ltr"
+                  style={{ unicodeBidi: 'isolate' }}
+                >
                   {SizeFormatter.sizeFormat(inbound.traffic)}
                 </span>
               </>

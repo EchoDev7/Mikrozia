@@ -74,15 +74,19 @@ export default function VitalTile({
       {secondaryLabel && (
         <div className="ov-tile-sub">
           <span className="ov-tile-sub-label">{secondaryLabel}</span>
-          <span className="ov-tile-sub-val">{secondaryValue ?? '—'}</span>
+          <span className="ov-tile-sub-val" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+            {secondaryValue ?? '—'}
+          </span>
         </div>
       )}
 
-      <div className="ov-tile-detail">{available ? detail : '—'}</div>
+      <div className="ov-tile-detail" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+        {available ? detail : '—'}
+      </div>
 
       <div className="ov-tile-foot">
-        <span>{available ? footLeft : '—'}</span>
-        <span>{available ? footRight : '—'}</span>
+        <span style={{ unicodeBidi: 'isolate' }}>{available ? footLeft : '—'}</span>
+        <span style={{ unicodeBidi: 'isolate' }}>{available ? footRight : '—'}</span>
       </div>
 
       <div className="ov-tile-chart">

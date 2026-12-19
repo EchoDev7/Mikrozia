@@ -89,11 +89,12 @@ export default function ThroughputCard({
             <span>{t('pages.index.throughputSub')}</span>
             {' · '}
             <span className="ov-peak-badge">
-              {`${t('pages.index.peak24h')} ${
-                available
+              <span>{t('pages.index.peak24h')}</span>{' '}
+              <span dir="ltr" style={{ unicodeBidi: 'isolate', display: 'inline-block' }}>
+                {available
                   ? `↓ ${SizeFormatter.speedMbpsFormat(peakDown)} · ↑ ${SizeFormatter.speedMbpsFormat(peakUp)}`
-                  : '—'
-              }`}
+                  : '—'}
+              </span>
             </span>
           </div>
         </div>
@@ -101,7 +102,11 @@ export default function ThroughputCard({
           <div className="ov-legend-label">
             <ArrowUpOutlined aria-hidden style={{ color: UPLOAD_COLOR }} />
             {t('pages.index.upload')}
-            <span className="ov-legend-num" style={{ color: available ? UPLOAD_COLOR : undefined }}>
+            <span
+              className="ov-legend-num"
+              dir="ltr"
+              style={{ color: available ? UPLOAD_COLOR : undefined, unicodeBidi: 'isolate' }}
+            >
               {available
                 ? SizeFormatter.speedMbpsFormat(status.netIO.up)
                 : t('pages.index.unavailable')}
@@ -112,7 +117,8 @@ export default function ThroughputCard({
             {t('pages.index.download')}
             <span
               className="ov-legend-num"
-              style={{ color: available ? DOWNLOAD_COLOR : undefined }}
+              dir="ltr"
+              style={{ color: available ? DOWNLOAD_COLOR : undefined, unicodeBidi: 'isolate' }}
             >
               {available
                 ? SizeFormatter.speedMbpsFormat(status.netIO.down)
@@ -149,22 +155,39 @@ export default function ThroughputCard({
 
       <div className="ov-wide-foot">
         <div>
-          <div className="ov-kicker">{t('pages.index.sent')}</div>
-          <div className="ov-foot-value">
+          <div className="ov-kicker">{t('pages.index.allTimeTraffic')}</div>
+          <Tooltip
+            title={
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                {`↑ ${SizeFormatter.sizeFormat(status.allTimeTraffic.up)} · ↓ ${SizeFormatter.sizeFormat(status.allTimeTraffic.down)}`}
+              </span>
+            }
+          >
+            <div className="ov-foot-value" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {SizeFormatter.sizeFormat(
+                (status.allTimeTraffic.up ?? 0) + (status.allTimeTraffic.down ?? 0),
+              )}
+            </div>
+          </Tooltip>
+        </div>
+        <span className="ov-foot-sep" />
+        <div>
+          <div className="ov-kicker">{t('pages.index.sentSession')}</div>
+          <div className="ov-foot-value" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
             {available ? SizeFormatter.sizeFormat(status.netTraffic.sent) : '—'}
           </div>
         </div>
         <span className="ov-foot-sep" />
         <div>
-          <div className="ov-kicker">{t('pages.index.received')}</div>
-          <div className="ov-foot-value">
+          <div className="ov-kicker">{t('pages.index.receivedSession')}</div>
+          <div className="ov-foot-value" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
             {available ? SizeFormatter.sizeFormat(status.netTraffic.recv) : '—'}
           </div>
         </div>
         <span className="ov-foot-sep" />
         <div>
           <div className="ov-kicker">{t('pages.index.avgWindow')}</div>
-          <div className="ov-foot-value">
+          <div className="ov-foot-value" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
             {available ? (
               <>
                 <span className="ov-foot-part">{`↑ ${SizeFormatter.speedMbpsFormat(mean(liveUp))}`}</span>{' '}

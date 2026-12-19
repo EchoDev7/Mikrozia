@@ -8,12 +8,8 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 )
 
-// sharedRouterOSMetrics is reused by CPU and Memory alert jobs so both read
-// from the same cached RouterOS API snapshot instead of opening duplicate dials.
-var sharedRouterOSMetrics service.RouterOSAPIService
-
 func readRouterOSCPUPercent() (float64, bool) {
-	st := sharedRouterOSMetrics.Status()
+	st := service.DefaultRouterOSAPIService().Status()
 	if st.State == "connected" && !st.Stale && st.CPULoad != nil {
 		return float64(*st.CPULoad), true
 	}

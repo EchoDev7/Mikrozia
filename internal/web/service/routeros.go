@@ -93,6 +93,15 @@ type RouterOSAPIService struct {
 	now             func() time.Time
 }
 
+var defaultRouterOSAPIService = &RouterOSAPIService{}
+
+// DefaultRouterOSAPIService returns the process-wide shared RouterOSAPIService
+// instance so background CPU/RAM monitoring jobs and the Overview API share one
+// cached snapshot and one continuous 24h peak history even when Overview is closed.
+func DefaultRouterOSAPIService() *RouterOSAPIService {
+	return defaultRouterOSAPIService
+}
+
 func (s *RouterOSAPIService) currentTime() time.Time {
 	if s.now != nil {
 		return s.now()
@@ -179,6 +188,11 @@ func (s *RouterOSAPIService) pruneAndSummarizeLocked(now time.Time) (*float64, *
 			peak = b.peak
 		}
 	}
+	if s == defaultRouterOSAPIService {
+		if persisted := defaultOverviewPeaks.ObserveCPU(now, peak); persisted > peak {
+			peak = persisted
+		}
+	}
 	histStart := 0
 	if len(s.samples) > routerOSHistoryMax {
 		histStart = len(s.samples) - routerOSHistoryMax
@@ -226,6 +240,11 @@ func (s *RouterOSAPIService) pruneAndSummarizeMemLocked(now time.Time) (*float64
 	for _, b := range s.memPeakBuckets {
 		if b.peak > peak {
 			peak = b.peak
+		}
+	}
+	if s == defaultRouterOSAPIService {
+		if persisted := defaultOverviewPeaks.ObserveMem(now, peak); persisted > peak {
+			peak = persisted
 		}
 	}
 	histStart := 0

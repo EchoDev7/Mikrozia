@@ -30,7 +30,9 @@ import { useStatusQuery } from '@/api/queries/useStatusQuery';
 import { useRouterOSAPIStatus } from '@/api/queries/useRouterOSAPIStatus';
 import { useRouterOSContainerStatus } from '@/api/queries/useRouterOSContainerStatus';
 import { ContainerRestartResultSchema } from '@/generated/zod';
+import { useQuery } from '@tanstack/react-query';
 import { useClientsSummary } from '@/api/queries/useClientsSummary';
+import { useNodesQuery } from '@/api/queries/useNodesQuery';
 import { useTopInbounds } from '@/api/queries/useTopInbounds';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
@@ -46,7 +48,7 @@ import TopInboundsTile from './TopInboundsTile';
 import SslCertTile from './SslCertTile';
 import ThroughputCard from './ThroughputCard';
 import SystemStrip from './SystemStrip';
-import { mean, useOverviewHistory } from './useOverviewHistory';
+import { useOverviewHistory } from './useOverviewHistory';
 import type { PanelUpdateInfo } from '@/generated/types';
 const JsonEditor = lazy(() => import('@/components/form/JsonEditor'));
 const LogModal = lazy(() => import('./LogModal'));
@@ -130,6 +132,43 @@ export default function IndexPage() {
       }
     });
   }, []);
+
+  const { nodes: nodesList } = useNodesQuery();
+  const nodesSummary = useMemo(() => {
+    const enabled = (nodesList || []).filter((n) => n.enable);
+    const onlineNodes = enabled.filter((n) => n.status === 'online');
+    const latencies = onlineNodes
+      .map((n) => n.latencyMs ?? 0)
+      .filter((ms) => typeof ms === 'number' && ms > 0);
+    const avgLatencyMs =
+      latencies.length > 0
+        ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+        : 0;
+    return { total: enabled.length, online: onlineNodes.length, avgLatencyMs };
+  }, [nodesList]);
+
+  const ispHealthSummaryQuery = useQuery({
+    queryKey: ['overview-isp-health-summary'],
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const res = await HttpUtil.get<{
+        summary?: { ispCount?: number; blockedCount?: number; degradedCount?: number };
+      }>(
+        '/panel/api/insight/matrix?hours=24&transport=all&country=all&includeScanners=false',
+        undefined,
+        {
+          silent: true,
+        },
+      );
+      const sum = res?.success ? res.obj?.summary : undefined;
+      return {
+        ispCount: sum?.ispCount ?? 0,
+        blockedCount: sum?.blockedCount ?? 0,
+        degradedCount: sum?.degradedCount ?? 0,
+      };
+    },
+  });
 
   const displayVersion = useMemo(
     () => window.X_UI_CUR_VER || panelUpdateInfo.currentVersion || '?',
@@ -297,6 +336,9 @@ export default function IndexPage() {
                         restartAvailable: false,
                       }
                     }
+                    nodesSummary={nodesSummary}
+                    ispHealthSummary={ispHealthSummaryQuery.data}
+                    onNavigate={(to) => navigate(to)}
                     onStopXray={stopXray}
                     onRestartXray={restartXray}
                     onRestartPanel={restartPanel}
@@ -472,8 +514,8 @@ export default function IndexPage() {
                       percent={status.disk.percent}
                       statusColor={status.disk.color}
                       detail={`${SizeFormatter.sizeFormat(status.disk.current)} / ${SizeFormatter.sizeFormat(totalDisk)}`}
-                      footLeft={`${t('pages.index.free')} ${SizeFormatter.sizeFormat(freeDisk)}`}
-                      footRight={`${t('pages.index.avg')} ${mean(history.series.diskUsage).toFixed(1)}%`}
+                      footLeft={`${t('pages.index.free')} \u2066${SizeFormatter.sizeFormat(freeDisk)}\u2069`}
+                      footRight={`${t('pages.index.peak24h')} \u2066${Math.max(status.disk.percent, status.diskPeak24h).toFixed(1)}%\u2069`}
                       data={history.series.diskUsage}
                       isMobile={isMobile}
                     />

@@ -33,13 +33,15 @@ type ServerController struct {
 	settingService           service.SettingService
 	panelService             panel.PanelService
 	xrayMetricsService       service.XrayMetricsService
-	routerOSAPIService       service.RouterOSAPIService
+	routerOSAPIService       *service.RouterOSAPIService
 	routerOSContainerService service.RouterOSContainerService
 }
 
 // NewServerController creates a new ServerController, initializes routes, and starts background tasks.
 func NewServerController(g *gin.RouterGroup) *ServerController {
-	a := &ServerController{}
+	a := &ServerController{
+		routerOSAPIService: service.DefaultRouterOSAPIService(),
+	}
 	service.RestoreSystemMetrics()
 	a.initRouter(g)
 	a.startTask()
@@ -114,6 +116,9 @@ func (a *ServerController) status(c *gin.Context) { jsonObj(c, a.serverService.C
 
 func (a *ServerController) routerosAPIStatus(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
+	if a.routerOSAPIService == nil {
+		a.routerOSAPIService = service.DefaultRouterOSAPIService()
+	}
 	jsonObj(c, a.routerOSAPIService.Status(), nil)
 }
 

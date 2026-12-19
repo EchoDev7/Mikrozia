@@ -2613,9 +2613,9 @@ func (s *SubService) genRemark(inbound *model.Inbound, email string, extra strin
 	} else {
 		base = fallbackRemark(inbound.Remark, extra, email)
 	}
-	if s.ispBestBadge && s.ispBestRemark != "" && !strings.HasPrefix(base, "⭐") {
+	if s.ispBestBadge && s.ispBestRemark != "" && !strings.HasSuffix(base, "⭐") {
 		if strings.TrimSpace(inbound.Remark) == s.ispBestRemark || strings.TrimSpace(inbound.Tag) == s.ispBestRemark {
-			return "⭐ " + base
+			return base + " ⭐"
 		}
 	}
 	return base

@@ -29,6 +29,9 @@ interface OverviewActionBarProps {
   onOpenUpdates?: () => void;
   routerOSStatus: { state: string; checkedAt: number; stale: boolean };
   containerStatus: { state: string; status: string; restartAvailable: boolean };
+  nodesSummary?: { total: number; online: number; avgLatencyMs: number };
+  ispHealthSummary?: { ispCount: number; blockedCount: number; degradedCount: number };
+  onNavigate?: (to: string) => void;
   onStopXray: () => void;
   onRestartXray: () => void;
   onRestartPanel: () => Promise<void>;
@@ -65,6 +68,9 @@ export default function OverviewActionBar({
   onOpenUpdates,
   routerOSStatus,
   containerStatus,
+  nodesSummary,
+  ispHealthSummary,
+  onNavigate,
   onStopXray,
   onRestartXray,
   onRestartPanel,
@@ -221,6 +227,50 @@ export default function OverviewActionBar({
             <span>{t('pages.index.updateAvailableBadge')}</span>
           </button>
         </Tooltip>
+      )}
+      {status.amneziawg.configured && (
+        <Tag color={status.amneziawg.running ? 'success' : 'warning'}>
+          {`AmneziaWG · ${t(
+            status.amneziawg.running
+              ? 'pages.index.xrayStatusRunning'
+              : 'pages.index.xrayStatusStop',
+          )}`}
+        </Tag>
+      )}
+      {nodesSummary && nodesSummary.total > 0 && (
+        <Tag
+          color={nodesSummary.online === nodesSummary.total ? 'success' : 'warning'}
+          style={{ cursor: onNavigate ? 'pointer' : undefined }}
+          onClick={onNavigate ? () => onNavigate('/nodes') : undefined}
+        >
+          {t('pages.index.nodesSummaryBadge', {
+            online: nodesSummary.online,
+            total: nodesSummary.total,
+          })}
+          {nodesSummary.avgLatencyMs > 0 ? (
+            <span dir="ltr" style={{ unicodeBidi: 'isolate', marginInlineStart: 4 }}>
+              {`· ${nodesSummary.avgLatencyMs} ms`}
+            </span>
+          ) : null}
+        </Tag>
+      )}
+      {ispHealthSummary && ispHealthSummary.ispCount > 0 && (
+        <Tag
+          color={
+            ispHealthSummary.blockedCount > 0
+              ? 'error'
+              : ispHealthSummary.degradedCount > 0
+                ? 'warning'
+                : 'blue'
+          }
+          style={{ cursor: onNavigate ? 'pointer' : undefined }}
+          onClick={onNavigate ? () => onNavigate('/isp-health') : undefined}
+        >
+          {t('pages.index.ispHealthSummaryBadge', {
+            isps: ispHealthSummary.ispCount,
+            blocked: ispHealthSummary.blockedCount,
+          })}
+        </Tag>
       )}
       <Tooltip
         title={t(

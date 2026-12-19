@@ -129,8 +129,8 @@ export default function SystemStrip({
           </div>
           <div className="ov-strip-split" style={{ flexWrap: 'wrap' }}>
             <div>
-              <div className="ov-strip-sub">Xray {t('pages.index.uptime')}</div>
-              <div className="ov-strip-value">
+              <div className="ov-strip-sub">{t('pages.index.panelUptime')}</div>
+              <div className="ov-strip-value" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
                 {TimeFormatter.formatSecond(status.appStats.uptime)}
               </div>
               {!hasRouterosUptime && status.metricAvailable('uptime') && (

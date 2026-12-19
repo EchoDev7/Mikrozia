@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/echodev7/mikrozia/v3/internal/database/model"
 )
 
 func TestInjectCustomThemeFeedbackWidget(t *testing.T) {
@@ -76,5 +78,17 @@ func TestSortSubConfigEntriesPreservesIspHealthOrder(t *testing.T) {
 	}
 	if legacy[1].id != 1 || legacy[2].id != 16 || legacy[3].id != 17 {
 		t.Fatalf("legacy endpoint ids = [%d,%d,%d], want [1,16,17]", legacy[1].id, legacy[2].id, legacy[3].id)
+	}
+}
+
+func TestGenRemarkBestBadgeSuffixPreservesLeadingFlag(t *testing.T) {
+	svc := &SubService{
+		ispBestBadge:  true,
+		ispBestRemark: "🇸🇪 Hysteria2-UDP-443",
+	}
+	ib := &model.Inbound{Remark: "🇸🇪 Hysteria2-UDP-443"}
+	got := svc.genRemark(ib, "", "", "")
+	if got != "🇸🇪 Hysteria2-UDP-443 ⭐" {
+		t.Fatalf("genRemark = %q, want %q", got, "🇸🇪 Hysteria2-UDP-443 ⭐")
 	}
 }
