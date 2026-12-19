@@ -127,7 +127,7 @@ describe('Dashboard RAM card RouterOS & Container RAM wiring', () => {
     });
 
     const { container } = renderIndex();
-    expect(await screen.findByText('0 B / 1.00 GB')).toBeInTheDocument();
+    expect(await screen.findByText(/0 B \/ 1\.00 GB/)).toBeInTheDocument();
 
     const ramCard = container.querySelectorAll('.ov-vitals > *')[1];
     expect(ramCard.textContent).toContain('0.0');
@@ -176,7 +176,7 @@ describe('Dashboard RAM card RouterOS & Container RAM wiring', () => {
     });
 
     const { container } = renderIndex();
-    expect(await screen.findByText('512.00 MB / 2.00 GB')).toBeInTheDocument();
+    expect(await screen.findByText(/512\.00 MB \/ 2\.00 GB/)).toBeInTheDocument();
 
     let ramCard = container.querySelectorAll('.ov-vitals > *')[1];
     expect(ramCard.textContent).toContain('25.0');
@@ -197,7 +197,7 @@ describe('Dashboard RAM card RouterOS & Container RAM wiring', () => {
       }),
     );
     const unavailContainer = renderIndex();
-    expect(await screen.findByText('512.00 MB / 2.00 GB')).toBeInTheDocument();
+    expect(await screen.findByText(/512\.00 MB \/ 2\.00 GB/)).toBeInTheDocument();
     ramCard = unavailContainer.container.querySelectorAll('.ov-vitals > *')[1];
     expect(ramCard.querySelector('.ov-tile-sub-val')?.textContent).toBe('—');
     expect(ramCard.textContent).not.toContain('7.45 GB');

@@ -116,7 +116,7 @@ describe('Dashboard CPU card RouterOS wiring', () => {
     });
 
     const { container } = renderIndex();
-    expect(await screen.findByText('4 logical CPUs · 2.40 GHz')).toBeInTheDocument();
+    expect(await screen.findByText(/4 logical CPUs · \u2066?2\.40 GHz\u2069?/)).toBeInTheDocument();
 
     const cpuCard = container.querySelectorAll('.ov-vitals > *')[0];
     expect(cpuCard.textContent).toContain('0.0');
@@ -274,7 +274,7 @@ describe('Dashboard CPU card RouterOS wiring', () => {
     expect(children.indexOf('ov-tile-sub')).toBeGreaterThan(children.indexOf('ov-tile-value'));
     expect(children.indexOf('ov-tile-sub')).toBeLessThan(children.indexOf('ov-tile-detail'));
     expect(cpuCard.textContent).toContain('14.0%');
-    expect(cpuCard.textContent).toContain('4 logical CPUs · 2.40 GHz');
+    expect(cpuCard.textContent).toMatch(/4 logical CPUs · \u2066?2\.40 GHz\u2069?/);
 
     // Container scope + nonzero CPU -> 1.3%
     cleanup();
