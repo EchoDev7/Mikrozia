@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.21.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.21.2-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.21.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.21.2-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.2-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **Last reconciled date:** `2026-12-19`
-- **Active workstream:** Released **`v2.21.1-mikrozia`** — **Hiddify/Clash Xray Compatibility & Overview Polish**: removed incompatible `smux` (`h2mux` / `sp.mux.sing-box.arpa`) injection from Clash/Mihomo ISP profiles in `internal/sub/isp_profiles.go` (fixing `EOF` errors in Hiddify/sing-box on Xray-core servers while keeping `XMUX` for Xray XHTTP/JSON and `client-fingerprint: chrome` for Clash), wired `amneziawg` into `StatusSchema` (`frontend/src/schemas/status.ts`) and `totalIsps`/`blockedPaths`/`degradedPaths` in `IndexPage.tsx` so both `AmneziaWG` and `ISP Health` status tags render in `OverviewActionBar`, and polished Persian RTL bidi isolation across CPU cores/freq, CPU/RAM footer `%`, Nodes latency dot, and `Sparkline` Y-axis/tooltip units.
+- **Active workstream:** Released **`v2.21.2-mikrozia`** — **Hiddify / Clash Xray Compatibility Hardening**: explicitly emits `smux: { enabled: false }` on Xray-backed Clash proxies (`vless`, `vmess`, `trojan`) in `internal/sub/clash_service.go` so Hiddify/Mihomo clients with global Multiplex enabled never send unsupported `sp.mux.sing-box.arpa` requests to Xray-core, and converts Xray WebSocket `?ed=<bytes>` early-data query parameters into standard Clash `ws-opts` fields (`path`, `max-early-data`, `early-data-header-name: Sec-WebSocket-Protocol`) while preserving `XHTTP` for Hiddify v5 (`hiddify-core`).
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

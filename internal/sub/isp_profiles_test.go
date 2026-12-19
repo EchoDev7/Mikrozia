@@ -172,3 +172,50 @@ func TestApplyIspProfileToLinkAndClashAndOfflineNodes(t *testing.T) {
 		t.Fatalf("expected safety guard to keep at least 1 inbound")
 	}
 }
+
+func TestSplitWSPathEarlyData(t *testing.T) {
+	cases := []struct {
+		in       string
+		wantPath string
+		wantED   int
+	}{
+		{"/api/v2/stream?ed=2048", "/api/v2/stream", 2048},
+		{"/ws?foo=bar&ed=2560", "/ws?foo=bar", 2560},
+		{"/ws", "/ws", 0},
+		{"/?ed=2048", "/", 2048},
+		{"/ws?ed=invalid", "/ws?ed=invalid", 0},
+	}
+	for _, tc := range cases {
+		gotPath, gotED := splitWSPathEarlyData(tc.in)
+		if gotPath != tc.wantPath || gotED != tc.wantED {
+			t.Fatalf("splitWSPathEarlyData(%q) = (%q, %d), want (%q, %d)", tc.in, gotPath, gotED, tc.wantPath, tc.wantED)
+		}
+	}
+}
+
+func TestSubClash_ExplicitSmuxDisabledAndWSEarlyData(t *testing.T) {
+	svc := &SubClashService{}
+	proxy := map[string]any{"type": "vless"}
+	stream := map[string]any{
+		"wsSettings": map[string]any{
+			"path": "/api/v2/stream?ed=2048",
+			"host": "example.com",
+		},
+	}
+	if !svc.applyTransport(proxy, "ws", stream) {
+		t.Fatalf("applyTransport(ws) returned false")
+	}
+	wsOpts, ok := proxy["ws-opts"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing ws-opts: %+v", proxy)
+	}
+	if wsOpts["path"] != "/api/v2/stream" {
+		t.Fatalf("ws-opts.path = %v, want /api/v2/stream", wsOpts["path"])
+	}
+	if wsOpts["max-early-data"] != 2048 {
+		t.Fatalf("ws-opts.max-early-data = %v, want 2048", wsOpts["max-early-data"])
+	}
+	if wsOpts["early-data-header-name"] != "Sec-WebSocket-Protocol" {
+		t.Fatalf("ws-opts.early-data-header-name = %v, want Sec-WebSocket-Protocol", wsOpts["early-data-header-name"])
+	}
+}

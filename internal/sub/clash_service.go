@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -591,6 +592,13 @@ func (s *SubClashService) buildProxy(subReq *SubService, inbound *model.Inbound,
 	security, _ := stream["security"].(string)
 	if !s.applySecurity(proxy, security, stream) {
 		return nil
+	}
+
+	// Xray-core does not support sing-box/Mihomo smux (sp.mux.sing-box.arpa).
+	// Explicitly disabling smux in Clash YAML prevents Hiddify/Mihomo clients
+	// with global Multiplex enabled from wrapping Xray proxies in sing-mux.
+	if pType, _ := proxy["type"].(string); pType == "vless" || pType == "vmess" || pType == "trojan" {
+		proxy["smux"] = map[string]any{"enabled": false}
 	}
 
 	return proxy
@@ -1267,8 +1275,15 @@ func (s *SubClashService) applyTransport(proxy map[string]any, network string, s
 		ws, _ := stream["wsSettings"].(map[string]any)
 		wsOpts := map[string]any{}
 		if ws != nil {
-			if path, ok := ws["path"].(string); ok && path != "" {
-				wsOpts["path"] = path
+			if rawPath, ok := ws["path"].(string); ok && rawPath != "" {
+				cleanPath, maxED := splitWSPathEarlyData(rawPath)
+				if cleanPath != "" {
+					wsOpts["path"] = cleanPath
+				}
+				if maxED > 0 {
+					wsOpts["max-early-data"] = maxED
+					wsOpts["early-data-header-name"] = "Sec-WebSocket-Protocol"
+				}
 			}
 			host := ""
 			if v, ok := ws["host"].(string); ok && v != "" {
@@ -1330,6 +1345,32 @@ func (s *SubClashService) applyTransport(proxy map[string]any, network string, s
 	default:
 		return false
 	}
+}
+
+// splitWSPathEarlyData extracts Xray's ?ed=<bytes> WebSocket early-data query
+// parameter into separate Mihomo/Clash ws-opts fields (max-early-data +
+// early-data-header-name) so sing-box/Hiddify and Mihomo upgrade cleanly.
+func splitWSPathEarlyData(rawPath string) (string, int) {
+	parsed, err := url.Parse(rawPath)
+	if err != nil {
+		return rawPath, 0
+	}
+	q := parsed.Query()
+	edStr := strings.TrimSpace(q.Get("ed"))
+	if edStr == "" {
+		return rawPath, 0
+	}
+	edVal, err := strconv.Atoi(edStr)
+	if err != nil || edVal <= 0 {
+		return rawPath, 0
+	}
+	q.Del("ed")
+	parsed.RawQuery = q.Encode()
+	clean := parsed.RequestURI()
+	if clean == "" {
+		clean = "/"
+	}
+	return clean, edVal
 }
 
 // tcpHeaderAcceptsRootPath reports whether the inbound's HTTP header accepts "/"; xray-core
