@@ -533,14 +533,10 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 	db := database.GetDB()
 
 	nodeNameByID := map[int]string{0: "Local"}
-	nodeLatencyByID := map[int]float64{}
 	var nodes []model.Node
 	_ = db.Find(&nodes).Error
 	for _, n := range nodes {
 		nodeNameByID[n.Id] = n.Name
-		if n.LatencyMs > 0 {
-			nodeLatencyByID[n.Id] = float64(n.LatencyMs)
-		}
 	}
 
 	var inbounds []model.Inbound
@@ -630,7 +626,8 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		})
 	}
 
-	// Sort identical to internal/sub/isp_sort.go (latency-weighted rank + diversity #2)
+	// Sort identical to internal/sub/isp_sort.go (Bayesian confidence rank + diversity #2,
+	// without Master->Node RTT penalty that artificially demotes closer European nodes).
 	sort.SliceStable(items, func(i, j int) bool {
 		okI := items[i].Status != string(insight.StatusInsufficient)
 		okJ := items[j].Status != string(insight.StatusInsufficient)
@@ -640,8 +637,8 @@ func (s *IspHealthService) GetSubPreview(asn int, ispName string, hours int) (*I
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankWithLatency(items[i].Score, items[i].Samples, nodeLatencyByID[items[i].NodeId])
-		rJ := insight.EffectiveRankWithLatency(items[j].Score, items[j].Samples, nodeLatencyByID[items[j].NodeId])
+		rI := insight.EffectiveRankScore(items[i].Score, items[i].Samples)
+		rJ := insight.EffectiveRankScore(items[j].Score, items[j].Samples)
 		if rI != rJ {
 			return rI > rJ
 		}
@@ -1376,6 +1373,7 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 				LastSeen:    nd.LastSeen,
 			})
 		}
+		a.devices = dedupeLookupDevices(a.devices)
 		if len(a.apps) == 0 {
 			if app := evStore.LookupClientAppForUser(email, ""); app != "" {
 				a.apps[app] = struct{}{}
@@ -1474,4 +1472,66 @@ func (s *IspHealthService) LookupUserHealth(query string, hours int) (*UserLooku
 	}
 	res.Users = users
 	return res, nil
+}
+
+// dedupeLookupDevices collapses incomplete/ghost device records (e.g. bare
+// "Happ" with empty OS/model, or "Happ · iOS" with empty model) into more
+// specific device records of the same app, preserving the latest LastSeen.
+func dedupeLookupDevices(devices []UserLookupDevice) []UserLookupDevice {
+	if len(devices) <= 1 {
+		return devices
+	}
+	hasDetailedForApp := make(map[string]bool)
+	hasModelForAppOS := make(map[string]bool)
+	for _, d := range devices {
+		app := strings.ToLower(strings.TrimSpace(d.App))
+		osName := strings.ToLower(strings.TrimSpace(d.DeviceOs))
+		modelName := strings.ToLower(strings.TrimSpace(d.DeviceModel))
+		if app == "" {
+			continue
+		}
+		if osName != "" || modelName != "" {
+			hasDetailedForApp[app] = true
+		}
+		if osName != "" && modelName != "" {
+			hasModelForAppOS[app+"|"+osName] = true
+		}
+	}
+
+	merged := make(map[string]UserLookupDevice, len(devices))
+	order := make([]string, 0, len(devices))
+	for _, d := range devices {
+		app := strings.ToLower(strings.TrimSpace(d.App))
+		osName := strings.ToLower(strings.TrimSpace(d.DeviceOs))
+		modelName := strings.ToLower(strings.TrimSpace(d.DeviceModel))
+		// Skip bare incomplete entries when a richer entry exists for the same app/OS.
+		if app != "" && osName == "" && modelName == "" && hasDetailedForApp[app] {
+			continue
+		}
+		if app != "" && osName != "" && modelName == "" && hasModelForAppOS[app+"|"+osName] {
+			continue
+		}
+		key := app + "|" + osName + "|" + modelName
+		if prev, ok := merged[key]; ok {
+			if d.LastSeen > prev.LastSeen {
+				prev.LastSeen = d.LastSeen
+			}
+			if prev.OsVersion == "" && d.OsVersion != "" {
+				prev.OsVersion = d.OsVersion
+			}
+			prev.Blocked = prev.Blocked || d.Blocked
+			merged[key] = prev
+			continue
+		}
+		merged[key] = d
+		order = append(order, key)
+	}
+	out := make([]UserLookupDevice, 0, len(order))
+	for _, k := range order {
+		out = append(out, merged[k])
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].LastSeen > out[j].LastSeen
+	})
+	return out
 }

@@ -1362,6 +1362,8 @@
       "specSecurity": "امنیت",
       "specRemark": "نام اینباند (Remark)",
       "createFromBlueprint": "ساخت اینباند با این مشخصات",
+      "blueprintAlreadyActive": "فعال روی پنل",
+      "cloneFromBlueprint": "ساخت نسخهٔ پشتیبان (کپی)",
       "confirmCreate": "ساخت اینباند",
       "applyPortHint": "اگر این پورت روی نود مقصد اشغال است، یک پورت آزاد وارد کنید. کلیدهای تازه REALITY یا گواهی TLS فعال پنل به‌صورت خودکار تنظیم می‌شوند.",
       "applySuccess": "اینباند {remark} روی پورت {port} با مشخصات پیشنهادی ساخته شد.",

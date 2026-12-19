@@ -250,7 +250,7 @@ export default function IspHealthPage() {
   const [appFilter, setAppFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [hideEmptyCols, setHideEmptyCols] = useState<boolean>(false);
-  const [hideDatacenters, setHideDatacenters] = useState<boolean>(false);
+  const [hideDatacenters, setHideDatacenters] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -507,6 +507,29 @@ export default function IspHealthPage() {
     }
     return true;
   });
+
+  // Compute displayed KPI totals from the currently visible rows & columns so
+  // toggling "Hide Datacenter / VPS" or any filter immediately reflects accurate counts.
+  const displayedSummary = (() => {
+    let healthyPaths = 0;
+    let degradedPaths = 0;
+    let blockedPaths = 0;
+    for (const row of visibleRows) {
+      for (const col of visibleColumns) {
+        const cell = row.cells[col.key];
+        if (!cell) continue;
+        if (cell.status === 'healthy') healthyPaths++;
+        else if (cell.status === 'degraded') degradedPaths++;
+        else if (cell.status === 'blocked') blockedPaths++;
+      }
+    }
+    return {
+      totalIsps: visibleRows.length,
+      healthyPaths,
+      degradedPaths,
+      blockedPaths,
+    };
+  })();
 
   const ispDisplayName = (row: IspHealthRow) =>
     isFa && row.ispLabelFa ? row.ispLabelFa : row.ispName;
@@ -921,24 +944,24 @@ export default function IspHealthPage() {
                   <div className="isp-health-kpis">
                     <div className="isp-kpi-card">
                       <div className="isp-kpi-label">{t('pages.insight.totalIsps')}</div>
-                      <div className="isp-kpi-value">{summary?.totalIsps ?? 0}</div>
+                      <div className="isp-kpi-value">{displayedSummary.totalIsps}</div>
                     </div>
                     <div className="isp-kpi-card">
                       <div className="isp-kpi-label">{t('pages.insight.healthyPaths')}</div>
                       <div className="isp-kpi-value" style={{ color: '#059669' }}>
-                        {summary?.healthyPaths ?? 0}
+                        {displayedSummary.healthyPaths}
                       </div>
                     </div>
                     <div className="isp-kpi-card">
                       <div className="isp-kpi-label">{t('pages.insight.degradedPaths')}</div>
                       <div className="isp-kpi-value" style={{ color: '#d97706' }}>
-                        {summary?.degradedPaths ?? 0}
+                        {displayedSummary.degradedPaths}
                       </div>
                     </div>
                     <div className="isp-kpi-card">
                       <div className="isp-kpi-label">{t('pages.insight.blockedPaths')}</div>
                       <div className="isp-kpi-value" style={{ color: '#dc2626' }}>
-                        {summary?.blockedPaths ?? 0}
+                        {displayedSummary.blockedPaths}
                       </div>
                     </div>
                   </div>

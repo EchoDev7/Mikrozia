@@ -270,3 +270,21 @@ func TestIspHealthService_UserLookupTrendDeltaAndSubSort(t *testing.T) {
 		t.Fatalf("expected MostStable to be Happ (100%% healthy), got %q (%+v)", foundMostStable, matWithApps.AppStats)
 	}
 }
+
+func TestDedupeLookupDevices(t *testing.T) {
+	in := []UserLookupDevice{
+		{App: "Happ", DeviceOs: "", DeviceModel: "", LastSeen: 100},
+		{App: "Happ", DeviceOs: "iOS", DeviceModel: "", LastSeen: 150},
+		{App: "Happ", DeviceOs: "iOS", DeviceModel: "iPhone 13 Pro Max", LastSeen: 200},
+		{App: "Happ", DeviceOs: "macOS", DeviceModel: "MacBook Pro", LastSeen: 180},
+		{App: "Hiddify", DeviceOs: "", DeviceModel: "", LastSeen: 90},
+		{App: "Hiddify", DeviceOs: "iOS", DeviceModel: "iPhone", LastSeen: 210},
+	}
+	got := dedupeLookupDevices(in)
+	if len(got) != 3 {
+		t.Fatalf("expected 3 deduplicated devices (Happ iPhone, Happ MacBook, Hiddify iPhone), got %d: %+v", len(got), got)
+	}
+	if got[0].App != "Hiddify" || got[0].DeviceModel != "iPhone" {
+		t.Fatalf("expected newest device first (Hiddify iPhone), got %+v", got[0])
+	}
+}

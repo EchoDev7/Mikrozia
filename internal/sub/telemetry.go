@@ -127,6 +127,16 @@ func (a *SUBController) subProbe(c *gin.Context) {
 					_ = db.Table("clients").Where("sub_id = ?", subId).Limit(1).Pluck("email", &email).Error
 				}
 				prov := insight.NormalizeProvince(insight.DefaultGeoResolver().Lookup(clientIP).Province)
+				rttMs := 0
+				if rawRtt := strings.TrimSpace(c.Query("rtt")); rawRtt != "" {
+					if v, err := strconv.Atoi(rawRtt); err == nil && v >= 1 && v <= 5000 {
+						rttMs = v
+					}
+				}
+				detail := "Client probe 204 OK"
+				if rttMs > 0 {
+					detail = fmt.Sprintf("Client probe 204 OK (%d ms)", rttMs)
+				}
 				insight.DefaultEventStore().Record(insight.ConnectionEvent{
 					Timestamp:   now,
 					NodeId:      0,
@@ -137,7 +147,7 @@ func (a *SUBController) subProbe(c *gin.Context) {
 					ClientIP:    clientIP,
 					Province:    prov,
 					Signal:      "client_probe",
-					Detail:      "Client probe 204 OK",
+					Detail:      detail,
 				})
 			}
 		}

@@ -62,6 +62,7 @@ type ConfigBlueprint struct {
 	ExpectedScore int           `json:"expectedScore"`
 	Confidence    int           `json:"confidence"`
 	TotalSamples  int           `json:"totalSamples"`
+	AlreadyExists bool          `json:"alreadyExists"`
 	Spec          BlueprintSpec `json:"spec"`
 	ReasonsEn     []string      `json:"reasonsEn"`
 	ReasonsFa     []string      `json:"reasonsFa"`
@@ -411,6 +412,11 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 			})
 		}
 		sort.Slice(out, func(i, j int) bool {
+			rI := insight.EffectiveRankScore(out[i].AvgScore, out[i].Samples)
+			rJ := insight.EffectiveRankScore(out[j].AvgScore, out[j].Samples)
+			if rI != rJ {
+				return rI > rJ
+			}
 			if out[i].AvgScore != out[j].AvgScore {
 				return out[i].AvgScore > out[j].AvgScore
 			}
@@ -443,6 +449,11 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 			return nil
 		}
 		sort.Slice(list, func(i, j int) bool {
+			rI := insight.EffectiveRankScore(list[i].sc.Score, list[i].agg.samples)
+			rJ := insight.EffectiveRankScore(list[j].sc.Score, list[j].agg.samples)
+			if rI != rJ {
+				return rI > rJ
+			}
 			if list[i].sc.Score != list[j].sc.Score {
 				return list[i].sc.Score > list[j].sc.Score
 			}
@@ -515,6 +526,7 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 			ExpectedScore: best.sc.Score,
 			Confidence:    best.sc.Confidence,
 			TotalSamples:  totalSamples,
+			AlreadyExists: spec.SourceInboundId > 0,
 			Spec:          spec,
 			ReasonsEn:     reasonsEn,
 			ReasonsFa:     reasonsFa,

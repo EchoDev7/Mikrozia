@@ -12,6 +12,7 @@ import {
   Modal,
   Progress,
   Select,
+  Space,
   Spin,
   Tag,
   message,
@@ -63,6 +64,7 @@ export interface ConfigBlueprint {
   expectedScore: number;
   confidence: number;
   totalSamples: number;
+  alreadyExists?: boolean;
   spec: BlueprintSpec;
   reasonsEn: string[];
   reasonsFa: string[];
@@ -291,18 +293,27 @@ export default function IspBlueprintsTab({ hours }: IspBlueprintsTabProps) {
                 </div>
               }
               extra={
-                <Tag color="green" style={{ fontWeight: 700, marginInlineEnd: 0 }}>
-                  {bp.expectedScore}/100 ({bp.confidence}%)
-                </Tag>
+                <Space size={6}>
+                  {bp.alreadyExists && (
+                    <Tag color="success" style={{ marginInlineEnd: 0 }}>
+                      {t('pages.insight.blueprintAlreadyActive')}
+                    </Tag>
+                  )}
+                  <Tag color="green" style={{ fontWeight: 700, marginInlineEnd: 0 }} dir="ltr">
+                    {bp.expectedScore}/100 ({bp.confidence}%)
+                  </Tag>
+                </Space>
               }
               actions={[
                 <Button
                   key="apply"
-                  type="primary"
+                  type={bp.alreadyExists ? 'default' : 'primary'}
                   icon={<PlusOutlined aria-hidden />}
                   onClick={() => setApplyDraft({ ...bp.spec })}
                 >
-                  {t('pages.insight.createFromBlueprint')}
+                  {bp.alreadyExists
+                    ? t('pages.insight.cloneFromBlueprint')
+                    : t('pages.insight.createFromBlueprint')}
                 </Button>,
               ]}
             >

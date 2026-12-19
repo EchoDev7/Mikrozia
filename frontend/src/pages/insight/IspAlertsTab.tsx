@@ -207,10 +207,12 @@ export default function IspAlertsTab() {
       key: 'score',
       width: 170,
       render: (score: number, rec) => (
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Progress
             percent={score}
             size="small"
+            showInfo={false}
+            style={{ flex: 1, marginBottom: 0 }}
             strokeColor={
               rec.riskLevel === 'high'
                 ? '#ef4444'
@@ -219,6 +221,17 @@ export default function IspAlertsTab() {
                   : '#10b981'
             }
           />
+          <span
+            dir="ltr"
+            style={{
+              fontWeight: 600,
+              fontSize: 12,
+              whiteSpace: 'nowrap',
+              unicodeBidi: 'isolate',
+            }}
+          >
+            {`${score} / 100`}
+          </span>
         </div>
       ),
     },

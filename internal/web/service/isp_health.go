@@ -1354,20 +1354,6 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		LastCollectedAt:    lastCol,
 	}
 
-	nodeLatencyByID := map[int]float64{}
-	var nodeRows []model.Node
-	if err := db.Select("id, latency_ms").Find(&nodeRows).Error; err == nil {
-		for _, n := range nodeRows {
-			if n.LatencyMs > 0 {
-				nodeLatencyByID[n.Id] = float64(n.LatencyMs)
-			}
-		}
-	}
-	colNodeIDByKey := make(map[string]int, len(columns))
-	for _, c := range columns {
-		colNodeIDByKey[c.Key] = c.NodeId
-	}
-
 	rows := make([]IspHealthRow, 0, len(rowMap))
 	for rowKey, ra := range rowMap {
 		cells := make(map[string]IspHealthCell, len(ra.cells))
@@ -1403,7 +1389,32 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 					AvgRttMs:         avgRtt,
 				})
 				if rSc.Status != insight.StatusInsufficient {
-					scoreDelta = rSc.Score - sc.Score
+					// Compare recent 6h against the non-overlapping earlier window
+					// (when enough prior samples exist) and clamp delta so the implied
+					// baseline (sc.Score - scoreDelta) always stays within [0, 100].
+					baseline := sc.Score
+					prevSamples := ca.samples - ca.rSamples
+					if prevSamples >= 10 {
+						prevSc := insight.ComputeScore(insight.MetricsInput{
+							Samples:          prevSamples,
+							HealthySamples:   max(0, ca.healthy-ca.rHealthy),
+							UnrepliedSamples: max(0, ca.unreplied-ca.rUnreplied),
+							EarlyDropSamples: max(0, ca.earlyDrop-ca.rEarlyDrop),
+							SwitchAwayCount:  max(0, ca.switchAway-ca.rSwitchAway),
+							AvgRttMs:         avgRtt,
+						})
+						if prevSc.Status != insight.StatusInsufficient {
+							baseline = prevSc.Score
+						}
+					}
+					rawDelta := rSc.Score - baseline
+					if sc.Score-rawDelta > 100 {
+						rawDelta = sc.Score - 100
+					}
+					if sc.Score-rawDelta < 0 {
+						rawDelta = sc.Score
+					}
+					scoreDelta = rawDelta
 					hasDelta = true
 				}
 			}
@@ -1440,7 +1451,10 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			}
 
 			if sc.Status != insight.StatusInsufficient {
-				rank := insight.EffectiveRankWithLatency(sc.Score, ca.samples, nodeLatencyByID[colNodeIDByKey[colKey]])
+				// Use real client-side avgRtt (not Master->Node control-plane RTT)
+				// so remote European nodes are never artificially penalized behind
+				// a distant US master node.
+				rank := insight.EffectiveRankWithLatency(sc.Score, ca.samples, avgRtt)
 				hasBytes := ca.bytesTotal > 0
 				better := false
 				switch {
@@ -1625,16 +1639,31 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 		Where("client_hwids.blocked = ? AND client_hwids.user_agent != '' AND client_hwids.last_seen >= ?", false, cutoffMs).
 		Scan(&hwidRows).Error
 	seenHwidKey := make(map[string]bool, len(hwidRows))
+	hwidAppsByEmail := make(map[string]map[string]struct{})
 	for _, hr := range hwidRows {
 		em := strings.ToLower(strings.TrimSpace(hr.Email))
 		app := insight.ParseClientApp(hr.UserAgent)
 		if em == "" || app == "" || hr.HwidHash == "" {
 			continue
 		}
+		if hwidAppsByEmail[em] == nil {
+			hwidAppsByEmail[em] = make(map[string]struct{})
+		}
+		hwidAppsByEmail[em][app] = struct{}{}
 		hk := em + "\x00" + app + "\x00" + hr.HwidHash
 		if !seenHwidKey[hk] {
 			seenHwidKey[hk] = true
 			hwidDevicesByEmailApp[em+"\x00"+app]++
+		}
+	}
+	// For single-app accounts (only 1 active HWID app in the window), safely
+	// attribute unlabelled events of that account to their sole app.
+	singleHwidAppByEmail := make(map[string]string, len(hwidAppsByEmail))
+	for em, appSet := range hwidAppsByEmail {
+		if len(appSet) == 1 {
+			for app := range appSet {
+				singleHwidAppByEmail[em] = app
+			}
 		}
 	}
 
@@ -1651,8 +1680,15 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 	byApp := make(map[string]*appAcc)
 	for _, r := range rows {
 		app := strings.TrimSpace(r.ClientApp)
+		em := strings.ToLower(strings.TrimSpace(r.ClientEmail))
+		if em == "" {
+			em = ipToEmail[strings.TrimSpace(r.ClientIp)]
+		}
 		if app == "" && evStore != nil {
-			app = evStore.LookupClientAppForUser(r.ClientEmail, r.ClientIp)
+			app = evStore.LookupClientAppForUser(em, r.ClientIp)
+		}
+		if app == "" && em != "" {
+			app = singleHwidAppByEmail[em]
 		}
 		if app == "" {
 			continue
@@ -1664,10 +1700,6 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 				emails: make(map[string]struct{}),
 			}
 			byApp[app] = a
-		}
-		em := strings.ToLower(strings.TrimSpace(r.ClientEmail))
-		if em == "" && r.ClientIp != "" {
-			em = ipToEmail[strings.TrimSpace(r.ClientIp)]
 		}
 		if em != "" {
 			a.emails[em] = struct{}{}

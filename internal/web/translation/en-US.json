@@ -1485,6 +1485,8 @@
       "specSecurity": "Security",
       "specRemark": "Inbound Name (Remark)",
       "createFromBlueprint": "Create Inbound from Blueprint",
+      "blueprintAlreadyActive": "Active on Panel",
+      "cloneFromBlueprint": "Clone as Backup Inbound",
       "confirmCreate": "Create Inbound",
       "applyPortHint": "Pick an unused port on the target node if this exact port is already bound. Fresh REALITY keys or the active panel TLS certificate will be configured automatically.",
       "applySuccess": "Created inbound {remark} on port {port} from blueprint.",

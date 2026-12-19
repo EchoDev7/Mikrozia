@@ -120,7 +120,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		}
 	}
 
-	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, int, bool) {
+	scoreForInbound := func(ib *model.Inbound) (insight.ScoreResult, int, float64, bool) {
 		var c *aggCounters
 		if ib.NodeID == nil || *ib.NodeID == 0 {
 			c = byLocalID[ib.Id]
@@ -133,7 +133,7 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			c = byNodeProtoPort[k]
 		}
 		if c == nil || c.samples < ispRecommendMinSamples {
-			return insight.ScoreResult{Status: insight.StatusInsufficient}, 0, false
+			return insight.ScoreResult{Status: insight.StatusInsufficient}, 0, 0, false
 		}
 		avgRtt := 0.0
 		if c.rttCount > 0 {
@@ -147,40 +147,27 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 			SwitchAwayCount:  c.switchAway,
 			AvgRttMs:         avgRtt,
 		})
-		return sc, c.samples, sc.Status != insight.StatusInsufficient
-	}
-
-	nodeLatencyByID := map[int]float64{}
-	var nodeRows []model.Node
-	if err := db.Select("id, latency_ms").Find(&nodeRows).Error; err == nil {
-		for _, n := range nodeRows {
-			if n.LatencyMs > 0 {
-				nodeLatencyByID[n.Id] = float64(n.LatencyMs)
-			}
-		}
-	}
-	inboundLatency := func(ib *model.Inbound) float64 {
-		if ib.NodeID == nil || *ib.NodeID == 0 {
-			return 0
-		}
-		return nodeLatencyByID[*ib.NodeID]
+		return sc, c.samples, avgRtt, sc.Status != insight.StatusInsufficient
 	}
 
 	scores := make(map[int]insight.ScoreResult, len(inbounds))
 	sampleCounts := make(map[int]int, len(inbounds))
+	avgRtts := make(map[int]float64, len(inbounds))
 	hasScore := make(map[int]bool, len(inbounds))
 	s.ispDegraded = false
 	bestRank := -1.0
 	bestRemark := ""
 	for _, ib := range inbounds {
-		if sc, cnt, ok := scoreForInbound(ib); ok {
+		if sc, cnt, avgRtt, ok := scoreForInbound(ib); ok {
 			scores[ib.Id] = sc
 			sampleCounts[ib.Id] = cnt
+			avgRtts[ib.Id] = avgRtt
 			hasScore[ib.Id] = true
 			if sc.Status == insight.StatusBlocked || sc.Status == insight.StatusDegraded {
 				s.ispDegraded = true
 			}
-			rank := insight.EffectiveRankWithLatency(sc.Score, cnt, inboundLatency(ib))
+			// Rank by Bayesian score + real client-side RTT (never Master->Node RTT).
+			rank := insight.EffectiveRankWithLatency(sc.Score, cnt, avgRtt)
 			if sc.Score >= ispRecommendMinScore && rank > bestRank {
 				bestRank = rank
 				remark := strings.TrimSpace(ib.Remark)
@@ -206,8 +193,8 @@ func (s *SubService) applyIspHealthSort(inbounds []*model.Inbound) []*model.Inbo
 		if !okI {
 			return false
 		}
-		rI := insight.EffectiveRankWithLatency(scores[idI].Score, sampleCounts[idI], inboundLatency(inbounds[i]))
-		rJ := insight.EffectiveRankWithLatency(scores[idJ].Score, sampleCounts[idJ], inboundLatency(inbounds[j]))
+		rI := insight.EffectiveRankWithLatency(scores[idI].Score, sampleCounts[idI], avgRtts[idI])
+		rJ := insight.EffectiveRankWithLatency(scores[idJ].Score, sampleCounts[idJ], avgRtts[idJ])
 		if rI != rJ {
 			return rI > rJ
 		}

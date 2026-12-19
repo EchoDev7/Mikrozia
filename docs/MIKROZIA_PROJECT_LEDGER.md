@@ -17,13 +17,13 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v2.21.2-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v2.21.3-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v2.21.2-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.2-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v2.21.3-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v2.21.3-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
-- **Last reconciled date:** `2026-12-19`
-- **Active workstream:** Released **`v2.21.2-mikrozia`** — **Hiddify / Clash Xray Compatibility Hardening**: explicitly emits `smux: { enabled: false }` on Xray-backed Clash proxies (`vless`, `vmess`, `trojan`) in `internal/sub/clash_service.go` so Hiddify/Mihomo clients with global Multiplex enabled never send unsupported `sp.mux.sing-box.arpa` requests to Xray-core, and converts Xray WebSocket `?ed=<bytes>` early-data query parameters into standard Clash `ws-opts` fields (`path`, `max-early-data`, `early-data-header-name: Sec-WebSocket-Protocol`) while preserving `XHTTP` for Hiddify v5 (`hiddify-core`).
+- **Last reconciled date:** `2026-12-20`
+- **Active workstream:** Released **`v2.21.3-mikrozia`** — **ISP Health Forensic Accuracy Overhaul (8 Fixes)**: non-overlapping bounded `scoreDelta` in `isp_health.go` (eliminating mathematically impossible `99% ▼-6`), default-hidden datacenter/VPS rows with live filter-synced summary KPIs in `IspHealthPage.tsx`, removed Master→Node RTT penalty from matrix/preview/sub-sort ranking so closer European remote nodes are never demoted behind distant masters, added `dedupeLookupDevices` in `isp_detail.go` to collapse bare ghost device tuples, Bayesian confidence ranking + `alreadyExists` (`Active on Panel`) badges in `isp_blueprint.go` & `IspBlueprintsTab.tsx`, optional `?rtt=<ms>` capture on `GET /:subid/probe`, single-app HWID fallback attribution in `computeClientAppStats`, and explicit accessible numeric risk score (`N / 100`) in `IspAlertsTab.tsx`.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules
