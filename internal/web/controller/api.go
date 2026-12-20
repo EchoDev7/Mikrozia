@@ -103,6 +103,7 @@ var monitorScopeAllow = map[string]struct{}{
 	"/insight/matrix":                             {},
 	"/insight/blueprints":                         {},
 	"/insight/alerts":                             {},
+	"/smart-dns/status":                           {},
 }
 
 // nodeSyncScopeAllow is the node-sync route/method allowlist relative to
@@ -241,6 +242,9 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	// Mikrozia Insight — ISP × Inbound health matrix & multi-node rollup export
 	NewInsightController(api.Group("/insight"))
+
+	// Mikrozia Smart DNS — embedded DNS cache, AdBlock, Smart DNS rewrites & client activity
+	NewSmartDnsController(api.Group("/smart-dns"))
 
 	// Extra routes
 	api.POST("/backuptotgbot", a.BackuptoTgbot)

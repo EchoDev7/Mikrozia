@@ -1,0 +1,251 @@
+package controller
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/echodev7/mikrozia/v3/internal/web/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// SmartDnsController exposes Mikrozia's native Smart DNS, AdBlock, Optimistic
+// Cache, and RAM-only per-client Domain/App Activity APIs under /panel/api/smart-dns.
+type SmartDnsController struct {
+	BaseController
+	svc *service.SmartDnsService
+}
+
+func NewSmartDnsController(g *gin.RouterGroup) *SmartDnsController {
+	c := &SmartDnsController{
+		svc: service.DefaultSmartDnsService(),
+	}
+	c.initRouter(g)
+	return c
+}
+
+func (a *SmartDnsController) initRouter(g *gin.RouterGroup) {
+	g.GET("/status", a.getStatus)
+	g.GET("/settings", a.getSettings)
+	g.POST("/settings", a.saveSettings)
+	g.POST("/start", a.startEngine)
+	g.POST("/stop", a.stopEngine)
+	g.POST("/restart", a.restartEngine)
+	g.POST("/protection", a.setProtection)
+	g.POST("/cache-clear", a.clearCache)
+	g.POST("/test-upstreams", a.testUpstreams)
+
+	g.GET("/filtering", a.getFiltering)
+	g.POST("/filtering/add-url", a.addBlocklist)
+	g.POST("/filtering/remove-url", a.removeBlocklist)
+	g.POST("/filtering/toggle-url", a.toggleBlocklist)
+	g.POST("/filtering/refresh", a.refreshBlocklists)
+	g.POST("/filtering/rules", a.setCustomRules)
+	g.GET("/filtering/check-host", a.checkHost)
+
+	g.GET("/rewrites", a.getRewrites)
+	g.POST("/rewrites/add", a.addRewrite)
+	g.POST("/rewrites/delete", a.deleteRewrite)
+	g.POST("/rewrites/preset", a.applyPreset)
+
+	g.GET("/querylog", a.getQueryLog)
+	g.POST("/querylog/clear", a.clearQueryLog)
+
+	g.GET("/activity", a.getActivity)
+	g.POST("/activity/clear", a.clearActivity)
+}
+
+func (a *SmartDnsController) getStatus(c *gin.Context) {
+	jsonObj(c, a.svc.GetStatus(c.Request.Context()), nil)
+}
+
+func (a *SmartDnsController) getSettings(c *gin.Context) {
+	jsonObj(c, a.svc.GetSettings(), nil)
+}
+
+func (a *SmartDnsController) saveSettings(c *gin.Context) {
+	var req service.SmartDnsSettings
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	saved, err := a.svc.SaveSettings(req)
+	jsonObj(c, saved, err)
+}
+
+func (a *SmartDnsController) startEngine(c *gin.Context) {
+	st := a.svc.GetSettings()
+	st.Enabled = true
+	_, err := a.svc.SaveSettings(st)
+	jsonMsg(c, "Smart DNS started", err)
+}
+
+func (a *SmartDnsController) stopEngine(c *gin.Context) {
+	st := a.svc.GetSettings()
+	st.Enabled = false
+	_, err := a.svc.SaveSettings(st)
+	jsonMsg(c, "Smart DNS stopped", err)
+}
+
+func (a *SmartDnsController) restartEngine(c *gin.Context) {
+	jsonMsg(c, "Smart DNS restarted", a.svc.Restart())
+}
+
+func (a *SmartDnsController) setProtection(c *gin.Context) {
+	var req struct {
+		Enabled    bool  `json:"enabled"`
+		DurationMs int64 `json:"durationMs"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "Protection updated", a.svc.SetProtection(c.Request.Context(), req.Enabled, req.DurationMs))
+}
+
+func (a *SmartDnsController) clearCache(c *gin.Context) {
+	jsonMsg(c, "DNS cache cleared", a.svc.ClearCache(c.Request.Context()))
+}
+
+func (a *SmartDnsController) testUpstreams(c *gin.Context) {
+	var req struct {
+		Upstreams []string `json:"upstreams"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	res, err := a.svc.TestUpstreams(c.Request.Context(), req.Upstreams)
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) getFiltering(c *gin.Context) {
+	res, err := a.svc.GetFiltering(c.Request.Context())
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) addBlocklist(c *gin.Context) {
+	var req struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "blocklist URL is required")
+		return
+	}
+	jsonMsg(c, "Blocklist added", a.svc.AddBlocklist(c.Request.Context(), req.Name, req.URL))
+}
+
+func (a *SmartDnsController) removeBlocklist(c *gin.Context) {
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "blocklist URL is required")
+		return
+	}
+	jsonMsg(c, "Blocklist removed", a.svc.RemoveBlocklist(c.Request.Context(), req.URL))
+}
+
+func (a *SmartDnsController) toggleBlocklist(c *gin.Context) {
+	var req struct {
+		Name    string `json:"name"`
+		URL     string `json:"url"`
+		Enabled bool   `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "blocklist URL is required")
+		return
+	}
+	jsonMsg(c, "Blocklist updated", a.svc.ToggleBlocklist(c.Request.Context(), req.Name, req.URL, req.Enabled))
+}
+
+func (a *SmartDnsController) refreshBlocklists(c *gin.Context) {
+	jsonMsg(c, "Blocklists refreshed", a.svc.RefreshBlocklists(c.Request.Context()))
+}
+
+func (a *SmartDnsController) setCustomRules(c *gin.Context) {
+	var req struct {
+		Rules []string `json:"rules"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "Custom rules saved", a.svc.SetCustomRules(c.Request.Context(), req.Rules))
+}
+
+func (a *SmartDnsController) checkHost(c *gin.Context) {
+	host := strings.TrimSpace(c.Query("host"))
+	if host == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "host parameter is required")
+		return
+	}
+	res, err := a.svc.CheckHost(c.Request.Context(), host)
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) getRewrites(c *gin.Context) {
+	res, err := a.svc.GetRewrites(c.Request.Context())
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) addRewrite(c *gin.Context) {
+	var req struct {
+		Domain string `json:"domain"`
+		Answer string `json:"answer"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Domain) == "" || strings.TrimSpace(req.Answer) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "domain and answer are required")
+		return
+	}
+	jsonMsg(c, "Rewrite rule added", a.svc.AddRewrite(c.Request.Context(), req.Domain, req.Answer))
+}
+
+func (a *SmartDnsController) deleteRewrite(c *gin.Context) {
+	var req struct {
+		Domain string `json:"domain"`
+		Answer string `json:"answer"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Domain) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "domain is required")
+		return
+	}
+	jsonMsg(c, "Rewrite rule deleted", a.svc.DeleteRewrite(c.Request.Context(), req.Domain, req.Answer))
+}
+
+func (a *SmartDnsController) applyPreset(c *gin.Context) {
+	var req struct {
+		PresetID string `json:"presetId"`
+		TargetIP string `json:"targetIp"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.PresetID) == "" || strings.TrimSpace(req.TargetIP) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "presetId and targetIp are required")
+		return
+	}
+	added, err := a.svc.ApplyPreset(c.Request.Context(), req.PresetID, req.TargetIP)
+	jsonObj(c, map[string]any{"added": added}, err)
+}
+
+func (a *SmartDnsController) getQueryLog(c *gin.Context) {
+	search := c.Query("search")
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	res, err := a.svc.GetQueryLog(c.Request.Context(), search, limit)
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) clearQueryLog(c *gin.Context) {
+	jsonMsg(c, "Query log cleared", a.svc.ClearQueryLog(c.Request.Context()))
+}
+
+func (a *SmartDnsController) getActivity(c *gin.Context) {
+	email := c.Query("email")
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "24"))
+	jsonObj(c, a.svc.GetClientActivity(c.Request.Context(), email, hours), nil)
+}
+
+func (a *SmartDnsController) clearActivity(c *gin.Context) {
+	service.DefaultDomainActivityStore().Clear()
+	jsonMsg(c, "Activity cleared", nil)
+}

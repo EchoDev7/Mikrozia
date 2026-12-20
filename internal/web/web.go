@@ -586,6 +586,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		),
 	)
 	s.cron.Start()
+	go service.DefaultSmartDnsService().StartIfEnabled()
 
 	// Wire the inbound-runtime manager once so InboundService can route
 	// add/update/delete to either the local xray or a remote node panel.
@@ -840,6 +841,7 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 			err2 = err
 		}
 		mtproto.GetManager().StopAll()
+		service.DefaultSmartDnsService().Stop()
 		amneziawgnet.GetManager().StopAll()
 		amneziawgnet.GetOutboundManager().StopAll()
 	}

@@ -84,6 +84,7 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/settings': ['settings', 'config', 'port', 'password', 'ssl', 'telegram'],
   '/xray': ['xray', 'templates', 'balancer', 'dns'],
   '/isp-health': ['isp', 'health', 'insight', 'conntrack', 'blueprint', 'probing', 'matrix'],
+  '/smart-dns': ['dns', 'smart dns', 'adblock', 'cache', 'ps5', 'gaming', 'rewrite', 'activity'],
   '/api-docs': ['api', 'api docs', 'swagger', 'rest api', 'endpoints'],
   '/sponsors': ['sponsors', 'sponsor', 'partners'],
 };

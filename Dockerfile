@@ -24,7 +24,7 @@ RUN test -n "${MTG_VERSION}" && echo "${MTG_VERSION}" | grep -Eq '^v[0-9]+\.[0-9
 
 RUN apk --no-cache add curl unzip tar ca-certificates
 
-COPY DockerInit.sh XRAY_VERSION MTG_VERSION GEO_DATA_SOURCES ACME_SOURCES ./
+COPY DockerInit.sh XRAY_VERSION MTG_VERSION GEO_DATA_SOURCES ACME_SOURCES DNS_ENGINE_SOURCES ./
 COPY scripts/build ./scripts/build
 RUN ./DockerInit.sh "$TARGETARCH" "$TARGETVARIANT" "$XRAY_VERSION" "$MTG_VERSION"
 
@@ -108,8 +108,9 @@ COPY --from=builder /app/x-ui.sh /usr/bin/x-ui
 COPY --from=builder /app/internal/web/translation /app/internal/web/translation
 # Records which pinned Geo release each bundled database came from.
 COPY --from=builder /app/GEO_DATA_SOURCES /app/GEO_DATA_SOURCES
-# Records the pinned ACME client the image ships with.
+# Records the pinned ACME client and DNS engine the image ships with.
 COPY --from=builder /app/ACME_SOURCES /app/ACME_SOURCES
+COPY --from=builder /app/DNS_ENGINE_SOURCES /app/DNS_ENGINE_SOURCES
 
 
 RUN chmod +x \

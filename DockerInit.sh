@@ -76,10 +76,12 @@ case $PLATFORM in
     armv7 | armv6)
         XRAY_BIN="xray-linux-arm32"
         MTG_BIN="mtg-linux-arm"
+        DNS_BIN="mikrozia-dns-linux-arm"
         ;;
     *)
         XRAY_BIN="xray-linux-${PLATFORM}"
         MTG_BIN="mtg-linux-${PLATFORM}"
+        DNS_BIN="mikrozia-dns-linux-${PLATFORM}"
         ;;
 esac
 mkdir -p build/bin
@@ -132,6 +134,46 @@ tar -xzf "${MTG_ARCHIVE}" || { cleanup_mtg_tmp; exit 1; }
 mv -f "${MTG_PKG}/mtg-multi" "${MTG_BIN}" || { cleanup_mtg_tmp; exit 1; }
 cleanup_mtg_tmp
 chmod +x "${MTG_BIN}"
+
+# Bundled Smart DNS engine (AdGuard Home, GPL-3.0) is image build-time content:
+# download only the exact tagged release URL recorded in DNS_ENGINE_SOURCES for
+# this platform and fail closed unless its SHA-256 matches. Disabled by default
+# at runtime (0 MB RAM when OFF) and invoked with --no-check-update.
+DNS_MANIFEST="${SCRIPT_DIR}/DNS_ENGINE_SOURCES"
+DNS_VERIFY_HELPER="${SCRIPT_DIR}/scripts/build/verify-geo-checksum.sh"
+if [ -f "${DNS_MANIFEST}" ] && [ -f "${DNS_VERIFY_HELPER}" ]; then
+    DNS_URL=""
+    DNS_SHA=""
+    while read -r dns_plat dns_url dns_sha dns_extra; do
+        case "${dns_plat}" in
+            '' | '#'*) continue ;;
+        esac
+        if [ "${dns_plat}" = "${PLATFORM}" ]; then
+            if [ -n "${dns_extra}" ] || [ -z "${dns_url}" ] || [ -z "${dns_sha}" ]; then
+                echo "DockerInit: malformed DNS_ENGINE_SOURCES entry for '${dns_plat}'" >&2
+                exit 1
+            fi
+            DNS_URL="${dns_url}"
+            DNS_SHA="${dns_sha}"
+            break
+        fi
+    done < "${DNS_MANIFEST}"
+    if [ -n "${DNS_URL}" ]; then
+        DNS_ARCHIVE="mikrozia-dns-${PLATFORM}.tar.gz"
+        cleanup_dns_tmp() {
+            rm -rf "${DNS_ARCHIVE}" "./AdGuardHome"
+        }
+        dl -o "${DNS_ARCHIVE}" "${DNS_URL}" || { cleanup_dns_tmp; exit 1; }
+        if ! sh "${DNS_VERIFY_HELPER}" "${DNS_ARCHIVE}" "${DNS_SHA}"; then
+            cleanup_dns_tmp
+            exit 1
+        fi
+        tar -xzf "${DNS_ARCHIVE}" ./AdGuardHome/AdGuardHome || { cleanup_dns_tmp; exit 1; }
+        mv -f ./AdGuardHome/AdGuardHome "${DNS_BIN}" || { cleanup_dns_tmp; exit 1; }
+        cleanup_dns_tmp
+        chmod +x "${DNS_BIN}"
+    fi
+fi
 # Bundled Geo data is image build-time content: download only the exact tagged
 # release URLs recorded in GEO_DATA_SOURCES and fail closed unless each
 # artifact matches its recorded SHA-256. No mutable release channel and no

@@ -1,0 +1,7 @@
+# Pinned upstream DNS engine release artifacts (AdGuard Home, GPL-3.0) bundled
+# into the immutable Mikrozia container image as /app/bin/mikrozia-dns-linux-<arch>.
+# Disabled by default at runtime (0 MB RAM when OFF); never self-updated at runtime.
+# Format: <platform> <tagged-release-url> <sha256>
+amd64 https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.2/AdGuardHome_linux_amd64.tar.gz 65272303eebdbf85f12a752e3c6e779c2761aa77f98ee03f9ff20134314fec2c
+arm64 https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.2/AdGuardHome_linux_arm64.tar.gz 811d8c8a0ef66cc2950b98b0becf62d2f065b0306d2d8b5fba4f60c763ea0835
+armv7 https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.2/AdGuardHome_linux_armv7.tar.gz 4b201f55f605b628f0e6a0d212fdafe34bc4fcf1a366fd67820a7c1823e331d2

@@ -1,0 +1,1346 @@
+import { useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  ConfigProvider,
+  Empty,
+  Input,
+  InputNumber,
+  Layout,
+  Popconfirm,
+  Row,
+  Segmented,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  CheckCircleOutlined,
+  ClearOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  EyeOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+  PoweroffOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+  SearchOutlined,
+  SettingOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useTheme } from '@/hooks/useTheme';
+import AppSidebar from '@/layouts/AppSidebar';
+import { HttpUtil } from '@/utils';
+
+const { Text } = Typography;
+
+interface SmartDnsSettings {
+  enabled: boolean;
+  dnsPort: number;
+  bindXrayDns: boolean;
+  upstreams: string[];
+  upstreamMode: 'fastest_addr' | 'parallel' | 'load_balance';
+  cacheSizeMb: number;
+  optimisticCache: boolean;
+  rateLimit: number;
+  allowedClients: string[];
+  activityMonitorEnabled: boolean;
+  queryLogHours: number;
+}
+
+interface SmartDnsStats {
+  numDnsQueries: number;
+  numBlockedFiltering: number;
+  avgProcessingTimeMs: number;
+  blockedPct: number;
+  topQueriedDomains?: Record<string, number>[];
+  topBlockedDomains?: Record<string, number>[];
+  topClients?: Record<string, number>[];
+}
+
+interface SmartDnsStatus {
+  enabled: boolean;
+  running: boolean;
+  binaryAvailable: boolean;
+  engineVersion?: string;
+  dnsPort: number;
+  protectionEnabled: boolean;
+  protectionPauseMs?: number;
+  bindXrayDns: boolean;
+  lastError?: string;
+  stats?: SmartDnsStats;
+  settings: SmartDnsSettings;
+}
+
+interface BlocklistItem {
+  id: number;
+  name: string;
+  url: string;
+  enabled: boolean;
+  rules_count: number;
+}
+
+interface BlocklistPreset {
+  id: string;
+  nameEn: string;
+  nameFa: string;
+  url: string;
+}
+
+interface FilteringData {
+  enabled?: boolean;
+  filters?: BlocklistItem[];
+  user_rules?: string[];
+  presets?: BlocklistPreset[];
+}
+
+interface RewriteRule {
+  domain: string;
+  answer: string;
+}
+
+interface SmartDnsPreset {
+  id: string;
+  nameEn: string;
+  nameFa: string;
+  descEn: string;
+  descFa: string;
+  domains: string[];
+}
+
+interface RewritesData {
+  rules?: RewriteRule[];
+  presets?: SmartDnsPreset[];
+}
+
+interface DomainAppSummary {
+  app: string;
+  category: string;
+  hits: number;
+  blockedHits: number;
+  uniqueClients: number;
+  lastSeen: number;
+  topDomains: string[];
+}
+
+interface DomainHitSummary {
+  domain: string;
+  app: string;
+  category: string;
+  hits: number;
+  blocked: boolean;
+  clients: string[];
+  lastSeen: number;
+}
+
+interface DomainActivityResponse {
+  enabled: boolean;
+  hours: number;
+  totalEvents: number;
+  clients: string[];
+  apps: DomainAppSummary[];
+  domains: DomainHitSummary[];
+}
+
+function flattenTopMap(arr?: Record<string, number>[]): { name: string; count: number }[] {
+  if (!arr || !arr.length) return [];
+  const out: { name: string; count: number }[] = [];
+  for (const item of arr) {
+    for (const [k, v] of Object.entries(item)) {
+      out.push({ name: k, count: v });
+    }
+  }
+  return out.slice(0, 10);
+}
+
+export default function SmartDnsPage() {
+  const { t, i18n } = useTranslation();
+  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const isMobile = useMediaQuery(768);
+  const isFa = i18n.language.startsWith('fa');
+  const queryClient = useQueryClient();
+  const [messageApi, contextHolder] = message.useMessage();
+  const [activeTab, setActiveTab] = useState('overview');
+
+  // Activity filters
+  const [activityClient, setActivityClient] = useState<string>('all');
+  const [activityHours, setActivityHours] = useState<number>(24);
+
+  // Filtering / Rewrites form state
+  const [newListName, setNewListName] = useState('');
+  const [newListUrl, setNewListUrl] = useState('');
+  const [customRulesText, setCustomRulesText] = useState<string | null>(null);
+  const [testHost, setTestHost] = useState('');
+  const [testHostResult, setTestHostResult] = useState<Record<string, unknown> | null>(null);
+  const [rewriteDomain, setRewriteDomain] = useState('');
+  const [rewriteAnswer, setRewriteAnswer] = useState('');
+  const [presetTargetIp, setPresetTargetIp] = useState('');
+
+  // Settings form draft
+  const [draftSettings, setDraftSettings] = useState<SmartDnsSettings | null>(null);
+  const [upstreamTestRes, setUpstreamTestRes] = useState<Record<string, string> | null>(null);
+
+  const statusQuery = useQuery({
+    queryKey: ['smart-dns-status'],
+    queryFn: async () => {
+      const res = await HttpUtil.get<SmartDnsStatus>('/panel/api/smart-dns/status');
+      if (!res.success || !res.obj) throw new Error(res.msg || 'Failed to load Smart DNS status');
+      return res.obj;
+    },
+    refetchInterval: 15000,
+  });
+
+  const filteringQuery = useQuery({
+    queryKey: ['smart-dns-filtering'],
+    enabled: activeTab === 'filtering',
+    queryFn: async () => {
+      const res = await HttpUtil.get<FilteringData>('/panel/api/smart-dns/filtering');
+      return res.obj ?? {};
+    },
+  });
+
+  const rewritesQuery = useQuery({
+    queryKey: ['smart-dns-rewrites'],
+    enabled: activeTab === 'filtering',
+    queryFn: async () => {
+      const res = await HttpUtil.get<RewritesData>('/panel/api/smart-dns/rewrites');
+      return res.obj ?? {};
+    },
+  });
+
+  const activityQuery = useQuery({
+    queryKey: ['smart-dns-activity', activityClient, activityHours],
+    enabled: activeTab === 'activity',
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        email: activityClient === 'all' ? '' : activityClient,
+        hours: String(activityHours),
+      });
+      const res = await HttpUtil.get<DomainActivityResponse>(
+        `/panel/api/smart-dns/activity?${params.toString()}`,
+      );
+      return (
+        res.obj ?? {
+          enabled: false,
+          hours: activityHours,
+          totalEvents: 0,
+          clients: [],
+          apps: [],
+          domains: [],
+        }
+      );
+    },
+  });
+
+  const status = statusQuery.data;
+  const effectiveSettings = draftSettings ?? status?.settings;
+
+  const invalidateAll = () => {
+    void queryClient.invalidateQueries({ queryKey: ['smart-dns-status'] });
+    void queryClient.invalidateQueries({ queryKey: ['smart-dns-filtering'] });
+    void queryClient.invalidateQueries({ queryKey: ['smart-dns-rewrites'] });
+    void queryClient.invalidateQueries({ queryKey: ['smart-dns-activity'] });
+  };
+
+  const toggleEngineMut = useMutation({
+    mutationFn: async (action: 'start' | 'stop' | 'restart') => {
+      const res = await HttpUtil.post(`/panel/api/smart-dns/${action}`, {});
+      if (!res.success) throw new Error(res.msg || 'Operation failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const protectionMut = useMutation({
+    mutationFn: async (payload: { enabled: boolean; durationMs?: number }) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/protection', payload);
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const clearCacheMut = useMutation({
+    mutationFn: async () => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/cache-clear', {});
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.cacheCleared'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const saveSettingsMut = useMutation({
+    mutationFn: async (st: SmartDnsSettings) => {
+      const res = await HttpUtil.post<SmartDnsSettings>('/panel/api/smart-dns/settings', st);
+      if (!res.success) throw new Error(res.msg || 'Failed to save settings');
+      return res.obj;
+    },
+    onSuccess: (saved) => {
+      if (saved) setDraftSettings(saved);
+      messageApi.success(t('pages.smartDns.settingsSaved'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const addBlocklistMut = useMutation({
+    mutationFn: async ({ name, url }: { name: string; url: string }) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/add-url', { name, url });
+      if (!res.success) throw new Error(res.msg || 'Failed to add blocklist');
+    },
+    onSuccess: () => {
+      setNewListName('');
+      setNewListUrl('');
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const removeBlocklistMut = useMutation({
+    mutationFn: async (url: string) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/remove-url', { url });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const toggleBlocklistMut = useMutation({
+    mutationFn: async (item: BlocklistItem) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/toggle-url', {
+        name: item.name,
+        url: item.url,
+        enabled: !item.enabled,
+      });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: invalidateAll,
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const saveRulesMut = useMutation({
+    mutationFn: async (rules: string[]) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/rules', { rules });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const addRewriteMut = useMutation({
+    mutationFn: async ({ domain, answer }: { domain: string; answer: string }) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/rewrites/add', { domain, answer });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      setRewriteDomain('');
+      setRewriteAnswer('');
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const deleteRewriteMut = useMutation({
+    mutationFn: async (rule: RewriteRule) => {
+      const res = await HttpUtil.post('/panel/api/smart-dns/rewrites/delete', rule);
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: invalidateAll,
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const applyPresetMut = useMutation({
+    mutationFn: async ({ presetId, targetIp }: { presetId: string; targetIp: string }) => {
+      const res = await HttpUtil.post<{ added: number }>('/panel/api/smart-dns/rewrites/preset', {
+        presetId,
+        targetIp,
+      });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+      return res.obj?.added ?? 0;
+    },
+    onSuccess: (added) => {
+      messageApi.success(t('pages.smartDns.presetApplied', { count: added }));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const handleQuickBlockDomain = async (domain: string) => {
+    const existing = filteringQuery.data?.user_rules ?? [];
+    const rule = `||${domain}^`;
+    if (existing.includes(rule)) {
+      messageApi.info(t('pages.smartDns.alreadyBlocked'));
+      return;
+    }
+    await saveRulesMut.mutateAsync([...existing, rule]);
+  };
+
+  const handleCheckHost = async () => {
+    if (!testHost.trim()) return;
+    const res = await HttpUtil.get<Record<string, unknown>>(
+      `/panel/api/smart-dns/filtering/check-host?host=${encodeURIComponent(testHost.trim())}`,
+    );
+    if (res.success && res.obj) {
+      setTestHostResult(res.obj);
+    } else {
+      messageApi.error(res.msg || 'Check failed');
+    }
+  };
+
+  const handleTestUpstreams = async () => {
+    const ups = effectiveSettings?.upstreams ?? [];
+    const res = await HttpUtil.post<Record<string, string>>('/panel/api/smart-dns/test-upstreams', {
+      upstreams: ups,
+    });
+    if (res.success && res.obj) {
+      setUpstreamTestRes(res.obj);
+    } else {
+      messageApi.error(res.msg || 'Upstream test failed');
+    }
+  };
+
+  const topQueried = useMemo(
+    () => flattenTopMap(status?.stats?.topQueriedDomains),
+    [status?.stats?.topQueriedDomains],
+  );
+  const topBlocked = useMemo(
+    () => flattenTopMap(status?.stats?.topBlockedDomains),
+    [status?.stats?.topBlockedDomains],
+  );
+
+  const activityCols: ColumnsType<DomainHitSummary> = [
+    {
+      title: t('pages.smartDns.colDomain'),
+      dataIndex: 'domain',
+      key: 'domain',
+      render: (d: string) => <Text code>{d}</Text>,
+    },
+    {
+      title: t('pages.smartDns.colApp'),
+      dataIndex: 'app',
+      key: 'app',
+      render: (app: string) => <Tag color="blue">{app}</Tag>,
+    },
+    {
+      title: t('pages.smartDns.colClients'),
+      dataIndex: 'clients',
+      key: 'clients',
+      render: (clients: string[]) => (
+        <Space size={4} wrap>
+          {clients.slice(0, 4).map((c) => (
+            <Tag key={c}>{c}</Tag>
+          ))}
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.smartDns.colHits'),
+      dataIndex: 'hits',
+      key: 'hits',
+      width: 90,
+    },
+    {
+      title: t('pages.smartDns.colAction'),
+      key: 'action',
+      width: 110,
+      render: (_, rec) =>
+        rec.blocked ? (
+          <Tag color="red">{t('pages.smartDns.blockedBadge')}</Tag>
+        ) : (
+          <Button
+            size="small"
+            danger
+            disabled={!status?.running}
+            onClick={() => void handleQuickBlockDomain(rec.domain)}
+          >
+            {t('pages.smartDns.blockBtn')}
+          </Button>
+        ),
+    },
+  ];
+
+  const mikrotikLanCmd = `/ip/dns/set servers=<CONTAINER_IP> allow-remote-requests=yes`;
+
+  return (
+    <ConfigProvider theme={antdThemeConfig}>
+      {contextHolder}
+      <Layout
+        hasSider
+        style={{ minHeight: '100vh' }}
+        className={isDark ? (isUltra ? 'dark ultra' : 'dark') : ''}
+      >
+        <AppSidebar />
+        <Layout>
+          <Layout.Content style={{ padding: isMobile ? 12 : 24 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <Space align="center" size={10}>
+                    <SafetyCertificateOutlined
+                      aria-hidden
+                      style={{ fontSize: 22, color: '#10b981' }}
+                    />
+                    <Typography.Title level={4} style={{ margin: 0 }}>
+                      {t('pages.smartDns.title')}
+                    </Typography.Title>
+                    {status?.running ? (
+                      <Tag color="green" icon={<CheckCircleOutlined aria-hidden />}>
+                        {t('pages.smartDns.statusRunning')} · :{status.dnsPort}
+                      </Tag>
+                    ) : (
+                      <Tag color="default">{t('pages.smartDns.statusStopped')}</Tag>
+                    )}
+                    {status?.bindXrayDns && status?.running && (
+                      <Tag color="geekblue">{t('pages.smartDns.xrayConnectedBadge')}</Tag>
+                    )}
+                  </Space>
+                  <div style={{ opacity: 0.72, fontSize: 13, marginTop: 4 }}>
+                    {t('pages.smartDns.subtitle')}
+                  </div>
+                </div>
+
+                <Space wrap>
+                  {status?.running ? (
+                    <>
+                      <Button
+                        icon={<ClearOutlined aria-hidden />}
+                        loading={clearCacheMut.isPending}
+                        onClick={() => clearCacheMut.mutate()}
+                      >
+                        {t('pages.smartDns.clearCache')}
+                      </Button>
+                      {status.protectionEnabled ? (
+                        <Button
+                          icon={<PauseCircleOutlined aria-hidden />}
+                          loading={protectionMut.isPending}
+                          onClick={() =>
+                            protectionMut.mutate({ enabled: false, durationMs: 15 * 60000 })
+                          }
+                        >
+                          {t('pages.smartDns.pause15m')}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="primary"
+                          icon={<PlayCircleOutlined aria-hidden />}
+                          loading={protectionMut.isPending}
+                          onClick={() => protectionMut.mutate({ enabled: true })}
+                        >
+                          {t('pages.smartDns.resumeProtection')}
+                        </Button>
+                      )}
+                      <Button
+                        icon={<ReloadOutlined aria-hidden />}
+                        loading={toggleEngineMut.isPending}
+                        onClick={() => toggleEngineMut.mutate('restart')}
+                      >
+                        {t('pages.smartDns.restart')}
+                      </Button>
+                      <Button
+                        danger
+                        icon={<PoweroffOutlined aria-hidden />}
+                        loading={toggleEngineMut.isPending}
+                        onClick={() => toggleEngineMut.mutate('stop')}
+                      >
+                        {t('pages.smartDns.stop')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type="primary"
+                      icon={<PlayCircleOutlined aria-hidden />}
+                      disabled={!status?.binaryAvailable}
+                      loading={toggleEngineMut.isPending}
+                      onClick={() => toggleEngineMut.mutate('start')}
+                    >
+                      {t('pages.smartDns.enableAndStart')}
+                    </Button>
+                  )}
+                </Space>
+              </div>
+
+              {status && !status.binaryAvailable && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message={t('pages.smartDns.binaryMissingTitle')}
+                  description={t('pages.smartDns.binaryMissingDesc')}
+                />
+              )}
+
+              {status?.lastError && !status.running && status.binaryAvailable && (
+                <Alert type="warning" showIcon message={status.lastError} />
+              )}
+
+              <Tabs
+                activeKey={activeTab}
+                onChange={setActiveTab}
+                items={[
+                  {
+                    key: 'overview',
+                    label: (
+                      <span>
+                        <ThunderboltOutlined aria-hidden /> {t('pages.smartDns.tabOverview')}
+                      </span>
+                    ),
+                    children: (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <Row gutter={[12, 12]}>
+                          <Col xs={12} md={6}>
+                            <Card size="small">
+                              <div style={{ opacity: 0.65, fontSize: 12 }}>
+                                {t('pages.smartDns.kpiQueries')}
+                              </div>
+                              <div style={{ fontSize: 24, fontWeight: 700 }}>
+                                {(status?.stats?.numDnsQueries ?? 0).toLocaleString()}
+                              </div>
+                            </Card>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Card size="small">
+                              <div style={{ opacity: 0.65, fontSize: 12 }}>
+                                {t('pages.smartDns.kpiBlocked')}
+                              </div>
+                              <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
+                                {(status?.stats?.numBlockedFiltering ?? 0).toLocaleString()}{' '}
+                                <span style={{ fontSize: 13, opacity: 0.75 }}>
+                                  ({(status?.stats?.blockedPct ?? 0).toFixed(1)}%)
+                                </span>
+                              </div>
+                            </Card>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Card size="small">
+                              <div style={{ opacity: 0.65, fontSize: 12 }}>
+                                {t('pages.smartDns.kpiAvgSpeed')}
+                              </div>
+                              <div
+                                style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}
+                                dir="ltr"
+                              >
+                                {(status?.stats?.avgProcessingTimeMs ?? 0).toFixed(1)} ms
+                              </div>
+                            </Card>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Card size="small">
+                              <div style={{ opacity: 0.65, fontSize: 12 }}>
+                                {t('pages.smartDns.kpiCache')}
+                              </div>
+                              <div style={{ fontSize: 20, fontWeight: 700 }}>
+                                {status?.settings.cacheSizeMb ?? 4} MB{' '}
+                                {status?.settings.optimisticCache && (
+                                  <Tag color="green" style={{ marginInlineStart: 4 }}>
+                                    {t('pages.smartDns.optimisticBadge')}
+                                  </Tag>
+                                )}
+                              </div>
+                            </Card>
+                          </Col>
+                        </Row>
+
+                        <Row gutter={[12, 12]}>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.topQueried')}>
+                              <Table
+                                size="small"
+                                rowKey="name"
+                                pagination={false}
+                                dataSource={topQueried}
+                                locale={{
+                                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                                }}
+                                columns={[
+                                  {
+                                    title: t('pages.smartDns.colDomain'),
+                                    dataIndex: 'name',
+                                    render: (v: string) => <Text code>{v}</Text>,
+                                  },
+                                  {
+                                    title: t('pages.smartDns.colHits'),
+                                    dataIndex: 'count',
+                                    width: 90,
+                                  },
+                                ]}
+                              />
+                            </Card>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.topBlocked')}>
+                              <Table
+                                size="small"
+                                rowKey="name"
+                                pagination={false}
+                                dataSource={topBlocked}
+                                locale={{
+                                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                                }}
+                                columns={[
+                                  {
+                                    title: t('pages.smartDns.colDomain'),
+                                    dataIndex: 'name',
+                                    render: (v: string) => <Text code>{v}</Text>,
+                                  },
+                                  {
+                                    title: t('pages.smartDns.colHits'),
+                                    dataIndex: 'count',
+                                    width: 90,
+                                  },
+                                ]}
+                              />
+                            </Card>
+                          </Col>
+                        </Row>
+
+                        <Card size="small" title={t('pages.smartDns.mikrotikLanTitle')}>
+                          <Space direction="vertical" style={{ width: '100%' }}>
+                            <Text type="secondary">{t('pages.smartDns.mikrotikLanDesc')}</Text>
+                            <Space wrap>
+                              <Text code dir="ltr">
+                                {mikrotikLanCmd}
+                              </Text>
+                              <Button
+                                size="small"
+                                icon={<CopyOutlined aria-hidden />}
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(mikrotikLanCmd);
+                                  messageApi.success(t('pages.smartDns.copied'));
+                                }}
+                              >
+                                {t('pages.smartDns.copyBtn')}
+                              </Button>
+                            </Space>
+                          </Space>
+                        </Card>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'activity',
+                    label: (
+                      <span>
+                        <EyeOutlined aria-hidden /> {t('pages.smartDns.tabActivity')}
+                      </span>
+                    ),
+                    children: (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <Card size="small">
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 12,
+                            }}
+                          >
+                            <Space wrap>
+                              <Switch
+                                aria-label={t('pages.smartDns.activityToggleLabel')}
+                                checked={effectiveSettings?.activityMonitorEnabled ?? false}
+                                loading={saveSettingsMut.isPending}
+                                onChange={(checked) => {
+                                  if (!effectiveSettings) return;
+                                  saveSettingsMut.mutate({
+                                    ...effectiveSettings,
+                                    activityMonitorEnabled: checked,
+                                  });
+                                }}
+                              />
+                              <Text strong>{t('pages.smartDns.activityToggleLabel')}</Text>
+                              <Tag color="cyan">{t('pages.smartDns.ramOnlyBadge')}</Tag>
+                            </Space>
+
+                            <Space wrap>
+                              <Select
+                                style={{ minWidth: 180 }}
+                                aria-label={t('pages.smartDns.allClients')}
+                                value={activityClient}
+                                onChange={setActivityClient}
+                                options={[
+                                  { label: t('pages.smartDns.allClients'), value: 'all' },
+                                  ...(activityQuery.data?.clients ?? []).map((c) => ({
+                                    label: c,
+                                    value: c,
+                                  })),
+                                ]}
+                              />
+                              <Segmented
+                                value={activityHours}
+                                onChange={(v) => setActivityHours(Number(v))}
+                                options={[
+                                  { label: '1h', value: 1 },
+                                  { label: '6h', value: 6 },
+                                  { label: '24h', value: 24 },
+                                ]}
+                              />
+                              <Button
+                                size="small"
+                                icon={<DeleteOutlined aria-hidden />}
+                                onClick={async () => {
+                                  await HttpUtil.post('/panel/api/smart-dns/activity/clear', {});
+                                  invalidateAll();
+                                }}
+                              >
+                                {t('pages.smartDns.clearActivity')}
+                              </Button>
+                            </Space>
+                          </div>
+                          <div style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
+                            {t('pages.smartDns.activityPrivacyHint')}
+                          </div>
+                        </Card>
+
+                        {(activityQuery.data?.apps?.length ?? 0) > 0 && (
+                          <Card size="small" title={t('pages.smartDns.detectedAppsTitle')}>
+                            <Space size={[8, 8]} wrap>
+                              {activityQuery.data?.apps.map((a) => (
+                                <Tag
+                                  key={a.app}
+                                  color="processing"
+                                  style={{ padding: '4px 10px', fontSize: 13 }}
+                                >
+                                  <strong>{a.app}</strong> · {a.hits} ({a.uniqueClients}{' '}
+                                  {t('pages.smartDns.clientsUnit')})
+                                </Tag>
+                              ))}
+                            </Space>
+                          </Card>
+                        )}
+
+                        <Card size="small" title={t('pages.smartDns.visitedDomainsTitle')}>
+                          <Table<DomainHitSummary>
+                            size="small"
+                            rowKey="domain"
+                            columns={activityCols}
+                            dataSource={activityQuery.data?.domains ?? []}
+                            pagination={{ pageSize: 15, hideOnSinglePage: true }}
+                            locale={{
+                              emptyText: (
+                                <Empty
+                                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                  description={
+                                    effectiveSettings?.activityMonitorEnabled
+                                      ? t('pages.smartDns.activityEmpty')
+                                      : t('pages.smartDns.activityDisabledHint')
+                                  }
+                                />
+                              ),
+                            }}
+                          />
+                        </Card>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'filtering',
+                    label: (
+                      <span>
+                        <SafetyCertificateOutlined aria-hidden /> {t('pages.smartDns.tabFiltering')}
+                      </span>
+                    ),
+                    children: (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <Card
+                          size="small"
+                          title={t('pages.smartDns.blocklistsTitle')}
+                          extra={
+                            <Button
+                              size="small"
+                              icon={<ReloadOutlined aria-hidden />}
+                              disabled={!status?.running}
+                              onClick={async () => {
+                                await HttpUtil.post('/panel/api/smart-dns/filtering/refresh', {});
+                                messageApi.success(t('pages.smartDns.actionSuccess'));
+                                invalidateAll();
+                              }}
+                            >
+                              {t('pages.smartDns.refreshLists')}
+                            </Button>
+                          }
+                        >
+                          <Space direction="vertical" style={{ width: '100%' }} size={12}>
+                            <Space wrap>
+                              {(filteringQuery.data?.presets ?? []).map((p) => (
+                                <Button
+                                  key={p.id}
+                                  size="small"
+                                  icon={<PlusOutlined aria-hidden />}
+                                  disabled={!status?.running}
+                                  onClick={() =>
+                                    addBlocklistMut.mutate({
+                                      name: isFa ? p.nameFa : p.nameEn,
+                                      url: p.url,
+                                    })
+                                  }
+                                >
+                                  {isFa ? p.nameFa : p.nameEn}
+                                </Button>
+                              ))}
+                            </Space>
+                            <Space wrap style={{ width: '100%' }}>
+                              <Input
+                                aria-label={t('pages.smartDns.listNamePlaceholder')}
+                                placeholder={t('pages.smartDns.listNamePlaceholder')}
+                                value={newListName}
+                                onChange={(e) => setNewListName(e.target.value)}
+                                style={{ width: 200 }}
+                              />
+                              <Input
+                                dir="ltr"
+                                aria-label="Blocklist URL"
+                                placeholder="https://small.oisd.nl/"
+                                value={newListUrl}
+                                onChange={(e) => setNewListUrl(e.target.value)}
+                                style={{ width: 320 }}
+                              />
+                              <Button
+                                type="primary"
+                                icon={<PlusOutlined aria-hidden />}
+                                disabled={!status?.running || !newListUrl.trim()}
+                                loading={addBlocklistMut.isPending}
+                                onClick={() =>
+                                  addBlocklistMut.mutate({
+                                    name: newListName || newListUrl,
+                                    url: newListUrl,
+                                  })
+                                }
+                              >
+                                {t('pages.smartDns.addBtn')}
+                              </Button>
+                            </Space>
+                            <Table<BlocklistItem>
+                              size="small"
+                              rowKey="url"
+                              pagination={false}
+                              dataSource={filteringQuery.data?.filters ?? []}
+                              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                              columns={[
+                                { title: t('pages.smartDns.colName'), dataIndex: 'name' },
+                                {
+                                  title: t('pages.smartDns.colRules'),
+                                  dataIndex: 'rules_count',
+                                  width: 110,
+                                  render: (n: number) => (n ?? 0).toLocaleString(),
+                                },
+                                {
+                                  title: t('pages.smartDns.colEnabled'),
+                                  dataIndex: 'enabled',
+                                  width: 90,
+                                  render: (_, rec) => (
+                                    <Switch
+                                      size="small"
+                                      aria-label={rec.name}
+                                      checked={rec.enabled}
+                                      onChange={() => toggleBlocklistMut.mutate(rec)}
+                                    />
+                                  ),
+                                },
+                                {
+                                  title: '',
+                                  key: 'del',
+                                  width: 60,
+                                  render: (_, rec) => (
+                                    <Popconfirm
+                                      title={t('pages.smartDns.confirmDelete')}
+                                      onConfirm={() => removeBlocklistMut.mutate(rec.url)}
+                                    >
+                                      <Button
+                                        size="small"
+                                        danger
+                                        icon={<DeleteOutlined aria-hidden />}
+                                      />
+                                    </Popconfirm>
+                                  ),
+                                },
+                              ]}
+                            />
+                          </Space>
+                        </Card>
+
+                        <Row gutter={[12, 12]}>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.hostTestTitle')}>
+                              <Space.Compact style={{ width: '100%' }}>
+                                <Input
+                                  dir="ltr"
+                                  aria-label={t('pages.smartDns.hostTestTitle')}
+                                  placeholder="ads.google.com"
+                                  value={testHost}
+                                  onChange={(e) => setTestHost(e.target.value)}
+                                  onPressEnter={() => void handleCheckHost()}
+                                />
+                                <Button
+                                  type="primary"
+                                  icon={<SearchOutlined aria-hidden />}
+                                  disabled={!status?.running}
+                                  onClick={() => void handleCheckHost()}
+                                >
+                                  {t('pages.smartDns.checkBtn')}
+                                </Button>
+                              </Space.Compact>
+                              {testHostResult && (
+                                <div style={{ marginTop: 10 }}>
+                                  <Tag
+                                    color={
+                                      String(testHostResult.reason ?? '').startsWith('Filtered')
+                                        ? 'red'
+                                        : 'green'
+                                    }
+                                  >
+                                    {String(testHostResult.reason ?? 'NotFilteredNotFound')}
+                                  </Tag>
+                                  {Boolean(testHostResult.rule) && (
+                                    <Text code style={{ marginInlineStart: 8 }}>
+                                      {String(testHostResult.rule)}
+                                    </Text>
+                                  )}
+                                </div>
+                              )}
+                            </Card>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.customRulesTitle')}>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={4}
+                                aria-label={t('pages.smartDns.customRulesTitle')}
+                                placeholder={'||ads.example.com^\n@@||trusted.example.com^'}
+                                value={
+                                  customRulesText ??
+                                  (filteringQuery.data?.user_rules ?? []).join('\n')
+                                }
+                                onChange={(e) => setCustomRulesText(e.target.value)}
+                              />
+                              <Button
+                                style={{ marginTop: 8 }}
+                                type="primary"
+                                disabled={!status?.running}
+                                loading={saveRulesMut.isPending}
+                                onClick={() => {
+                                  const lines = (
+                                    customRulesText ??
+                                    (filteringQuery.data?.user_rules ?? []).join('\n')
+                                  )
+                                    .split('\n')
+                                    .map((l) => l.trim())
+                                    .filter(Boolean);
+                                  saveRulesMut.mutate(lines);
+                                }}
+                              >
+                                {t('pages.smartDns.saveRulesBtn')}
+                              </Button>
+                            </Card>
+                          </Col>
+                        </Row>
+
+                        <Card size="small" title={t('pages.smartDns.rewritesTitle')}>
+                          <Space direction="vertical" style={{ width: '100%' }} size={12}>
+                            <Space wrap>
+                              <Input
+                                dir="ltr"
+                                aria-label={t('pages.smartDns.presetTargetPlaceholder')}
+                                placeholder={t('pages.smartDns.presetTargetPlaceholder')}
+                                value={presetTargetIp}
+                                onChange={(e) => setPresetTargetIp(e.target.value)}
+                                style={{ width: 220 }}
+                              />
+                              {(rewritesQuery.data?.presets ?? []).map((p) => (
+                                <Button
+                                  key={p.id}
+                                  size="small"
+                                  disabled={!status?.running || !presetTargetIp.trim()}
+                                  loading={applyPresetMut.isPending}
+                                  onClick={() =>
+                                    applyPresetMut.mutate({
+                                      presetId: p.id,
+                                      targetIp: presetTargetIp.trim(),
+                                    })
+                                  }
+                                >
+                                  {isFa ? p.nameFa : p.nameEn}
+                                </Button>
+                              ))}
+                            </Space>
+                            <Space wrap>
+                              <Input
+                                dir="ltr"
+                                aria-label={t('pages.smartDns.colDomain')}
+                                placeholder="*.playstation.net"
+                                value={rewriteDomain}
+                                onChange={(e) => setRewriteDomain(e.target.value)}
+                                style={{ width: 220 }}
+                              />
+                              <Input
+                                dir="ltr"
+                                aria-label={t('pages.smartDns.colAnswer')}
+                                placeholder="1.2.3.4"
+                                value={rewriteAnswer}
+                                onChange={(e) => setRewriteAnswer(e.target.value)}
+                                style={{ width: 180 }}
+                              />
+                              <Button
+                                type="primary"
+                                icon={<PlusOutlined aria-hidden />}
+                                disabled={
+                                  !status?.running || !rewriteDomain.trim() || !rewriteAnswer.trim()
+                                }
+                                loading={addRewriteMut.isPending}
+                                onClick={() =>
+                                  addRewriteMut.mutate({
+                                    domain: rewriteDomain,
+                                    answer: rewriteAnswer,
+                                  })
+                                }
+                              >
+                                {t('pages.smartDns.addRewriteBtn')}
+                              </Button>
+                            </Space>
+                            <Table<RewriteRule>
+                              size="small"
+                              rowKey={(r) => `${r.domain}-${r.answer}`}
+                              pagination={false}
+                              dataSource={rewritesQuery.data?.rules ?? []}
+                              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                              columns={[
+                                {
+                                  title: t('pages.smartDns.colDomain'),
+                                  dataIndex: 'domain',
+                                  render: (v: string) => <Text code>{v}</Text>,
+                                },
+                                {
+                                  title: t('pages.smartDns.colAnswer'),
+                                  dataIndex: 'answer',
+                                  render: (v: string) => <Text code>{v}</Text>,
+                                },
+                                {
+                                  title: '',
+                                  key: 'del',
+                                  width: 60,
+                                  render: (_, rec) => (
+                                    <Button
+                                      size="small"
+                                      danger
+                                      icon={<DeleteOutlined aria-hidden />}
+                                      onClick={() => deleteRewriteMut.mutate(rec)}
+                                    />
+                                  ),
+                                },
+                              ]}
+                            />
+                          </Space>
+                        </Card>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'settings',
+                    label: (
+                      <span>
+                        <SettingOutlined aria-hidden /> {t('pages.smartDns.tabSettings')}
+                      </span>
+                    ),
+                    children: effectiveSettings ? (
+                      <Card size="small">
+                        <Row gutter={[16, 16]}>
+                          <Col xs={24} md={8}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                              {t('pages.smartDns.dnsPortLabel')}
+                            </div>
+                            <InputNumber
+                              min={1}
+                              max={65535}
+                              style={{ width: '100%' }}
+                              aria-label={t('pages.smartDns.dnsPortLabel')}
+                              value={effectiveSettings.dnsPort}
+                              onChange={(v) =>
+                                setDraftSettings({
+                                  ...effectiveSettings,
+                                  dnsPort: Number(v || 5353),
+                                })
+                              }
+                            />
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                              {t('pages.smartDns.cacheSizeLabel')}
+                            </div>
+                            <InputNumber
+                              min={1}
+                              max={64}
+                              addonAfter="MB"
+                              style={{ width: '100%' }}
+                              aria-label={t('pages.smartDns.cacheSizeLabel')}
+                              value={effectiveSettings.cacheSizeMb}
+                              onChange={(v) =>
+                                setDraftSettings({
+                                  ...effectiveSettings,
+                                  cacheSizeMb: Number(v || 4),
+                                })
+                              }
+                            />
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                              {t('pages.smartDns.upstreamModeLabel')}
+                            </div>
+                            <Select
+                              style={{ width: '100%' }}
+                              aria-label={t('pages.smartDns.upstreamModeLabel')}
+                              value={effectiveSettings.upstreamMode}
+                              onChange={(v) =>
+                                setDraftSettings({ ...effectiveSettings, upstreamMode: v })
+                              }
+                              options={[
+                                { label: t('pages.smartDns.modeFastest'), value: 'fastest_addr' },
+                                { label: t('pages.smartDns.modeParallel'), value: 'parallel' },
+                                {
+                                  label: t('pages.smartDns.modeLoadBalance'),
+                                  value: 'load_balance',
+                                },
+                              ]}
+                            />
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Space>
+                              <Switch
+                                aria-label={t('pages.smartDns.optimisticCacheLabel')}
+                                checked={effectiveSettings.optimisticCache}
+                                onChange={(checked) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    optimisticCache: checked,
+                                  })
+                                }
+                              />
+                              <span>{t('pages.smartDns.optimisticCacheLabel')}</span>
+                            </Space>
+                          </Col>
+                          <Col xs={24} md={12}>
+                            <Space>
+                              <Switch
+                                aria-label={t('pages.smartDns.bindXrayDnsLabel')}
+                                checked={effectiveSettings.bindXrayDns}
+                                onChange={(checked) =>
+                                  setDraftSettings({ ...effectiveSettings, bindXrayDns: checked })
+                                }
+                              />
+                              <span>{t('pages.smartDns.bindXrayDnsLabel')}</span>
+                            </Space>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                              {t('pages.smartDns.upstreamsLabel')}
+                            </div>
+                            <Input.TextArea
+                              dir="ltr"
+                              rows={4}
+                              aria-label={t('pages.smartDns.upstreamsLabel')}
+                              value={effectiveSettings.upstreams.join('\n')}
+                              onChange={(e) =>
+                                setDraftSettings({
+                                  ...effectiveSettings,
+                                  upstreams: e.target.value.split('\n'),
+                                })
+                              }
+                            />
+                            <Space style={{ marginTop: 8 }}>
+                              <Button
+                                size="small"
+                                disabled={!status?.running}
+                                onClick={() => void handleTestUpstreams()}
+                              >
+                                {t('pages.smartDns.testUpstreamsBtn')}
+                              </Button>
+                              {upstreamTestRes && (
+                                <Space size={4} wrap>
+                                  {Object.entries(upstreamTestRes).map(([k, v]) => (
+                                    <Tag key={k} color={v === 'OK' ? 'green' : 'red'}>
+                                      {k}: {v}
+                                    </Tag>
+                                  ))}
+                                </Space>
+                              )}
+                            </Space>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                              {t('pages.smartDns.allowedClientsLabel')}
+                            </div>
+                            <Input.TextArea
+                              dir="ltr"
+                              rows={4}
+                              aria-label={t('pages.smartDns.allowedClientsLabel')}
+                              value={effectiveSettings.allowedClients.join('\n')}
+                              onChange={(e) =>
+                                setDraftSettings({
+                                  ...effectiveSettings,
+                                  allowedClients: e.target.value.split('\n'),
+                                })
+                              }
+                            />
+                            <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+                              {t('pages.smartDns.allowedClientsHint')}
+                            </div>
+                          </Col>
+                          <Col xs={24}>
+                            <Button
+                              type="primary"
+                              loading={saveSettingsMut.isPending}
+                              onClick={() => saveSettingsMut.mutate(effectiveSettings)}
+                            >
+                              {t('pages.smartDns.saveSettingsBtn')}
+                            </Button>
+                          </Col>
+                        </Row>
+                      </Card>
+                    ) : null,
+                  },
+                ]}
+              />
+            </div>
+          </Layout.Content>
+        </Layout>
+      </Layout>
+    </ConfigProvider>
+  );
+}

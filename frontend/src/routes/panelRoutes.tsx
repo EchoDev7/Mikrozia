@@ -9,6 +9,7 @@ import {
   GlobalOutlined,
   ImportOutlined,
   RadarChartOutlined,
+  SafetyCertificateOutlined,
   SettingOutlined,
   SwapOutlined,
   TagsOutlined,
@@ -22,6 +23,7 @@ const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
 const IspHealthPage = lazy(() => import('@/pages/insight/IspHealthPage'));
+const SmartDnsPage = lazy(() => import('@/pages/smart-dns/SmartDnsPage'));
 const HostsPage = lazy(() => import('@/pages/hosts/HostsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
@@ -48,6 +50,12 @@ export const PANEL_ROUTES: PanelRoute[] = [
     titleKey: 'menu.ispHealth',
     icon: RadarChartOutlined,
     component: IspHealthPage,
+  },
+  {
+    path: '/smart-dns',
+    titleKey: 'menu.smartDns',
+    icon: SafetyCertificateOutlined,
+    component: SmartDnsPage,
   },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },
   { path: '/outbound', titleKey: 'menu.outbounds', icon: ExportOutlined, component: XrayPage },
