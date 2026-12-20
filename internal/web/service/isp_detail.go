@@ -101,22 +101,7 @@ func ensureEventStorePersistence() {
 		}
 		// Also seed email->app cache once from persisted client_hwids user_agent
 		// records so app names survive container restarts and enrich remote sessions.
-		var hwidApps []struct {
-			Email     string
-			UserAgent string
-		}
-		_ = db.Table("client_hwids").
-			Select("clients.email AS email, client_hwids.user_agent AS user_agent").
-			Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
-			Where("client_hwids.user_agent != ''").
-			Order("client_hwids.last_seen ASC").
-			Limit(2000).
-			Scan(&hwidApps).Error
-		for _, ha := range hwidApps {
-			if em := strings.TrimSpace(ha.Email); em != "" && ha.UserAgent != "" {
-				store.RecordClientApp(em, "", ha.UserAgent)
-			}
-		}
+		seedEventStoreAppsFromHWIDs(db, store)
 		return out
 	})
 	geo.HydrateOnce(func() []insight.GeoInfo {
@@ -142,6 +127,70 @@ func ensureEventStorePersistence() {
 		}
 		return out
 	})
+}
+
+// seedEventStoreAppsFromHWIDs populates EventStore's email->app map from
+// persisted non-blocked client_hwids records so Client App attribution survives
+// both container restarts and full ISP Health history resets.
+func seedEventStoreAppsFromHWIDs(db *gorm.DB, store *insight.EventStore) {
+	if db == nil || store == nil {
+		return
+	}
+	var hwidApps []struct {
+		Email     string
+		UserAgent string
+	}
+	_ = db.Table("client_hwids").
+		Select("clients.email AS email, client_hwids.user_agent AS user_agent").
+		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
+		Where("client_hwids.blocked = ? AND client_hwids.user_agent != ''", false).
+		Order("client_hwids.last_seen ASC").
+		Limit(2000).
+		Scan(&hwidApps).Error
+	for _, ha := range hwidApps {
+		if em := strings.TrimSpace(ha.Email); em != "" && ha.UserAgent != "" {
+			store.RecordClientApp(em, "", ha.UserAgent)
+		}
+	}
+}
+
+// loadSingleHWIDAppByEmail returns email(lower) -> app for accounts that have
+// exactly one active non-blocked HWID client app, providing a safe fallback
+// when in-memory EventStore caches are cold.
+func loadSingleHWIDAppByEmail(db *gorm.DB) map[string]string {
+	out := make(map[string]string)
+	if db == nil {
+		return out
+	}
+	var rows []struct {
+		Email     string
+		UserAgent string
+	}
+	_ = db.Table("client_hwids").
+		Select("clients.email AS email, client_hwids.user_agent AS user_agent").
+		Joins("JOIN clients ON clients.sub_id = client_hwids.sub_id").
+		Where("client_hwids.blocked = ? AND client_hwids.user_agent != ''", false).
+		Scan(&rows).Error
+	appsByEmail := make(map[string]map[string]struct{}, len(rows))
+	for _, r := range rows {
+		em := strings.ToLower(strings.TrimSpace(r.Email))
+		app := insight.ParseClientApp(r.UserAgent)
+		if em == "" || app == "" {
+			continue
+		}
+		if appsByEmail[em] == nil {
+			appsByEmail[em] = make(map[string]struct{}, 2)
+		}
+		appsByEmail[em][app] = struct{}{}
+	}
+	for em, set := range appsByEmail {
+		if len(set) == 1 {
+			for app := range set {
+				out[em] = app
+			}
+		}
+	}
+	return out
 }
 
 // loadVerifiedSubscriberISPs returns the set of ASNs and ISP names that have at
@@ -307,6 +356,39 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 		}
 	}
 	sort.Slice(cellEvents, func(i, j int) bool { return cellEvents[i].Timestamp > cellEvents[j].Timestamp })
+	// Build IP -> Email map (from this cell's events plus recent DB events) and
+	// single-app HWID fallback so Conntrack-only rows and post-reset sessions
+	// display Client App cleanly in the Cell Detail modal.
+	ipToEmail := make(map[string]string, len(cellEvents))
+	for _, ev := range cellEvents {
+		if ip := strings.TrimSpace(ev.ClientIP); ip != "" && strings.TrimSpace(ev.ClientEmail) != "" {
+			if _, exists := ipToEmail[ip]; !exists {
+				ipToEmail[ip] = strings.TrimSpace(ev.ClientEmail)
+			}
+		}
+	}
+	if db != nil {
+		var ipRows []struct {
+			ClientIp    string
+			ClientEmail string
+		}
+		_ = db.Model(&model.IspHealthEvent{}).
+			Select("client_ip, client_email").
+			Where("timestamp >= ? AND client_ip != '' AND client_email != ''", cutoff).
+			Order("timestamp DESC").
+			Limit(1000).
+			Scan(&ipRows).Error
+		for _, ir := range ipRows {
+			ip := strings.TrimSpace(ir.ClientIp)
+			if ip != "" {
+				if _, exists := ipToEmail[ip]; !exists {
+					ipToEmail[ip] = strings.TrimSpace(ir.ClientEmail)
+				}
+			}
+		}
+	}
+	singleHwidAppByEmail := loadSingleHWIDAppByEmail(db)
+
 	geoResolver := insight.DefaultGeoResolver()
 	for i := range cellEvents {
 		if cellEvents[i].Province == "" && cellEvents[i].ClientIP != "" {
@@ -317,9 +399,18 @@ func (s *IspHealthService) GetCellDetail(nodeId, inboundId, asn int, ispName str
 		if cellEvents[i].Province != "" {
 			cellEvents[i].Province = insight.NormalizeProvince(cellEvents[i].Province)
 		}
+		if strings.TrimSpace(cellEvents[i].ClientEmail) == "" && cellEvents[i].ClientIP != "" {
+			if em := ipToEmail[strings.TrimSpace(cellEvents[i].ClientIP)]; em != "" {
+				cellEvents[i].ClientEmail = em
+			}
+		}
 		if cellEvents[i].ClientApp == "" {
 			if app := store.LookupClientAppForUser(cellEvents[i].ClientEmail, cellEvents[i].ClientIP); app != "" {
 				cellEvents[i].ClientApp = app
+			} else if em := strings.ToLower(strings.TrimSpace(cellEvents[i].ClientEmail)); em != "" {
+				if app := singleHwidAppByEmail[em]; app != "" {
+					cellEvents[i].ClientApp = app
+				}
 			}
 		}
 	}
@@ -811,6 +902,7 @@ func (s *IspHealthService) ResetTelemetryWithOptions(inboundId int, localOnly bo
 	}
 	_ = db.Where("1 = 1").Delete(&model.IspHealthEvent{}).Error
 	insight.DefaultEventStore().Clear(0)
+	seedEventStoreAppsFromHWIDs(db, insight.DefaultEventStore())
 	ispHealthSwitchTracker.Reset()
 
 	now := time.Now().Unix()

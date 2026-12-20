@@ -374,3 +374,76 @@ func TestBlueprintsExcludeDatacenterAndAlertsSampleFloor(t *testing.T) {
 		t.Fatalf("expected proven 25-sample AmneziaWG-UDP-2408 alert to fire, got %+v", alertsResp.Alerts)
 	}
 }
+
+func TestCellDetailClientAppAfterResetAndConntrackIPAttribution(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "isp_cell_detail_app.db")
+	if err := database.InitDB(dbPath); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+	db := database.GetDB()
+
+	// Seed a client record + persisted HWID with V2Box User-Agent.
+	if err := db.Create(&model.ClientRecord{
+		Email: "Ali",
+		SubID: "sub-ali-01",
+		UUID:  "11111111-2222-3333-4444-555555555555",
+	}).Error; err != nil {
+		t.Fatalf("create client: %v", err)
+	}
+	if err := db.Create(&model.ClientHwid{
+		SubID:     "sub-ali-01",
+		HwidHash:  "hash-ali-v2box",
+		UserAgent: "V2Box/5.16 (iOS)",
+		LastSeen:  time.Now().UnixMilli(),
+	}).Error; err != nil {
+		t.Fatalf("create hwid: %v", err)
+	}
+
+	svc := &IspHealthService{}
+	// Simulate full Reset History — must re-seed EventStore app cache from client_hwids!
+	if err := svc.ResetTelemetryWithOptions(0, true); err != nil {
+		t.Fatalf("ResetTelemetryWithOptions: %v", err)
+	}
+
+	now := time.Now().Unix()
+	nowHour := (now / 3600) * 3600
+	if err := db.Create(&model.IspHealthBucket{
+		BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 1, InboundRemark: "REALITY-Vision-443",
+		Protocol: "vless", Transport: "tcp", Security: "reality", Port: 443,
+		Asn: 197207, IspName: "MCI (Hamrah-e Aval)", Country: "IR", LineType: "mobile",
+		Samples: 10, HealthySamples: 10, BytesTotal: 10 * 1024 * 1024,
+	}).Error; err != nil {
+		t.Fatalf("create bucket: %v", err)
+	}
+
+	// Record 1 attributed Xray event (email=Ali, ClientApp="") and 1 Conntrack-only
+	// event (email="", ClientApp="", same IP) via EventStore to simulate post-reset traffic.
+	store := insight.DefaultEventStore()
+	store.Record(insight.ConnectionEvent{
+		Timestamp: now - 40, NodeId: 0, NodeName: "Local", InboundId: 1, Port: 443,
+		Protocol: "vless", ASN: 197207, ISPName: "MCI (Hamrah-e Aval)",
+		ClientEmail: "Ali", ClientIP: "5.115.20.30", ClientApp: "", Signal: "healthy",
+	})
+	store.Record(insight.ConnectionEvent{
+		Timestamp: now - 2, NodeId: 0, NodeName: "Local", InboundId: 1, Port: 443,
+		Protocol: "vless", ASN: 197207, ISPName: "MCI (Hamrah-e Aval)",
+		ClientEmail: "", ClientIP: "5.115.20.30", ClientApp: "", Signal: "healthy",
+	})
+
+	detail, err := svc.GetCellDetail(0, 1, 197207, "MCI (Hamrah-e Aval)", 24)
+	if err != nil {
+		t.Fatalf("GetCellDetail: %v", err)
+	}
+	if len(detail.Events) < 2 {
+		t.Fatalf("expected >=2 events in Cell Detail, got %d", len(detail.Events))
+	}
+	for _, ev := range detail.Events {
+		if ev.ClientEmail != "Ali" {
+			t.Fatalf("expected Conntrack/Xray event email to resolve to Ali, got %q (%+v)", ev.ClientEmail, ev)
+		}
+		if ev.ClientApp != "V2Box" {
+			t.Fatalf("expected ClientApp to resolve to V2Box after reset, got %q (%+v)", ev.ClientApp, ev)
+		}
+	}
+}
