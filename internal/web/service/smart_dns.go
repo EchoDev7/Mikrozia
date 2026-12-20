@@ -663,11 +663,13 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 				}
 			}
 		}
+		// Use Xray's "tcp+local://" scheme so DNS queries dial 127.0.0.1:<port>
+		// directly over loopback without entering Xray's router (where geoip:private
+		// -> block would drop plain 127.0.0.1 UDP DNS!). Keep "localhost" as a
+		// safety fallback so VPN internet never breaks if the DNS engine stops.
 		dnsObj["servers"] = []any{
-			map[string]any{
-				"address": "127.0.0.1",
-				"port":    dnsPort,
-			},
+			fmt.Sprintf("tcp+local://127.0.0.1:%d", dnsPort),
+			"localhost",
 		}
 		dnsObj["queryStrategy"] = "UseIP"
 		tpl["dns"] = dnsObj

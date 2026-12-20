@@ -149,8 +149,8 @@ func TestSyncXrayDns_SetsAndRestoresFreedomUseIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetXrayConfigTemplate: %v", err)
 	}
-	if !strings.Contains(got, `"127.0.0.1"`) || !strings.Contains(got, `"domainStrategy": "UseIP"`) {
-		t.Fatalf("expected 127.0.0.1 DNS and freedom domainStrategy UseIP, got:\n%s", got)
+	if !strings.Contains(got, `"tcp+local://127.0.0.1:5353"`) || !strings.Contains(got, `"localhost"`) || !strings.Contains(got, `"domainStrategy": "UseIP"`) {
+		t.Fatalf("expected tcp+local://127.0.0.1:5353 DNS, localhost fallback, and freedom domainStrategy UseIP, got:\n%s", got)
 	}
 
 	if err := svc.syncXrayDns(false, 5353); err != nil {
