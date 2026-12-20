@@ -969,7 +969,9 @@ export default function IspHealthPage() {
                   {hourlyTimeline.length > 0 && (
                     <div className="isp-hourly-bar">
                       <span style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {t('pages.insight.hourlyBarLabel')}
+                        {t('pages.insight.hourlyBarLabel', {
+                          window: hours === 168 ? '7d' : `${hours}h`,
+                        })}
                       </span>
                       <div className="isp-hourly-pills">
                         {hourlyTimeline.slice(-24).map((pt) => {

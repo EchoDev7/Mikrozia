@@ -226,7 +226,7 @@ func (r *Resolver) Lookup(rawIP string) ISPInfo {
 		return ISPInfo{Name: "Unknown", LabelFa: "نامشخص", Country: "ZZ", LineType: "unknown"}
 	}
 	addr = addr.Unmap()
-	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() {
+	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() || isCGNAT4(addr) {
 		return ISPInfo{Name: "Local / Private", LabelFa: "شبکه محلی", Country: "ZZ", LineType: "private"}
 	}
 	if !addr.Is4() {
@@ -300,6 +300,21 @@ func truncateLabel(s string, maxLen int) string {
 	return strings.TrimSpace(s[:maxLen])
 }
 
+// isCGNAT4 reports whether addr falls inside RFC 6598 Shared Address Space
+// (100.64.0.0/10, i.e. 100.64.0.0 – 100.127.255.255).
+func isCGNAT4(addr netip.Addr) bool {
+	if !addr.Is4() {
+		return false
+	}
+	b := addr.As4()
+	return b[0] == 100 && b[1] >= 64 && b[1] <= 127
+}
+
+// GuessLineType infers "mobile", "datacenter", or "fixed" from an ASN/org description.
+func GuessLineType(desc string) string {
+	return guessLineType(desc)
+}
+
 func guessLineType(desc string) string {
 	low := strings.ToLower(desc)
 	switch {
@@ -315,7 +330,18 @@ func guessLineType(desc string) string {
 		strings.Contains(low, "hydra") || strings.Contains(low, "modat") || strings.Contains(low, "hyonix") ||
 		strings.Contains(low, "arbor") || strings.Contains(low, "rethem") || strings.Contains(low, "vultr") ||
 		strings.Contains(low, "contabo") || strings.Contains(low, "alibaba") || strings.Contains(low, "oracle") ||
-		strings.Contains(low, "hosting") || strings.Contains(low, "datacenter") || strings.Contains(low, "cloud"):
+		strings.Contains(low, "hosting") || strings.Contains(low, "datacenter") || strings.Contains(low, "cloud") ||
+		strings.Contains(low, "vps") || strings.Contains(low, "dmzhost") || strings.Contains(low, "expresshost") ||
+		strings.Contains(low, "hostroyale") || strings.Contains(low, "selectel") || strings.Contains(low, "hurricane electric") ||
+		strings.Contains(low, "sharktech") || strings.Contains(low, "m247") || strings.Contains(low, "mevspace") ||
+		strings.Contains(low, "latitude.sh") || strings.Contains(low, "qwarta") || strings.Contains(low, "gsl networks") ||
+		strings.Contains(low, "dedicated") || strings.Contains(low, "colocation") || strings.Contains(low, "leaseweb") ||
+		strings.Contains(low, "choopa") || strings.Contains(low, "quadranet") || strings.Contains(low, "psychz") ||
+		strings.Contains(low, "frantech") || strings.Contains(low, "buyvm") || strings.Contains(low, "racknerd") ||
+		strings.Contains(low, "melbicom") || strings.Contains(low, "aeza") || strings.Contains(low, "stark industries") ||
+		strings.Contains(low, "datacamp") || strings.Contains(low, "cdn77") || strings.Contains(low, "fastly") ||
+		strings.Contains(low, "kamatera") || strings.Contains(low, "upcloud") || strings.Contains(low, "exoscale") ||
+		strings.Contains(low, "server") || strings.Contains(low, "host"):
 		return "datacenter"
 	default:
 		return "fixed"
@@ -459,6 +485,18 @@ var knownASNs = map[int]ISPInfo{
 	212661: {ASN: 212661, Name: "Vodafone Oman", LabelFa: "وودافون عمان (Vodafone)", Country: "OM", LineType: "mobile"},
 	204170: {ASN: 204170, Name: "Awaser Oman", LabelFa: "اواصر عمان (Awaser)", Country: "OM", LineType: "fixed"},
 	213535: {ASN: 213535, Name: "YottaSrc", LabelFa: "YottaSrc", Country: "US", LineType: "datacenter"},
+	9009:   {ASN: 9009, Name: "M247 Europe", LabelFa: "M247 Europe", Country: "RO", LineType: "datacenter"},
+	6939:   {ASN: 6939, Name: "Hurricane Electric", LabelFa: "Hurricane Electric", Country: "US", LineType: "datacenter"},
+	50340:  {ASN: 50340, Name: "Selectel", LabelFa: "Selectel", Country: "RU", LineType: "datacenter"},
+	46844:  {ASN: 46844, Name: "Sharktech", LabelFa: "Sharktech", Country: "US", LineType: "datacenter"},
+	396356: {ASN: 396356, Name: "Latitude.sh", LabelFa: "Latitude.sh", Country: "US", LineType: "datacenter"},
+	201814: {ASN: 201814, Name: "MEVSPACE", LabelFa: "MEVSPACE", Country: "PL", LineType: "datacenter"},
+	48090:  {ASN: 48090, Name: "DMZHOST", LabelFa: "DMZHOST", Country: "NL", LineType: "datacenter"},
+	197574: {ASN: 197574, Name: "ExpressHost", LabelFa: "ExpressHost", Country: "GB", LineType: "datacenter"},
+	197769: {ASN: 197769, Name: "VPS Dedicated", LabelFa: "VPS Dedicated", Country: "NL", LineType: "datacenter"},
+	203020: {ASN: 203020, Name: "HostRoyale", LabelFa: "HostRoyale", Country: "IN", LineType: "datacenter"},
+	50214:  {ASN: 50214, Name: "QWARTA", LabelFa: "QWARTA", Country: "RU", LineType: "datacenter"},
+	137409: {ASN: 137409, Name: "GSL Networks", LabelFa: "GSL Networks", Country: "AU", LineType: "datacenter"},
 	174:    {ASN: 174, Name: "Cogent", LabelFa: "Cogent", Country: "US", LineType: "fixed"},
 	21928:  {ASN: 21928, Name: "T-Mobile USA", LabelFa: "T-Mobile USA", Country: "US", LineType: "mobile"},
 	13335:  {ASN: 13335, Name: "Cloudflare", LabelFa: "کلودفلر (Cloudflare)", Country: "US", LineType: "datacenter"},

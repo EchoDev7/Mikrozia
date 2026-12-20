@@ -156,6 +156,9 @@ func EffectiveRankWithLatency(score, samples int, latencyMs float64) float64 {
 //     AmneziaWG/TCP cannot override proven multiplexed Hysteria2 paths.
 //   - Adds a gentle proven-throughput bonus (up to +0.60 pts via log10(1+MB))
 //     so multi-GB clean paths win tie-breaks over tiny-traffic paths.
+//   - Damps unproven zero-byte (-2.5 pts) and probe-only / URL-test paths
+//     (< 1 MB total AND < 2 KB/sample, -2.0 pts) so automated app ping bursts
+//     with 100/100 score cannot beat multi-GB 99/100 production paths.
 //   - Applies client-side RTT penalty (up to -3.0 pts) only when real client
 //     RTT is known (never Master->Node control-plane RTT).
 func EffectiveRankFair(exactScore float64, samples int, bytesTotal int64, clientRttMs float64) float64 {
@@ -169,12 +172,21 @@ func EffectiveRankFair(exactScore float64, samples int, bytesTotal int64, client
 	}
 	effN := math.Min(float64(samples), sampleWeightCap)
 	rank := (exactScore*effN + priorScore*priorWeight) / (effN + priorWeight)
-	if bytesTotal > 0 {
+	if bytesTotal <= 0 {
+		rank -= 2.5
+	} else {
 		mb := float64(bytesTotal) / (1024.0 * 1024.0)
 		rank += math.Min(0.60, math.Log10(1.0+mb)*0.15)
+		bytesPerSample := float64(bytesTotal) / float64(samples)
+		if bytesTotal < 1024*1024 && bytesPerSample < 2048 {
+			rank -= 2.0
+		}
 	}
 	if clientRttMs > 0 {
 		rank -= math.Min(3.0, clientRttMs/200.0)
+	}
+	if rank < 0 {
+		return 0
 	}
 	return rank
 }

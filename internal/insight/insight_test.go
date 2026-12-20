@@ -351,4 +351,52 @@ func TestEffectiveRankFair_EliminatesProtocolSampleInflation(t *testing.T) {
 	if tinyRank >= hy2Rank {
 		t.Fatalf("expected proven Hysteria2 (%.3f) to outrank 10-sample path (%.3f)", hy2Rank, tinyRank)
 	}
+
+	// Probe-only / low-byte damping (live TCI scenario):
+	// 311 automated app pings totaling 240 KB (790 B/sample) at 100/100 must NOT
+	// beat a 30,420-sample / 1.29 GB production path at 99.27/100.
+	probeRank := EffectiveRankFair(100.0, 311, 245632, 0)
+	prodRank := EffectiveRankFair(99.27, 30420, 1385126952, 0)
+	if probeRank >= prodRank {
+		t.Fatalf("expected 1.29GB production path (%.3f) to outrank 240KB probe-only path (%.3f)", prodRank, probeRank)
+	}
+
+	// Zero-byte path at 100/100 must NOT beat a proven multi-MB path at 99/100.
+	zeroByteRank := EffectiveRankFair(100.0, 40, 0, 0)
+	if zeroByteRank >= prodRank {
+		t.Fatalf("expected proven path (%.3f) to outrank zero-byte path (%.3f)", prodRank, zeroByteRank)
+	}
+}
+
+func TestCGNATAndDatacenterClassification(t *testing.T) {
+	r := NewResolver()
+	for _, ip := range []string{"100.64.0.1", "100.100.50.10", "100.127.255.254"} {
+		info := r.Lookup(ip)
+		if info.LineType != "private" {
+			t.Fatalf("Lookup(%s).LineType = %q, want private (RFC 6598 CGNAT)", ip, info.LineType)
+		}
+	}
+	// 100.150.1.2 is outside 100.64.0.0/10 (public T-Mobile USA block), must NOT be private.
+	if info := r.Lookup("100.150.1.2"); info.LineType == "private" {
+		t.Fatalf("Lookup(100.150.1.2).LineType = private, expected non-private")
+	}
+
+	for _, desc := range []string{
+		"VPS Dedicated",
+		"DMZHOST TECHOFF SRV LIMITED",
+		"ExpressHost Ltd",
+		"HostRoyale",
+		"SELECTEL-MSK JSC Selectel",
+		"Hurricane Electric LLC",
+		"Sharktech",
+		"M247 Europe SRL",
+		"MEVSPACE sp. z o.o.",
+		"Latitude.sh Ltda",
+		"QWARTA",
+		"GSL Networks Pty LTD",
+	} {
+		if got := GuessLineType(desc); got != "datacenter" {
+			t.Fatalf("GuessLineType(%q) = %q, want datacenter", desc, got)
+		}
+	}
 }

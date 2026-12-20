@@ -377,7 +377,13 @@ export default function IspCellDetailModal({
             ) : (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={t('pages.insight.noRecentEvents')}
+                description={
+                  (liveCell?.samples ?? 0) > 0
+                    ? t('pages.insight.noRecentEventsAggregated', {
+                        count: liveCell?.samples ?? 0,
+                      })
+                    : t('pages.insight.noRecentEvents')
+                }
               />
             )}
           </div>

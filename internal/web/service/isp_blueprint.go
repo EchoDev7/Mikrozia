@@ -306,6 +306,19 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		if hasVerified && !isVerifiedSubscriberISP(b.Asn, b.IspName, verifiedASNs, verifiedNames) {
 			continue
 		}
+		// Exclude datacenter/VPS/hosting ASNs from Blueprints unless the caller
+		// explicitly filtered for a specific ASN, matching Tab 1's Hide Datacenters default.
+		if asnFilter == 0 {
+			lt := b.LineType
+			if canon, ok := insight.CanonicalISP(b.Asn); ok {
+				lt = canon.LineType
+			} else if lt == "" || lt == "fixed" {
+				lt = insight.GuessLineType(b.IspName)
+			}
+			if lt == "datacenter" || lt == "private" {
+				continue
+			}
+		}
 		var spec BlueprintSpec
 		if b.NodeId == 0 {
 			if p, ok := profileByLocalID[b.InboundId]; ok {

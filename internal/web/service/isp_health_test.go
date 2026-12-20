@@ -2,6 +2,7 @@ package service
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -286,5 +287,90 @@ func TestDedupeLookupDevices(t *testing.T) {
 	}
 	if got[0].App != "Hiddify" || got[0].DeviceModel != "iPhone" {
 		t.Fatalf("expected newest device first (Hiddify iPhone), got %+v", got[0])
+	}
+}
+
+func TestBlueprintsExcludeDatacenterAndAlertsSampleFloor(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "isp_health_bp_alerts.db")
+	if err := database.InitDB(dbPath); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+	db := database.GetDB()
+	nowHour := (time.Now().Unix() / 3600) * 3600
+
+	// Seed a real ISP (Rightel AS57218) with:
+	// - A proven high-volume healthy path (REALITY 443: 1945 samples, 400 MB, 99%)
+	// - A smaller healthy path (TLS 2087: 183 samples, 20 MB, 99%)
+	// - A tiny 6-sample degraded path (WS 2053: 6 samples, 66% -> must NOT fire noisy path_degraded alert)
+	// - A proven degraded path (AWG 2408: 25 samples, 60% -> MUST fire path_degraded alert AND recommend REALITY 443!)
+	// Plus a datacenter ISP (YottaSrc AS213535) that MUST be excluded from Blueprints by default.
+	buckets := []model.IspHealthBucket{
+		{
+			BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 1, InboundRemark: "REALITY-Vision-443",
+			Protocol: "vless", Transport: "tcp", Security: "reality", Port: 443,
+			Asn: 57218, IspName: "Rightel", IspLabelFa: "رایتل", Country: "IR", LineType: "mobile",
+			Samples: 1945, HealthySamples: 1925, EarlyDropSamples: 20, BytesTotal: 400 * 1024 * 1024,
+		},
+		{
+			BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 2, InboundRemark: "VLESS-Vision-TLS-2087",
+			Protocol: "vless", Transport: "tcp", Security: "tls", Port: 2087,
+			Asn: 57218, IspName: "Rightel", IspLabelFa: "رایتل", Country: "IR", LineType: "mobile",
+			Samples: 183, HealthySamples: 181, EarlyDropSamples: 2, BytesTotal: 20 * 1024 * 1024,
+		},
+		{
+			BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 3, InboundRemark: "VLESS-WS-TLS-2053",
+			Protocol: "vless", Transport: "ws", Security: "tls", Port: 2053,
+			Asn: 57218, IspName: "Rightel", IspLabelFa: "رایتل", Country: "IR", LineType: "mobile",
+			Samples: 6, HealthySamples: 2, EarlyDropSamples: 4, BytesTotal: 4096,
+		},
+		{
+			BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 4, InboundRemark: "AmneziaWG-UDP-2408",
+			Protocol: "amneziawg", Transport: "udp", Security: "none", Port: 2408,
+			Asn: 57218, IspName: "Rightel", IspLabelFa: "رایتل", Country: "IR", LineType: "mobile",
+			Samples: 25, HealthySamples: 10, UnrepliedSamples: 15, BytesTotal: 1024 * 1024,
+		},
+		{
+			BucketHour: nowHour, NodeId: 0, NodeName: "Local", InboundId: 1, InboundRemark: "REALITY-Vision-443",
+			Protocol: "vless", Transport: "tcp", Security: "reality", Port: 443,
+			Asn: 213535, IspName: "YottaSrc", IspLabelFa: "YottaSrc", Country: "US", LineType: "datacenter",
+			Samples: 168, HealthySamples: 168, BytesTotal: 50 * 1024 * 1024,
+		},
+	}
+	for i := range buckets {
+		if err := db.Create(&buckets[i]).Error; err != nil {
+			t.Fatalf("seed bucket %d: %v", i, err)
+		}
+	}
+
+	svc := &IspHealthService{}
+	bps, err := svc.GetBlueprints(24, 0)
+	if err != nil {
+		t.Fatalf("GetBlueprints: %v", err)
+	}
+	for _, bp := range bps.Blueprints {
+		if bp.Asn == 213535 {
+			t.Fatalf("expected datacenter ASN 213535 (YottaSrc) to be excluded from Blueprints, got %+v", bp)
+		}
+	}
+
+	alertsResp, err := svc.GetAlertsAndProbing(6)
+	if err != nil {
+		t.Fatalf("GetAlertsAndProbing: %v", err)
+	}
+	foundAWGAlert := false
+	for _, a := range alertsResp.Alerts {
+		if a.InboundRemark == "VLESS-WS-TLS-2053" {
+			t.Fatalf("expected 6-sample VLESS-WS-TLS-2053 NOT to trigger noisy path_degraded alert, got %+v", a)
+		}
+		if a.InboundRemark == "AmneziaWG-UDP-2408" {
+			foundAWGAlert = true
+			if !strings.Contains(a.AlternativeEn, "REALITY-Vision-443") {
+				t.Fatalf("expected alert alternative to pick proven REALITY-Vision-443, got %q", a.AlternativeEn)
+			}
+		}
+	}
+	if !foundAWGAlert {
+		t.Fatalf("expected proven 25-sample AmneziaWG-UDP-2408 alert to fire, got %+v", alertsResp.Alerts)
 	}
 }

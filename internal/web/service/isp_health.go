@@ -626,10 +626,14 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				deltaBytes = totalBytes
 			}
 
+			ctHealthy := conntrackHealthyIPInbound[peerIP+":"+strconv.Itoa(m.id)]
 			skipPeer := false
 			signal := "healthy"
 			detail := "AmneziaWG handshake active"
-			if peer.Connected() && age <= 5*time.Minute && totalBytes > 0 {
+			// Treat peer as actively healthy whenever Conntrack confirms live bidirectional
+			// UDP traffic or bytes increased since the last tick, preventing false
+			// "AmneziaWG stale handshake" early_drop emissions alongside healthy Conntrack ticks.
+			if (peer.Connected() && age <= 5*time.Minute && totalBytes > 0) || ctHealthy || deltaBytes > 0 {
 				awgPeerHistory[peerKey] = awgPeerSnap{
 					lastHandshake: hsUnix, rxBytes: peer.RxBytes, txBytes: peer.TxBytes,
 					staleRecorded: false, seenAt: now.Unix(),
@@ -672,7 +676,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 			}
 			d.uniqueSet[key] = struct{}{}
 			d.sourceMask |= insight.SourceXray
-			alreadyCountedByCT := signal == "healthy" && conntrackHealthyIPInbound[peerIP+":"+strconv.Itoa(m.id)]
+			alreadyCountedByCT := signal == "healthy" && ctHealthy
 			if !alreadyCountedByCT {
 				d.samples++
 				d.bytes += deltaBytes
@@ -687,11 +691,13 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				res.XraySamples++
 			}
 
-			geoInfo := insight.DefaultGeoResolver().Lookup(peerIP)
-			evBytes := deltaBytes
+			// When Conntrack already recorded this healthy AmneziaWG session in the
+			// same tick, avoid emitting a redundant 0-byte duplicate event.
 			if alreadyCountedByCT {
-				evBytes = 0
+				continue
 			}
+
+			geoInfo := insight.DefaultGeoResolver().Lookup(peerIP)
 			events.Record(insight.ConnectionEvent{
 				Timestamp:   now.Unix(),
 				NodeId:      0,
@@ -706,7 +712,7 @@ func (s *IspHealthService) CollectLocal(ctx context.Context) IspHealthCollectRes
 				Province:    insight.NormalizeProvince(geoInfo.Province),
 				Signal:      signal,
 				Detail:      detail,
-				Bytes:       evBytes,
+				Bytes:       deltaBytes,
 			})
 		}
 	}
@@ -1283,8 +1289,13 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 			labelFa = canon.LabelFa
 			country = canon.Country
 			lineType = canon.LineType
-		} else if labelFa == b.IspName || labelFa == "" {
-			labelFa = ispName
+		} else {
+			if labelFa == b.IspName || labelFa == "" {
+				labelFa = ispName
+			}
+			if (lineType == "" || lineType == "fixed") && insight.GuessLineType(b.IspName) == "datacenter" {
+				lineType = "datacenter"
+			}
 		}
 		rowKey := fmt.Sprintf("%d:%s", b.Asn, ispName)
 		ra, ok := rowMap[rowKey]
@@ -1776,13 +1787,13 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 		}
 	}
 
-	// Sort primarily by adoption (unique users, then sample volume), then stability.
+	// Sort primarily by actual usage volume (samples), then unique devices, then stability.
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].UniqueUsers != out[j].UniqueUsers {
-			return out[i].UniqueUsers > out[j].UniqueUsers
-		}
 		if out[i].Samples != out[j].Samples {
 			return out[i].Samples > out[j].Samples
+		}
+		if out[i].UniqueUsers != out[j].UniqueUsers {
+			return out[i].UniqueUsers > out[j].UniqueUsers
 		}
 		if out[i].Score != out[j].Score {
 			return out[i].Score > out[j].Score

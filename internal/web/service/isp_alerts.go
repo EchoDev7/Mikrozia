@@ -176,6 +176,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		unreplied  int
 		earlyDrop  int
 		switchAway int
+		bytesTotal int64
 	}
 	type ispGroup struct {
 		asn     int
@@ -193,6 +194,16 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			continue
 		}
 		if hasVerified && !isVerifiedSubscriberISP(b.Asn, b.IspName, verifiedASNs, verifiedNames) {
+			continue
+		}
+		// Skip datacenter/VPS/private buckets so cloud/VPN hits never generate ISP alerts.
+		lt := b.LineType
+		if canon, ok := insight.CanonicalISP(b.Asn); ok {
+			lt = canon.LineType
+		} else if lt == "" || lt == "fixed" {
+			lt = insight.GuessLineType(b.IspName)
+		}
+		if lt == "datacenter" || lt == "private" {
 			continue
 		}
 		nodeName := b.NodeName
@@ -269,6 +280,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			ip.unreplied += b.UnrepliedSamples
 			ip.earlyDrop += b.EarlyDropSamples
 			ip.switchAway += b.SwitchAwayCount
+			ip.bytesTotal += b.BytesTotal
 		} else {
 			pa.baseSamples += b.Samples
 			pa.baseFails += b.UnrepliedSamples + b.EarlyDropSamples
@@ -386,6 +398,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		}
 		var evals []evaluated
 		var bestHealthy *evaluated
+		var bestHealthyRank float64
 		nodesDegraded := map[int]bool{}
 		nodesHealthy := map[int]bool{}
 
@@ -404,11 +417,13 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			evals = append(evals, ev)
 			if sc.Status == insight.StatusHealthy {
 				nodesHealthy[p.nodeId] = true
-				if bestHealthy == nil || sc.Score > bestHealthy.sc.Score {
+				r := insight.EffectiveRankFair(sc.ExactScore, p.samples, p.bytesTotal, 0)
+				if bestHealthy == nil || r > bestHealthyRank || (r == bestHealthyRank && p.samples > bestHealthy.p.samples) {
 					copyEv := ev
 					bestHealthy = &copyEv
+					bestHealthyRank = r
 				}
-			} else if sc.Score < 50 {
+			} else if sc.Score < 50 && p.samples >= 10 {
 				nodesDegraded[p.nodeId] = true
 			}
 		}
@@ -435,18 +450,24 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		// blocked on this ISP while at least one TCP path remains healthy.
 		udpTotal, udpBad, tcpHealthy := 0, 0, 0
 		var bestTCP *evaluated
+		var bestTCPRank float64
 		for _, ev := range evals {
 			np := protocolNetKind(ev.p.protocol)
 			if np == "udp" {
+				if ev.p.samples < 10 {
+					continue
+				}
 				udpTotal++
 				if ev.sc.Status == insight.StatusBlocked || ev.sc.Status == insight.StatusDegraded || ev.sc.UnrepliedRate >= 35 {
 					udpBad++
 				}
 			} else if ev.sc.Status == insight.StatusHealthy {
 				tcpHealthy++
-				if bestTCP == nil || ev.sc.Score > bestTCP.sc.Score {
+				r := insight.EffectiveRankFair(ev.sc.ExactScore, ev.p.samples, ev.p.bytesTotal, 0)
+				if bestTCP == nil || r > bestTCPRank || (r == bestTCPRank && ev.p.samples > bestTCP.p.samples) {
 					c := ev
 					bestTCP = &c
+					bestTCPRank = r
 				}
 			}
 		}
@@ -495,6 +516,13 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 			}
 
 			if ev.sc.Status != insight.StatusBlocked && ev.sc.Status != insight.StatusDegraded {
+				continue
+			}
+			// Require enough samples to avoid noisy false-positive alerts on tiny 3-6 sample blips.
+			if ev.sc.Status == insight.StatusDegraded && ev.p.samples < 15 {
+				continue
+			}
+			if ev.sc.Status == insight.StatusBlocked && ev.p.samples < 10 {
 				continue
 			}
 			kind := "path_degraded"
