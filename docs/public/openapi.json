@@ -5910,6 +5910,14 @@
       "description": "Real-time ISP × Inbound connection health matrix, hourly trends, user/IP drill-down events, smart config blueprints, probing radar, and ISP-aware subscription simulation."
     },
     {
+      "name": "Smart DNS",
+      "description": "Native Mikrozia Smart DNS, Optimistic DNS Cache, AdBlock filtering, Gaming/AI DNS Rewrites, and RAM-only per-client site/app activity endpoints."
+    },
+    {
+      "name": "Smart DNS",
+      "description": "Native Mikrozia Smart DNS, Optimistic DNS Cache, AdBlock filtering, Gaming/AI DNS Rewrites, and RAM-only per-client site/app activity endpoints."
+    },
+    {
       "name": "WebSocket",
       "description": "Real-time status updates via WebSocket. Connect once at <code>ws://<panel>/ws</code> to receive a stream of JSON messages without polling. Requires an authenticated session cookie (Bearer token auth is not supported). Each message has a <code>type</code> field that identifies the payload shape."
     }
@@ -19294,6 +19302,724 @@
         ],
         "summary": "Export recent local per-user/IP ISP health events from a remote node for Master Cell Detail and User Lookup (node-sync scope).",
         "operationId": "get_panel_api_insight_node_events",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/status": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get Smart DNS engine status, cache state, and 24h telemetry summary.",
+        "operationId": "get_panel_api_smart_dns_status",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/settings": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get persistent Smart DNS settings.",
+        "operationId": "get_panel_api_smart_dns_settings",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Save persistent Smart DNS settings and reconcile engine/Xray DNS binding.",
+        "operationId": "post_panel_api_smart_dns_settings",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/start": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Enable and start the Smart DNS engine.",
+        "operationId": "post_panel_api_smart_dns_start",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/stop": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Disable and stop the Smart DNS engine (0 MB RAM).",
+        "operationId": "post_panel_api_smart_dns_stop",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/restart": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Restart the Smart DNS engine process.",
+        "operationId": "post_panel_api_smart_dns_restart",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/protection": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Enable or temporarily pause DNS filtering protection.",
+        "operationId": "post_panel_api_smart_dns_protection",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/cache-clear": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Flush the in-memory DNS cache.",
+        "operationId": "post_panel_api_smart_dns_cache_clear",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/test-upstreams": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Test encrypted upstream DoH/DoT/DoQ resolvers.",
+        "operationId": "post_panel_api_smart_dns_test_upstreams",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get active blocklists, custom rules, and curated lightweight presets.",
+        "operationId": "get_panel_api_smart_dns_filtering",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/add-url": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Add a blocklist URL.",
+        "operationId": "post_panel_api_smart_dns_filtering_add_url",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/remove-url": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Remove a blocklist URL.",
+        "operationId": "post_panel_api_smart_dns_filtering_remove_url",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/toggle-url": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Enable or disable a blocklist URL.",
+        "operationId": "post_panel_api_smart_dns_filtering_toggle_url",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/refresh": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Refresh all enabled blocklists.",
+        "operationId": "post_panel_api_smart_dns_filtering_refresh",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/rules": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Save custom block/allow filtering rules.",
+        "operationId": "post_panel_api_smart_dns_filtering_rules",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/check-host": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Test whether a domain is blocked, allowed, or rewritten.",
+        "operationId": "get_panel_api_smart_dns_filtering_check_host",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/rewrites": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "List active Smart DNS rewrite rules and 1-click Gaming/AI presets.",
+        "operationId": "get_panel_api_smart_dns_rewrites",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/rewrites/add": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Add a Smart DNS rewrite rule.",
+        "operationId": "post_panel_api_smart_dns_rewrites_add",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/rewrites/delete": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Delete a Smart DNS rewrite rule.",
+        "operationId": "post_panel_api_smart_dns_rewrites_delete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/rewrites/preset": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.",
+        "operationId": "post_panel_api_smart_dns_rewrites_preset",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/querylog": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Fetch recent DNS query log entries.",
+        "operationId": "get_panel_api_smart_dns_querylog",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/querylog/clear": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Clear the in-memory DNS query log.",
+        "operationId": "post_panel_api_smart_dns_querylog_clear",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/activity": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get RAM-only per-client visited sites and normalized app summaries.",
+        "operationId": "get_panel_api_smart_dns_activity",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/activity/clear": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Clear the RAM-only client activity ring buffer.",
+        "operationId": "post_panel_api_smart_dns_activity_clear",
         "responses": {
           "200": {
             "description": "Successful response",

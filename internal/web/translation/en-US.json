@@ -1644,7 +1644,6 @@
       "stop": "Stop",
       "restart": "Restart",
       "clearCache": "Clear Cache",
-      "cacheCleared": "DNS cache cleared",
       "pause15m": "Pause 15m",
       "resumeProtection": "Resume Protection",
       "actionSuccess": "Updated successfully",
