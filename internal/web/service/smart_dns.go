@@ -364,7 +364,8 @@ func (s *SmartDnsService) Start() error {
 	}
 
 	ctrlAddr := fmt.Sprintf("127.0.0.1:%d", s.ctrlPort)
-	cmd := exec.Command(
+	cmd := exec.CommandContext(
+		context.Background(),
 		bin,
 		"--no-check-update",
 		"--no-perm-check",
@@ -398,9 +399,10 @@ func (s *SmartDnsService) Start() error {
 	}(cmd)
 
 	// Wait briefly for loopback control API readiness, then sync live settings.
+	dialer := &net.Dialer{Timeout: 200 * time.Millisecond}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
-		conn, dErr := net.DialTimeout("tcp", ctrlAddr, 200*time.Millisecond)
+		conn, dErr := dialer.DialContext(context.Background(), "tcp", ctrlAddr)
 		if dErr == nil {
 			_ = conn.Close()
 			_ = s.syncLiveConfig(st)
@@ -931,17 +933,17 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 		{
 			ID:      "ps5",
 			NameEn:  "PlayStation / PSN (PS4 & PS5)",
-			NameFa:  "پلی‌استیشن / PSN (PS4 و PS5)",
+			NameFa:  "پلی\u200cاستیشن / PSN (PS4 و PS5)",
 			DescEn:  "Routes PlayStation Network login, store, and game download domains.",
-			DescFa:  "مسیردهی دامنه‌های لاگین، استور و دانلود بازی PlayStation Network.",
+			DescFa:  "مسیردهی دامنه\u200cهای لاگین، استور و دانلود بازی PlayStation Network.",
 			Domains: []string{"*.playstation.net", "*.playstation.com", "*.sonyentertainmentnetwork.com"},
 		},
 		{
 			ID:      "xbox",
 			NameEn:  "Xbox Live",
-			NameFa:  "ایکس‌باکس لایو (Xbox Live)",
+			NameFa:  "ایکس\u200cباکس لایو (Xbox Live)",
 			DescEn:  "Routes Xbox Live authentication and multiplayer matchmaking domains.",
-			DescFa:  "مسیردهی دامنه‌های احراز هویت و آنلاین بازی Xbox Live.",
+			DescFa:  "مسیردهی دامنه\u200cهای احراز هویت و آنلاین بازی Xbox Live.",
 			Domains: []string{"*.xboxlive.com", "*.xbox.com", "login.live.com"},
 		},
 		{
@@ -949,15 +951,15 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:  "PC Gaming Launchers (Steam / Epic / EA / Battle.net)",
 			NameFa:  "لانچرهای بازی (Steam / Epic / EA / Battle.net)",
 			DescEn:  "Routes popular PC gaming store and anti-cheat/login domains.",
-			DescFa:  "مسیردهی دامنه‌های لانچرهای محبوب بازی کامپیوتری.",
+			DescFa:  "مسیردهی دامنه\u200cهای لانچرهای محبوب بازی کامپیوتری.",
 			Domains: []string{"*.battle.net", "*.epicgames.com", "*.ea.com", "*.riotgames.com"},
 		},
 		{
 			ID:      "ai",
 			NameEn:  "AI & Developer Tools (OpenAI / Claude / Docker)",
-			NameFa:  "هوش مصنوعی و برنامه‌نویسی (OpenAI / Claude / Docker)",
+			NameFa:  "هوش مصنوعی و برنامه\u200cنویسی (OpenAI / Claude / Docker)",
 			DescEn:  "Routes ChatGPT, Claude, and container registry domains.",
-			DescFa:  "مسیردهی دامنه‌های ChatGPT، Claude و ریجستری داکر.",
+			DescFa:  "مسیردهی دامنه\u200cهای ChatGPT، Claude و ریجستری داکر.",
 			Domains: []string{"*.openai.com", "*.chatgpt.com", "*.claude.ai", "*.anthropic.com", "registry-1.docker.io"},
 		},
 		{
@@ -965,7 +967,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:  "Smart TV & Streaming (Spotify / Twitch / Netflix)",
 			NameFa:  "تلویزیون هوشمند و استریم (Spotify / Twitch / Netflix)",
 			DescEn:  "Routes streaming media domains for Smart TVs without VPN apps.",
-			DescFa:  "مسیردهی دامنه‌های استریم برای تلویزیون هوشمند بدون نیاز به اپلیکیشن VPN.",
+			DescFa:  "مسیردهی دامنه\u200cهای استریم برای تلویزیون هوشمند بدون نیاز به اپلیکیشن VPN.",
 			Domains: []string{"*.spotify.com", "*.twitch.tv", "*.netflix.com"},
 		},
 	}

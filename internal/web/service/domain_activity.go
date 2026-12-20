@@ -65,12 +65,11 @@ type DomainActivityResponse struct {
 
 // DomainActivityStore holds bounded, RAM-only per-client domain/app activity.
 type DomainActivityStore struct {
-	mu           sync.RWMutex
-	events       []DomainActivityEvent
-	lastDedup    map[string]int64
-	xrayLogPath  string
-	xrayLogOff   int64
-	xrayLogInode string
+	mu          sync.RWMutex
+	events      []DomainActivityEvent
+	lastDedup   map[string]int64
+	xrayLogPath string
+	xrayLogOff  int64
 }
 
 var (
@@ -160,9 +159,7 @@ func (s *DomainActivityStore) Record(email, clientIP, rawDomain, source string, 
 	}
 }
 
-var (
-	xrayAccessLineRe = regexp.MustCompile(`from\s+(?:tcp:|udp:)?(\[[^\]]+\]|[0-9a-fA-F.:]+):\d+\s+accepted\s+(?:tcp:|udp:)?([a-zA-Z0-9.-]+):\d+.*email:\s*([^\s]+)`)
-)
+var xrayAccessLineRe = regexp.MustCompile(`from\s+(?:tcp:|udp:)?(\[[^\]]+\]|[0-9a-fA-F.:]+):\d+\s+accepted\s+(?:tcp:|udp:)?([a-zA-Z0-9.-]+):\d+.*email:\s*([^\s]+)`)
 
 // IngestXrayAccessLog incrementally tails Xray's access log file (if present)
 // without re-reading already-processed bytes, extracting (email, ip, domain).

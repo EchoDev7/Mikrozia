@@ -3262,6 +3262,264 @@ export const sections: readonly Section[] = [
   },
 
   {
+    id: 'smart-dns',
+    title: 'Smart DNS',
+    description:
+      'Native Mikrozia Smart DNS, Optimistic DNS Cache, AdBlock filtering, Gaming/AI DNS Rewrites, and RAM-only per-client site/app activity endpoints.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/status',
+        summary: 'Get Smart DNS engine status, cache state, and 24h telemetry summary.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/settings',
+        summary: 'Get persistent Smart DNS settings.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/settings',
+        summary: 'Save persistent Smart DNS settings and reconcile engine/Xray DNS binding.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/start',
+        summary: 'Enable and start the Smart DNS engine.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/stop',
+        summary: 'Disable and stop the Smart DNS engine (0 MB RAM).',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/restart',
+        summary: 'Restart the Smart DNS engine process.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/protection',
+        summary: 'Enable or temporarily pause DNS filtering protection.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/cache-clear',
+        summary: 'Flush the in-memory DNS cache.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/test-upstreams',
+        summary: 'Test encrypted upstream DoH/DoT/DoQ resolvers.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/filtering',
+        summary: 'Get active blocklists, custom rules, and curated lightweight presets.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/add-url',
+        summary: 'Add a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/remove-url',
+        summary: 'Remove a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/toggle-url',
+        summary: 'Enable or disable a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/refresh',
+        summary: 'Refresh all enabled blocklists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/rules',
+        summary: 'Save custom block/allow filtering rules.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/filtering/check-host',
+        summary: 'Test whether a domain is blocked, allowed, or rewritten.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/rewrites',
+        summary: 'List active Smart DNS rewrite rules and 1-click Gaming/AI presets.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/add',
+        summary: 'Add a Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/delete',
+        summary: 'Delete a Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/preset',
+        summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/querylog',
+        summary: 'Fetch recent DNS query log entries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/querylog/clear',
+        summary: 'Clear the in-memory DNS query log.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/activity',
+        summary: 'Get RAM-only per-client visited sites and normalized app summaries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/activity/clear',
+        summary: 'Clear the RAM-only client activity ring buffer.',
+      },
+    ],
+  },
+
+  {
+    id: 'smart-dns',
+    title: 'Smart DNS',
+    description:
+      'Native Mikrozia Smart DNS, Optimistic DNS Cache, AdBlock filtering, Gaming/AI DNS Rewrites, and RAM-only per-client site/app activity endpoints.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/status',
+        summary: 'Get Smart DNS engine status, cache state, and 24h telemetry summary.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/settings',
+        summary: 'Get persistent Smart DNS settings.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/settings',
+        summary: 'Save persistent Smart DNS settings and reconcile engine/Xray DNS binding.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/start',
+        summary: 'Enable and start the Smart DNS engine.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/stop',
+        summary: 'Disable and stop the Smart DNS engine (0 MB RAM).',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/restart',
+        summary: 'Restart the Smart DNS engine process.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/protection',
+        summary: 'Enable or temporarily pause DNS filtering protection.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/cache-clear',
+        summary: 'Flush the in-memory DNS cache.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/test-upstreams',
+        summary: 'Test encrypted upstream DoH/DoT/DoQ resolvers.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/filtering',
+        summary: 'Get active blocklists, custom rules, and curated lightweight presets.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/add-url',
+        summary: 'Add a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/remove-url',
+        summary: 'Remove a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/toggle-url',
+        summary: 'Enable or disable a blocklist URL.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/refresh',
+        summary: 'Refresh all enabled blocklists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/rules',
+        summary: 'Save custom block/allow filtering rules.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/filtering/check-host',
+        summary: 'Test whether a domain is blocked, allowed, or rewritten.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/rewrites',
+        summary: 'List active Smart DNS rewrite rules and 1-click Gaming/AI presets.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/add',
+        summary: 'Add a Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/delete',
+        summary: 'Delete a Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/preset',
+        summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/querylog',
+        summary: 'Fetch recent DNS query log entries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/querylog/clear',
+        summary: 'Clear the in-memory DNS query log.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/activity',
+        summary: 'Get RAM-only per-client visited sites and normalized app summaries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/activity/clear',
+        summary: 'Clear the RAM-only client activity ring buffer.',
+      },
+    ],
+  },
+
+  {
     id: 'websocket',
     title: 'WebSocket',
     description:
