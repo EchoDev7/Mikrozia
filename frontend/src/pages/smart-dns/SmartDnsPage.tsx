@@ -47,6 +47,9 @@ import { HttpUtil } from '@/utils';
 
 const { Text } = Typography;
 
+const postJson = <T = unknown,>(url: string, data: unknown = {}) =>
+  HttpUtil.post<T>(url, data, { headers: { 'Content-Type': 'application/json' } });
+
 interface SmartDnsSettings {
   enabled: boolean;
   dnsPort: number;
@@ -258,7 +261,7 @@ export default function SmartDnsPage() {
 
   const toggleEngineMut = useMutation({
     mutationFn: async (action: 'start' | 'stop' | 'restart') => {
-      const res = await HttpUtil.post(`/panel/api/smart-dns/${action}`, {});
+      const res = await postJson(`/panel/api/smart-dns/${action}`, {});
       if (!res.success) throw new Error(res.msg || 'Operation failed');
     },
     onSuccess: () => {
@@ -270,7 +273,7 @@ export default function SmartDnsPage() {
 
   const protectionMut = useMutation({
     mutationFn: async (payload: { enabled: boolean; durationMs?: number }) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/protection', payload);
+      const res = await postJson('/panel/api/smart-dns/protection', payload);
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
@@ -282,7 +285,7 @@ export default function SmartDnsPage() {
 
   const clearCacheMut = useMutation({
     mutationFn: async () => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/cache-clear', {});
+      const res = await postJson('/panel/api/smart-dns/cache-clear', {});
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
@@ -294,7 +297,7 @@ export default function SmartDnsPage() {
 
   const saveSettingsMut = useMutation({
     mutationFn: async (st: SmartDnsSettings) => {
-      const res = await HttpUtil.post<SmartDnsSettings>('/panel/api/smart-dns/settings', st);
+      const res = await postJson<SmartDnsSettings>('/panel/api/smart-dns/settings', st);
       if (!res.success) throw new Error(res.msg || 'Failed to save settings');
       return res.obj;
     },
@@ -308,7 +311,7 @@ export default function SmartDnsPage() {
 
   const addBlocklistMut = useMutation({
     mutationFn: async ({ name, url }: { name: string; url: string }) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/add-url', { name, url });
+      const res = await postJson('/panel/api/smart-dns/filtering/add-url', { name, url });
       if (!res.success) throw new Error(res.msg || 'Failed to add blocklist');
     },
     onSuccess: () => {
@@ -322,7 +325,7 @@ export default function SmartDnsPage() {
 
   const removeBlocklistMut = useMutation({
     mutationFn: async (url: string) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/remove-url', { url });
+      const res = await postJson('/panel/api/smart-dns/filtering/remove-url', { url });
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
@@ -334,7 +337,7 @@ export default function SmartDnsPage() {
 
   const toggleBlocklistMut = useMutation({
     mutationFn: async (item: BlocklistItem) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/toggle-url', {
+      const res = await postJson('/panel/api/smart-dns/filtering/toggle-url', {
         name: item.name,
         url: item.url,
         enabled: !item.enabled,
@@ -347,7 +350,7 @@ export default function SmartDnsPage() {
 
   const saveRulesMut = useMutation({
     mutationFn: async (rules: string[]) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/filtering/rules', { rules });
+      const res = await postJson('/panel/api/smart-dns/filtering/rules', { rules });
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
@@ -359,7 +362,7 @@ export default function SmartDnsPage() {
 
   const addRewriteMut = useMutation({
     mutationFn: async ({ domain, answer }: { domain: string; answer: string }) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/rewrites/add', { domain, answer });
+      const res = await postJson('/panel/api/smart-dns/rewrites/add', { domain, answer });
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
@@ -373,7 +376,7 @@ export default function SmartDnsPage() {
 
   const deleteRewriteMut = useMutation({
     mutationFn: async (rule: RewriteRule) => {
-      const res = await HttpUtil.post('/panel/api/smart-dns/rewrites/delete', rule);
+      const res = await postJson('/panel/api/smart-dns/rewrites/delete', rule);
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: invalidateAll,
@@ -382,7 +385,7 @@ export default function SmartDnsPage() {
 
   const applyPresetMut = useMutation({
     mutationFn: async ({ presetId, targetIp }: { presetId: string; targetIp: string }) => {
-      const res = await HttpUtil.post<{ added: number }>('/panel/api/smart-dns/rewrites/preset', {
+      const res = await postJson<{ added: number }>('/panel/api/smart-dns/rewrites/preset', {
         presetId,
         targetIp,
       });
@@ -420,7 +423,7 @@ export default function SmartDnsPage() {
 
   const handleTestUpstreams = async () => {
     const ups = effectiveSettings?.upstreams ?? [];
-    const res = await HttpUtil.post<Record<string, string>>('/panel/api/smart-dns/test-upstreams', {
+    const res = await postJson<Record<string, string>>('/panel/api/smart-dns/test-upstreams', {
       upstreams: ups,
     });
     if (res.success && res.obj) {
@@ -585,15 +588,27 @@ export default function SmartDnsPage() {
                       </Button>
                     </>
                   ) : (
-                    <Button
-                      type="primary"
-                      icon={<PlayCircleOutlined aria-hidden />}
-                      disabled={!status?.binaryAvailable}
-                      loading={toggleEngineMut.isPending}
-                      onClick={() => toggleEngineMut.mutate('start')}
-                    >
-                      {t('pages.smartDns.enableAndStart')}
-                    </Button>
+                    <>
+                      <Button
+                        type="primary"
+                        icon={<PlayCircleOutlined aria-hidden />}
+                        disabled={!status?.binaryAvailable}
+                        loading={toggleEngineMut.isPending}
+                        onClick={() => toggleEngineMut.mutate('start')}
+                      >
+                        {t('pages.smartDns.enableAndStart')}
+                      </Button>
+                      {status?.enabled && (
+                        <Button
+                          danger
+                          icon={<PoweroffOutlined aria-hidden />}
+                          loading={toggleEngineMut.isPending}
+                          onClick={() => toggleEngineMut.mutate('stop')}
+                        >
+                          {t('pages.smartDns.stop')}
+                        </Button>
+                      )}
+                    </>
                   )}
                 </Space>
               </div>
@@ -817,7 +832,7 @@ export default function SmartDnsPage() {
                                 size="small"
                                 icon={<DeleteOutlined aria-hidden />}
                                 onClick={async () => {
-                                  await HttpUtil.post('/panel/api/smart-dns/activity/clear', {});
+                                  await postJson('/panel/api/smart-dns/activity/clear', {});
                                   invalidateAll();
                                 }}
                               >
@@ -889,7 +904,7 @@ export default function SmartDnsPage() {
                               icon={<ReloadOutlined aria-hidden />}
                               disabled={!status?.running}
                               onClick={async () => {
-                                await HttpUtil.post('/panel/api/smart-dns/filtering/refresh', {});
+                                await postJson('/panel/api/smart-dns/filtering/refresh', {});
                                 messageApi.success(t('pages.smartDns.actionSuccess'));
                                 invalidateAll();
                               }}

@@ -29,14 +29,15 @@ import (
 )
 
 const (
-	smartDnsSettingKey       = "smartDnsSettings"
-	smartDnsCtrlSecretKey    = "smartDnsCtrlSecret"
-	smartDnsPrevXrayDnsKey   = "smartDnsPrevXrayDns"
-	smartDnsDefaultCtrlPort  = 3153
-	smartDnsCtrlUser         = "mikrozia"
-	smartDnsDefaultDnsPort   = 5353
-	smartDnsDefaultCacheMb   = 4
-	smartDnsDefaultRateLimit = 60
+	smartDnsSettingKey        = "smartDnsSettings"
+	smartDnsCtrlSecretKey     = "smartDnsCtrlSecret"
+	smartDnsPrevXrayDnsKey    = "smartDnsPrevXrayDns"
+	smartDnsPrevXrayAccessKey = "smartDnsPrevXrayAccessLog"
+	smartDnsDefaultCtrlPort   = 3153
+	smartDnsCtrlUser          = "mikrozia"
+	smartDnsDefaultDnsPort    = 5353
+	smartDnsDefaultCacheMb    = 4
+	smartDnsDefaultRateLimit  = 60
 )
 
 // SmartDnsSettings stores persistent Mikrozia Smart DNS configuration.
@@ -262,6 +263,11 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 			logger.Warning("[SmartDNS] syncXrayDns failed:", err)
 		}
 	}
+	if prev.ActivityMonitorEnabled != in.ActivityMonitorEnabled {
+		if err := s.syncXrayAccessLog(in.ActivityMonitorEnabled); err != nil {
+			logger.Warning("[SmartDNS] syncXrayAccessLog failed:", err)
+		}
+	}
 	return in, nil
 }
 
@@ -368,13 +374,14 @@ func (s *SmartDnsService) Start() error {
 		context.Background(),
 		bin,
 		"--no-check-update",
-		"--no-perm-check",
+		"--no-permcheck",
 		"--config", cfgPath,
 		"--work-dir", dir,
 		"--web-addr", ctrlAddr,
 	)
+	var stderrBuf smartDnsStderrBuf
 	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
+	cmd.Stderr = &stderrBuf
 	if err := cmd.Start(); err != nil {
 		s.lastError = err.Error()
 		s.mu.Unlock()
@@ -385,23 +392,37 @@ func (s *SmartDnsService) Start() error {
 	s.lastError = ""
 	s.mu.Unlock()
 
-	go func(c *exec.Cmd) {
+	go func(c *exec.Cmd, eb *smartDnsStderrBuf) {
 		waitErr := c.Wait()
 		s.mu.Lock()
 		if s.cmd == c {
 			s.running = false
 			s.cmd = nil
 			if waitErr != nil {
-				s.lastError = waitErr.Error()
+				msg := waitErr.Error()
+				if detail := strings.TrimSpace(eb.String()); detail != "" {
+					msg = msg + ": " + detail
+				}
+				s.lastError = msg
+				logger.Warning("[SmartDNS] exited:", msg)
 			}
 		}
 		s.mu.Unlock()
-	}(cmd)
+	}(cmd, &stderrBuf)
 
 	// Wait briefly for loopback control API readiness, then sync live settings.
 	dialer := &net.Dialer{Timeout: 200 * time.Millisecond}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
+		if !s.IsRunning() {
+			s.mu.Lock()
+			errMsg := s.lastError
+			s.mu.Unlock()
+			if errMsg == "" {
+				errMsg = "Smart DNS process exited unexpectedly"
+			}
+			return errors.New(errMsg)
+		}
 		conn, dErr := dialer.DialContext(context.Background(), "tcp", ctrlAddr)
 		if dErr == nil {
 			_ = conn.Close()
@@ -410,8 +431,34 @@ func (s *SmartDnsService) Start() error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	logger.Info("[SmartDNS] started on port", st.DnsPort)
+	logger.Infof("[SmartDNS] started on port %d", st.DnsPort)
 	return nil
+}
+
+type smartDnsStderrBuf struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *smartDnsStderrBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	const maxBytes = 4096
+	if l.buf.Len() < maxBytes {
+		rem := maxBytes - l.buf.Len()
+		if len(p) > rem {
+			_, _ = l.buf.Write(p[:rem])
+		} else {
+			_, _ = l.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (l *smartDnsStderrBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
 }
 
 // Stop terminates the supervised DNS engine gracefully.
@@ -609,6 +656,55 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 			}
 			_ = s.settingService.saveSetting(smartDnsPrevXrayDnsKey, "")
 		}
+	}
+	out, err := json.MarshalIndent(tpl, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := s.settingService.saveSetting("xrayTemplateConfig", string(out)); err != nil {
+		return err
+	}
+	(&XrayService{}).SetToNeedRestart()
+	return nil
+}
+
+// syncXrayAccessLog enables a RAM-only /tmp/xray-access.log when the opt-in
+// client activity monitor is turned ON and Xray is currently access-log-free,
+// restoring the previous setting when turned OFF.
+func (s *SmartDnsService) syncXrayAccessLog(enable bool) error {
+	tplRaw, err := s.settingService.GetXrayConfigTemplate()
+	if err != nil || strings.TrimSpace(tplRaw) == "" {
+		return nil
+	}
+	var tpl map[string]any
+	if err := json.Unmarshal([]byte(tplRaw), &tpl); err != nil {
+		return err
+	}
+	logObj, _ := tpl["log"].(map[string]any)
+	if logObj == nil {
+		logObj = map[string]any{}
+	}
+	if enable {
+		cur, _ := logObj["access"].(string)
+		if strings.TrimSpace(cur) == "" || strings.EqualFold(strings.TrimSpace(cur), "none") {
+			_ = s.settingService.saveSetting(smartDnsPrevXrayAccessKey, cur)
+			logObj["access"] = "/tmp/xray-access.log"
+			tpl["log"] = logObj
+		} else {
+			return nil
+		}
+	} else {
+		cur, _ := logObj["access"].(string)
+		if cur != "/tmp/xray-access.log" {
+			return nil
+		}
+		prev, _ := s.settingService.getString(smartDnsPrevXrayAccessKey)
+		if prev == "" {
+			prev = "none"
+		}
+		logObj["access"] = prev
+		tpl["log"] = logObj
+		_ = s.settingService.saveSetting(smartDnsPrevXrayAccessKey, "")
 	}
 	out, err := json.MarshalIndent(tpl, "", "  ")
 	if err != nil {
