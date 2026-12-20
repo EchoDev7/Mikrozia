@@ -1081,7 +1081,7 @@ func GetSmartDnsBlocklistPresets() []SmartDnsBlocklistPreset {
 		{
 			ID:     "adguard-dns",
 			NameEn: "Standard Ads & Trackers Filter",
-			NameFa: "فیلتر استاندارد تبلیغات و ردیاب‌ها",
+			NameFa: "فیلتر استاندارد تبلیغات و ردیاب\u200cها",
 			URL:    "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt",
 		},
 		{
