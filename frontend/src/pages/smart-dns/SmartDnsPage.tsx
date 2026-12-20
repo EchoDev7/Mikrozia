@@ -264,10 +264,7 @@ export default function SmartDnsPage() {
       const res = await postJson(`/panel/api/smart-dns/${action}`, {});
       if (!res.success) throw new Error(res.msg || 'Operation failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.actionSuccess'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -276,10 +273,7 @@ export default function SmartDnsPage() {
       const res = await postJson('/panel/api/smart-dns/protection', payload);
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.actionSuccess'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -288,10 +282,7 @@ export default function SmartDnsPage() {
       const res = await postJson('/panel/api/smart-dns/cache-clear', {});
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.cacheCleared'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -317,7 +308,6 @@ export default function SmartDnsPage() {
     onSuccess: () => {
       setNewListName('');
       setNewListUrl('');
-      messageApi.success(t('pages.smartDns.actionSuccess'));
       invalidateAll();
     },
     onError: (err: Error) => messageApi.error(err.message),
@@ -328,10 +318,7 @@ export default function SmartDnsPage() {
       const res = await postJson('/panel/api/smart-dns/filtering/remove-url', { url });
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.actionSuccess'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -1044,11 +1031,19 @@ export default function SmartDnsPage() {
                                   >
                                     {String(testHostResult.reason ?? 'NotFilteredNotFound')}
                                   </Tag>
-                                  {Boolean(testHostResult.rule) && (
-                                    <Text code style={{ marginInlineStart: 8 }}>
-                                      {String(testHostResult.rule)}
-                                    </Text>
-                                  )}
+                                  {(() => {
+                                    const rulesArr = Array.isArray(testHostResult.rules)
+                                      ? (testHostResult.rules as { text?: string }[])
+                                      : [];
+                                    const matchedRule =
+                                      rulesArr[0]?.text ||
+                                      (testHostResult.rule ? String(testHostResult.rule) : '');
+                                    return matchedRule ? (
+                                      <Text code style={{ marginInlineStart: 8 }}>
+                                        {matchedRule}
+                                      </Text>
+                                    ) : null;
+                                  })()}
                                 </div>
                               )}
                             </Card>

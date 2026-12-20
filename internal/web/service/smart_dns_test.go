@@ -127,3 +127,40 @@ func TestWriteInitialSmartDnsConfig_DisablesDHCPAndEnforcesACL(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncXrayDns_SetsAndRestoresFreedomUseIP(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "smart_dns_xray.db")
+	if err := database.InitDB(dbPath); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	t.Cleanup(func() { _ = database.CloseDB() })
+
+	ss := SettingService{}
+	initialTpl := `{"dns":{"servers":["1.1.1.1"]},"outbounds":[{"tag":"direct","protocol":"freedom","settings":{}}]}`
+	if err := ss.saveSetting("xrayTemplateConfig", initialTpl); err != nil {
+		t.Fatalf("seed xrayTemplateConfig: %v", err)
+	}
+
+	svc := &SmartDnsService{ctrlPort: smartDnsDefaultCtrlPort}
+	if err := svc.syncXrayDns(true, 5353); err != nil {
+		t.Fatalf("syncXrayDns(true): %v", err)
+	}
+	got, err := ss.GetXrayConfigTemplate()
+	if err != nil {
+		t.Fatalf("GetXrayConfigTemplate: %v", err)
+	}
+	if !strings.Contains(got, `"127.0.0.1"`) || !strings.Contains(got, `"domainStrategy": "UseIP"`) {
+		t.Fatalf("expected 127.0.0.1 DNS and freedom domainStrategy UseIP, got:\n%s", got)
+	}
+
+	if err := svc.syncXrayDns(false, 5353); err != nil {
+		t.Fatalf("syncXrayDns(false): %v", err)
+	}
+	restored, err := ss.GetXrayConfigTemplate()
+	if err != nil {
+		t.Fatalf("GetXrayConfigTemplate(restored): %v", err)
+	}
+	if !strings.Contains(restored, `"1.1.1.1"`) || strings.Contains(restored, `"domainStrategy": "UseIP"`) {
+		t.Fatalf("expected original DNS and freedom settings restored, got:\n%s", restored)
+	}
+}

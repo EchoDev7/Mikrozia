@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.10.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.10.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.10.0-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.10.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.10.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.10.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
 - **Last reconciled date:** `2026-12-21`
-- **Active workstream:** Released **`v3.10.0-mikrozia`** — **Native Mikrozia Smart DNS & RAM-Only Client Activity Monitor (Production Verified Fixes)**: fixed DNS engine CLI flag (`--no-permcheck`), added bounded `stderr` capture (`smartDnsStderrBuf`) into `lastError` and panel logs, switched all `SmartDnsPage.tsx` POST requests to explicit `application/json` (`postJson`), added Stop button when `enabled && !running`, added automatic RAM-only `/tmp/xray-access.log` wiring (`syncXrayAccessLog`) when the opt-in client activity monitor is enabled, and verified `routes_contract_test` + `golangci` cleanliness.
+- **Active workstream:** Released **`v3.10.1-mikrozia`** — **Smart DNS Full Xray VPN Query Routing & UI Polish**: updated `syncXrayDns` (`internal/web/service/smart_dns.go`) to set `freedom` outbound `settings.domainStrategy = "UseIP"` + `dns.queryStrategy = "UseIP"` (with clean backup/restore when disabled) so Xray-core routes 100% of VPN client domain lookups through `127.0.0.1:<dnsPort>` instead of bypassing to `/etc/resolv.conf`, added `TestSyncXrayDns_SetsAndRestoresFreedomUseIP`, rendered matched `rules[0].text` in the live Domain Tester, and removed duplicate blocklist/action toasts in `SmartDnsPage.tsx`.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

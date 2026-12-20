@@ -29,15 +29,16 @@ import (
 )
 
 const (
-	smartDnsSettingKey        = "smartDnsSettings"
-	smartDnsCtrlSecretKey     = "smartDnsCtrlSecret"
-	smartDnsPrevXrayDnsKey    = "smartDnsPrevXrayDns"
-	smartDnsPrevXrayAccessKey = "smartDnsPrevXrayAccessLog"
-	smartDnsDefaultCtrlPort   = 3153
-	smartDnsCtrlUser          = "mikrozia"
-	smartDnsDefaultDnsPort    = 5353
-	smartDnsDefaultCacheMb    = 4
-	smartDnsDefaultRateLimit  = 60
+	smartDnsSettingKey          = "smartDnsSettings"
+	smartDnsCtrlSecretKey       = "smartDnsCtrlSecret"
+	smartDnsPrevXrayDnsKey      = "smartDnsPrevXrayDns"
+	smartDnsPrevXrayAccessKey   = "smartDnsPrevXrayAccessLog"
+	smartDnsPrevFreedomStratKey = "smartDnsPrevFreedomStrategy"
+	smartDnsDefaultCtrlPort     = 3153
+	smartDnsCtrlUser            = "mikrozia"
+	smartDnsDefaultDnsPort      = 5353
+	smartDnsDefaultCacheMb      = 4
+	smartDnsDefaultRateLimit    = 60
 )
 
 // SmartDnsSettings stores persistent Mikrozia Smart DNS configuration.
@@ -258,7 +259,7 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 		s.Stop()
 	}
 
-	if prev.BindXrayDns != in.BindXrayDns || (in.BindXrayDns && prev.DnsPort != in.DnsPort) {
+	if prev.BindXrayDns != in.BindXrayDns || (in.BindXrayDns && in.Enabled) {
 		if err := s.syncXrayDns(in.BindXrayDns && in.Enabled, in.DnsPort); err != nil {
 			logger.Warning("[SmartDNS] syncXrayDns failed:", err)
 		}
@@ -324,6 +325,12 @@ func (s *SmartDnsService) StartIfEnabled() {
 	}
 	if err := s.Start(); err != nil {
 		logger.Warning("[SmartDNS] startup failed:", err)
+		return
+	}
+	if st.BindXrayDns {
+		if err := s.syncXrayDns(true, st.DnsPort); err != nil {
+			logger.Warning("[SmartDNS] startup syncXrayDns failed:", err)
+		}
 	}
 }
 
@@ -618,7 +625,9 @@ func (s *SmartDnsService) syncLiveConfig(st SmartDnsSettings) error {
 	return err2
 }
 
-// syncXrayDns wires or restores Xray's template DNS servers for 1-click integration.
+// syncXrayDns wires or restores Xray's template DNS servers AND sets the primary
+// freedom outbound's settings.domainStrategy to "UseIP" so Xray-core routes VPN
+// client domain lookups through 127.0.0.1:<dnsPort> instead of /etc/resolv.conf.
 func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 	tplRaw, err := s.settingService.GetXrayConfigTemplate()
 	if err != nil || strings.TrimSpace(tplRaw) == "" {
@@ -632,6 +641,20 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 	if dnsObj == nil {
 		dnsObj = map[string]any{}
 	}
+	outbounds, _ := tpl["outbounds"].([]any)
+	findFreedom := func() map[string]any {
+		for _, item := range outbounds {
+			ob, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if proto, _ := ob["protocol"].(string); strings.EqualFold(proto, "freedom") {
+				return ob
+			}
+		}
+		return nil
+	}
+
 	if enable {
 		if prev, err := s.settingService.getString(smartDnsPrevXrayDnsKey); err != nil || prev == "" {
 			if existingServers, ok := dnsObj["servers"]; ok {
@@ -646,7 +669,25 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 				"port":    dnsPort,
 			},
 		}
+		dnsObj["queryStrategy"] = "UseIP"
 		tpl["dns"] = dnsObj
+
+		if freedom := findFreedom(); freedom != nil {
+			settingsObj, _ := freedom["settings"].(map[string]any)
+			if settingsObj == nil {
+				settingsObj = map[string]any{}
+			}
+			curStrat, _ := settingsObj["domainStrategy"].(string)
+			if prevStrat, pErr := s.settingService.getString(smartDnsPrevFreedomStratKey); pErr != nil || prevStrat == "" {
+				if curStrat == "" {
+					_ = s.settingService.saveSetting(smartDnsPrevFreedomStratKey, "__empty__")
+				} else {
+					_ = s.settingService.saveSetting(smartDnsPrevFreedomStratKey, curStrat)
+				}
+			}
+			settingsObj["domainStrategy"] = "UseIP"
+			freedom["settings"] = settingsObj
+		}
 	} else {
 		if prev, err := s.settingService.getString(smartDnsPrevXrayDnsKey); err == nil && prev != "" {
 			var restored any
@@ -656,10 +697,27 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 			}
 			_ = s.settingService.saveSetting(smartDnsPrevXrayDnsKey, "")
 		}
+		if freedom := findFreedom(); freedom != nil {
+			if prevStrat, pErr := s.settingService.getString(smartDnsPrevFreedomStratKey); pErr == nil && prevStrat != "" {
+				settingsObj, _ := freedom["settings"].(map[string]any)
+				if settingsObj != nil {
+					if prevStrat == "__empty__" {
+						delete(settingsObj, "domainStrategy")
+					} else {
+						settingsObj["domainStrategy"] = prevStrat
+					}
+					freedom["settings"] = settingsObj
+				}
+				_ = s.settingService.saveSetting(smartDnsPrevFreedomStratKey, "")
+			}
+		}
 	}
 	out, err := json.MarshalIndent(tpl, "", "  ")
 	if err != nil {
 		return err
+	}
+	if string(out) == strings.TrimSpace(tplRaw) {
+		return nil
 	}
 	if err := s.settingService.saveSetting("xrayTemplateConfig", string(out)); err != nil {
 		return err
