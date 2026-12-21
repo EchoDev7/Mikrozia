@@ -191,6 +191,7 @@ func (a *SmartDnsController) toggleBlocklist(c *gin.Context) {
 	var req struct {
 		Name      string `json:"name"`
 		URL       string `json:"url"`
+		NewURL    string `json:"newUrl"`
 		Enabled   bool   `json:"enabled"`
 		Whitelist bool   `json:"whitelist"`
 	}
@@ -198,7 +199,7 @@ func (a *SmartDnsController) toggleBlocklist(c *gin.Context) {
 		pureJsonMsg(c, http.StatusBadRequest, false, "blocklist URL is required")
 		return
 	}
-	jsonMsg(c, "Filter list updated", a.svc.ToggleBlocklist(c.Request.Context(), req.Name, req.URL, req.Enabled, req.Whitelist))
+	jsonMsg(c, "Filter list updated", a.svc.ToggleBlocklist(c.Request.Context(), req.Name, req.URL, req.NewURL, req.Enabled, req.Whitelist))
 }
 
 func (a *SmartDnsController) refreshBlocklists(c *gin.Context) {

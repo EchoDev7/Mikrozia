@@ -106,6 +106,8 @@ export default function SmartDnsEncryptionCard({ running }: { running: boolean }
   const hasPanelCert = Boolean(panelCert && panelKey);
   const host =
     cur.server_name?.trim() || (typeof window !== 'undefined' ? window.location.hostname : '');
+  const basePath =
+    typeof window !== 'undefined' ? window.location.pathname.replace(/\/panel\/.*$/, '') : '';
 
   const formatExpiry = (iso?: string) => {
     if (!iso || iso.startsWith('0001-')) return '';
@@ -137,14 +139,14 @@ export default function SmartDnsEncryptionCard({ running }: { running: boolean }
               <Button
                 size="small"
                 icon={<DownloadOutlined aria-hidden />}
-                href={`/panel/api/smart-dns/apple-profile?type=doh&host=${encodeURIComponent(host)}`}
+                href={`${basePath}/panel/api/smart-dns/apple-profile?type=doh&host=${encodeURIComponent(host)}`}
               >
                 {t('pages.smartDns.downloadAppleDoh')}
               </Button>
               <Button
                 size="small"
                 icon={<DownloadOutlined aria-hidden />}
-                href={`/panel/api/smart-dns/apple-profile?type=dot&host=${encodeURIComponent(host)}`}
+                href={`${basePath}/panel/api/smart-dns/apple-profile?type=dot&host=${encodeURIComponent(host)}`}
               >
                 {t('pages.smartDns.downloadAppleDot')}
               </Button>

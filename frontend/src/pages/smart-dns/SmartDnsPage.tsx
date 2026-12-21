@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Col,
+  Collapse,
   ConfigProvider,
   Empty,
   Input,
@@ -19,11 +20,13 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  AimOutlined,
   CheckCircleOutlined,
   ClearOutlined,
   CopyOutlined,
@@ -231,15 +234,20 @@ export default function SmartDnsPage() {
   // Filtering / Rewrites form state
   const [newListName, setNewListName] = useState('');
   const [newListUrl, setNewListUrl] = useState('');
+  const [editingBlocklist, setEditingBlocklist] = useState<BlocklistItem | null>(null);
+  const [editBlocklistName, setEditBlocklistName] = useState('');
+  const [editBlocklistUrl, setEditBlocklistUrl] = useState('');
   const [customRulesText, setCustomRulesText] = useState<string | null>(null);
   const [testHost, setTestHost] = useState('');
   const [testHostResult, setTestHostResult] = useState<Record<string, unknown> | null>(null);
   const [rewriteDomain, setRewriteDomain] = useState('');
   const [rewriteAnswer, setRewriteAnswer] = useState('');
+  const [rewriteSearch, setRewriteSearch] = useState('');
   const [editingRewrite, setEditingRewrite] = useState<RewriteRule | null>(null);
   const [editRewriteDomain, setEditRewriteDomain] = useState('');
   const [editRewriteAnswer, setEditRewriteAnswer] = useState('');
   const [presetTargetIp, setPresetTargetIp] = useState('');
+  const [detectingServerIp, setDetectingServerIp] = useState(false);
 
   // Settings form draft
   const [draftSettings, setDraftSettings] = useState<SmartDnsSettings | null>(null);
@@ -403,15 +411,19 @@ export default function SmartDnsPage() {
   });
 
   const toggleBlocklistMut = useMutation({
-    mutationFn: async (item: BlocklistItem) => {
-      const res = await postJson('/panel/api/smart-dns/filtering/toggle-url', {
-        name: item.name,
-        url: item.url,
-        enabled: !item.enabled,
-      });
+    mutationFn: async (payload: {
+      name: string;
+      url: string;
+      newUrl?: string;
+      enabled: boolean;
+    }) => {
+      const res = await postJson('/panel/api/smart-dns/filtering/toggle-url', payload);
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: invalidateAll,
+    onSuccess: () => {
+      setEditingBlocklist(null);
+      invalidateAll();
+    },
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -421,6 +433,7 @@ export default function SmartDnsPage() {
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: () => {
+      setCustomRulesText(null);
       messageApi.success(t('pages.smartDns.actionSuccess'));
       invalidateAll();
     },
@@ -617,6 +630,61 @@ export default function SmartDnsPage() {
     () => new Set((filteringQuery.data?.filters ?? []).map((f) => f.url.trim().toLowerCase())),
     [filteringQuery.data?.filters],
   );
+
+  const totalActiveRules = useMemo(() => {
+    const blocks = (filteringQuery.data?.filters ?? [])
+      .filter((f) => f.enabled)
+      .reduce((acc, f) => acc + (f.rules_count ?? 0), 0);
+    const allows = (filteringQuery.data?.whitelist_filters ?? [])
+      .filter((f) => f.enabled)
+      .reduce((acc, f) => acc + (f.rules_count ?? 0), 0);
+    return blocks + allows;
+  }, [filteringQuery.data?.filters, filteringQuery.data?.whitelist_filters]);
+
+  const savedCustomRulesText = useMemo(
+    () => (filteringQuery.data?.user_rules ?? []).join('\n'),
+    [filteringQuery.data?.user_rules],
+  );
+  const customRulesDirty = customRulesText !== null && customRulesText !== savedCustomRulesText;
+
+  const rewriteDomainSet = useMemo(
+    () => new Set((rewritesQuery.data?.rules ?? []).map((r) => r.domain.trim().toLowerCase())),
+    [rewritesQuery.data?.rules],
+  );
+
+  const filteredRewrites = useMemo(() => {
+    const rows = rewritesQuery.data?.rules ?? [];
+    const q = rewriteSearch.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) => r.domain.toLowerCase().includes(q) || r.answer.toLowerCase().includes(q),
+    );
+  }, [rewritesQuery.data?.rules, rewriteSearch]);
+
+  const handleUseServerIp = async () => {
+    setDetectingServerIp(true);
+    try {
+      const res = await HttpUtil.get<{ publicIP?: { ipv4?: string } }>('/panel/api/server/status');
+      const pubV4 = res.obj?.publicIP?.ipv4?.trim();
+      if (pubV4 && pubV4 !== 'N/A' && /^\d{1,3}(\.\d{1,3}){3}$/.test(pubV4)) {
+        setPresetTargetIp(pubV4);
+        return;
+      }
+      if (status?.containerIp) {
+        setPresetTargetIp(status.containerIp);
+        return;
+      }
+      messageApi.warning(t('pages.smartDns.serverIpNotFound'));
+    } catch {
+      if (status?.containerIp) {
+        setPresetTargetIp(status.containerIp);
+      } else {
+        messageApi.warning(t('pages.smartDns.serverIpNotFound'));
+      }
+    } finally {
+      setDetectingServerIp(false);
+    }
+  };
 
   const activityCols: ColumnsType<DomainHitSummary> = [
     {
@@ -1437,9 +1505,11 @@ export default function SmartDnsPage() {
                           isFa={isFa}
                           filteringEnabled={filteringQuery.data?.enabled ?? true}
                           filteringInterval={filteringQuery.data?.interval ?? 24}
+                          totalActiveRules={totalActiveRules}
                           whitelistFilters={filteringQuery.data?.whitelist_filters ?? []}
                           formatIsoDate={formatIsoDate}
                           onRefreshFiltering={invalidateAll}
+                          onGoToLanClients={() => setActiveTab('settings')}
                         />
                         <Card
                           size="small"
@@ -1528,12 +1598,43 @@ export default function SmartDnsPage() {
                               dataSource={filteringQuery.data?.filters ?? []}
                               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
                               columns={[
-                                { title: t('pages.smartDns.colName'), dataIndex: 'name' },
+                                {
+                                  title: t('pages.smartDns.colName'),
+                                  dataIndex: 'name',
+                                  render: (name: string, rec) => (
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontWeight: 500 }}>{name}</div>
+                                      <a
+                                        href={rec.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        dir="ltr"
+                                        title={rec.url}
+                                        style={{
+                                          display: 'inline-block',
+                                          maxWidth: 380,
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap',
+                                          fontSize: 11,
+                                          opacity: 0.72,
+                                          unicodeBidi: 'isolate',
+                                        }}
+                                      >
+                                        {rec.url}
+                                      </a>
+                                    </div>
+                                  ),
+                                },
                                 {
                                   title: t('pages.smartDns.colRules'),
                                   dataIndex: 'rules_count',
                                   width: 110,
-                                  render: (n: number) => (n ?? 0).toLocaleString(),
+                                  render: (n: number) => (
+                                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                      {(n ?? 0).toLocaleString()}
+                                    </span>
+                                  ),
                                 },
                                 {
                                   title: t('pages.smartDns.colUpdated'),
@@ -1552,25 +1653,45 @@ export default function SmartDnsPage() {
                                       size="small"
                                       aria-label={rec.name}
                                       checked={rec.enabled}
-                                      onChange={() => toggleBlocklistMut.mutate(rec)}
+                                      onChange={() =>
+                                        toggleBlocklistMut.mutate({
+                                          name: rec.name,
+                                          url: rec.url,
+                                          enabled: !rec.enabled,
+                                        })
+                                      }
                                     />
                                   ),
                                 },
                                 {
-                                  title: '',
-                                  key: 'del',
-                                  width: 60,
+                                  title: t('pages.smartDns.colAction'),
+                                  key: 'actions',
+                                  width: 96,
                                   render: (_, rec) => (
-                                    <Popconfirm
-                                      title={t('pages.smartDns.confirmDelete')}
-                                      onConfirm={() => removeBlocklistMut.mutate(rec.url)}
-                                    >
+                                    <Space size={4}>
                                       <Button
                                         size="small"
-                                        danger
-                                        icon={<DeleteOutlined aria-hidden />}
+                                        aria-label={t('pages.smartDns.editFilterTitle')}
+                                        icon={<EditOutlined aria-hidden />}
+                                        disabled={!status?.running}
+                                        onClick={() => {
+                                          setEditingBlocklist(rec);
+                                          setEditBlocklistName(rec.name);
+                                          setEditBlocklistUrl(rec.url);
+                                        }}
                                       />
-                                    </Popconfirm>
+                                      <Popconfirm
+                                        title={t('pages.smartDns.confirmDelete')}
+                                        onConfirm={() => removeBlocklistMut.mutate(rec.url)}
+                                      >
+                                        <Button
+                                          size="small"
+                                          danger
+                                          aria-label={t('pages.smartDns.deleteBtn')}
+                                          icon={<DeleteOutlined aria-hidden />}
+                                        />
+                                      </Popconfirm>
+                                    </Space>
                                   ),
                                 },
                               ]}
@@ -1653,35 +1774,112 @@ export default function SmartDnsPage() {
                                 rows={4}
                                 aria-label={t('pages.smartDns.customRulesTitle')}
                                 placeholder={'||ads.example.com^\n@@||trusted.example.com^'}
-                                value={
-                                  customRulesText ??
-                                  (filteringQuery.data?.user_rules ?? []).join('\n')
-                                }
+                                value={customRulesText ?? savedCustomRulesText}
                                 onChange={(e) => setCustomRulesText(e.target.value)}
                               />
-                              <Button
-                                style={{ marginTop: 8 }}
-                                type="primary"
-                                disabled={!status?.running}
-                                loading={saveRulesMut.isPending}
-                                onClick={() => {
-                                  const lines = (
-                                    customRulesText ??
-                                    (filteringQuery.data?.user_rules ?? []).join('\n')
-                                  )
-                                    .split('\n')
-                                    .map((l) => l.trim())
-                                    .filter(Boolean);
-                                  saveRulesMut.mutate(lines);
-                                }}
-                              >
-                                {t('pages.smartDns.saveRulesBtn')}
-                              </Button>
+                              <Space style={{ marginTop: 8 }}>
+                                <Button
+                                  type="primary"
+                                  disabled={!status?.running || !customRulesDirty}
+                                  loading={saveRulesMut.isPending}
+                                  onClick={() => {
+                                    const lines = (customRulesText ?? savedCustomRulesText)
+                                      .split('\n')
+                                      .map((l) => l.trim())
+                                      .filter(Boolean);
+                                    saveRulesMut.mutate(lines);
+                                  }}
+                                >
+                                  {t('pages.smartDns.saveRulesBtn')}
+                                </Button>
+                                {customRulesDirty && (
+                                  <Button onClick={() => setCustomRulesText(null)}>
+                                    {t('pages.smartDns.discardChangesBtn')}
+                                  </Button>
+                                )}
+                              </Space>
+                              <Collapse
+                                ghost
+                                size="small"
+                                style={{ marginTop: 6 }}
+                                items={[
+                                  {
+                                    key: 'syntax',
+                                    label: (
+                                      <Text type="secondary" style={{ fontSize: 12 }}>
+                                        {t('pages.smartDns.syntaxGuideTitle')}
+                                      </Text>
+                                    ),
+                                    children: (
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          flexDirection: 'column',
+                                          gap: 4,
+                                          fontSize: 12,
+                                        }}
+                                      >
+                                        <div>
+                                          <Text code dir="ltr">
+                                            ||ads.example.com^
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxBlockDomain')}
+                                        </div>
+                                        <div>
+                                          <Text code dir="ltr">
+                                            @@||trusted.example.com^
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxAllowDomain')}
+                                        </div>
+                                        <div>
+                                          <Text code dir="ltr">
+                                            127.0.0.1 local.test
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxHostsEntry')}
+                                        </div>
+                                        <div>
+                                          <Text code dir="ltr">
+                                            ||example.com^$client=&apos;192.168.88.50&apos;
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxClientRule')}
+                                        </div>
+                                        <div>
+                                          <Text code dir="ltr">
+                                            ||example.com^$dnstype=AAAA
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxDnsType')}
+                                        </div>
+                                        <div>
+                                          <Text code dir="ltr">
+                                            ! comment
+                                          </Text>{' '}
+                                          — {t('pages.smartDns.syntaxComment')}
+                                        </div>
+                                      </div>
+                                    ),
+                                  },
+                                ]}
+                              />
                             </Card>
                           </Col>
                         </Row>
 
-                        <Card size="small" title={t('pages.smartDns.rewritesTitle')}>
+                        <Card
+                          size="small"
+                          title={t('pages.smartDns.rewritesTitle')}
+                          extra={
+                            <Input
+                              allowClear
+                              size="small"
+                              aria-label={t('pages.smartDns.searchRewritesPlaceholder')}
+                              prefix={<SearchOutlined aria-hidden />}
+                              placeholder={t('pages.smartDns.searchRewritesPlaceholder')}
+                              value={rewriteSearch}
+                              onChange={(e) => setRewriteSearch(e.target.value)}
+                              style={{ width: 200 }}
+                            />
+                          }
+                        >
                           <Space direction="vertical" style={{ width: '100%' }} size={12}>
                             <Space wrap>
                               <Input
@@ -1692,22 +1890,63 @@ export default function SmartDnsPage() {
                                 onChange={(e) => setPresetTargetIp(e.target.value)}
                                 style={{ width: 220 }}
                               />
-                              {(rewritesQuery.data?.presets ?? []).map((p) => (
-                                <Button
-                                  key={p.id}
-                                  size="small"
-                                  disabled={!status?.running || !presetTargetIp.trim()}
-                                  loading={applyPresetMut.isPending}
-                                  onClick={() =>
-                                    applyPresetMut.mutate({
-                                      presetId: p.id,
-                                      targetIp: presetTargetIp.trim(),
-                                    })
-                                  }
-                                >
-                                  {isFa ? p.nameFa : p.nameEn}
-                                </Button>
-                              ))}
+                              <Button
+                                size="small"
+                                icon={<AimOutlined aria-hidden />}
+                                loading={detectingServerIp}
+                                onClick={() => void handleUseServerIp()}
+                              >
+                                {t('pages.smartDns.useServerIpBtn')}
+                              </Button>
+                              {(rewritesQuery.data?.presets ?? []).map((p) => {
+                                const applied =
+                                  p.domains.length > 0 &&
+                                  p.domains.every((d) => rewriteDomainSet.has(d.toLowerCase()));
+                                return (
+                                  <Tooltip
+                                    key={p.id}
+                                    title={
+                                      <div>
+                                        <div>{isFa ? p.descFa : p.descEn}</div>
+                                        <div
+                                          dir="ltr"
+                                          style={{
+                                            marginTop: 4,
+                                            fontSize: 11,
+                                            opacity: 0.85,
+                                            fontFamily: 'monospace',
+                                          }}
+                                        >
+                                          {p.domains.join(', ')}
+                                        </div>
+                                      </div>
+                                    }
+                                  >
+                                    <Button
+                                      size="small"
+                                      icon={
+                                        applied ? (
+                                          <CheckCircleOutlined
+                                            aria-hidden
+                                            style={{ color: '#10b981' }}
+                                          />
+                                        ) : undefined
+                                      }
+                                      disabled={!status?.running || !presetTargetIp.trim()}
+                                      loading={applyPresetMut.isPending}
+                                      onClick={() =>
+                                        applyPresetMut.mutate({
+                                          presetId: p.id,
+                                          targetIp: presetTargetIp.trim(),
+                                        })
+                                      }
+                                    >
+                                      {isFa ? p.nameFa : p.nameEn}
+                                      {applied ? ` (${t('pages.smartDns.addedBadge')})` : ''}
+                                    </Button>
+                                  </Tooltip>
+                                );
+                              })}
                             </Space>
                             <Space wrap>
                               <Input
@@ -1746,19 +1985,31 @@ export default function SmartDnsPage() {
                             <Table<RewriteRule>
                               size="small"
                               rowKey={(r) => `${r.domain}-${r.answer}`}
-                              pagination={false}
-                              dataSource={rewritesQuery.data?.rules ?? []}
+                              pagination={{ pageSize: 20, hideOnSinglePage: true }}
+                              dataSource={filteredRewrites}
                               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
                               columns={[
                                 {
                                   title: t('pages.smartDns.colDomain'),
                                   dataIndex: 'domain',
-                                  render: (v: string) => <Text code>{v}</Text>,
+                                  render: (v: string) => (
+                                    <Text code>
+                                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                        {v}
+                                      </span>
+                                    </Text>
+                                  ),
                                 },
                                 {
                                   title: t('pages.smartDns.colAnswer'),
                                   dataIndex: 'answer',
-                                  render: (v: string) => <Text code>{v}</Text>,
+                                  render: (v: string) => (
+                                    <Text code>
+                                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                        {v}
+                                      </span>
+                                    </Text>
+                                  ),
                                 },
                                 {
                                   title: t('pages.smartDns.colEnabled'),
@@ -1784,13 +2035,14 @@ export default function SmartDnsPage() {
                                   ),
                                 },
                                 {
-                                  title: '',
+                                  title: t('pages.smartDns.colAction'),
                                   key: 'actions',
                                   width: 96,
                                   render: (_, rec) => (
                                     <Space size={4}>
                                       <Button
                                         size="small"
+                                        aria-label={t('pages.smartDns.editRewriteTitle')}
                                         icon={<EditOutlined aria-hidden />}
                                         disabled={!status?.running}
                                         onClick={() => {
@@ -1799,12 +2051,17 @@ export default function SmartDnsPage() {
                                           setEditRewriteAnswer(rec.answer);
                                         }}
                                       />
-                                      <Button
-                                        size="small"
-                                        danger
-                                        icon={<DeleteOutlined aria-hidden />}
-                                        onClick={() => deleteRewriteMut.mutate(rec)}
-                                      />
+                                      <Popconfirm
+                                        title={t('pages.smartDns.confirmDelete')}
+                                        onConfirm={() => deleteRewriteMut.mutate(rec)}
+                                      >
+                                        <Button
+                                          size="small"
+                                          danger
+                                          aria-label={t('pages.smartDns.deleteBtn')}
+                                          icon={<DeleteOutlined aria-hidden />}
+                                        />
+                                      </Popconfirm>
                                     </Space>
                                   ),
                                 },
@@ -2489,6 +2746,44 @@ export default function SmartDnsPage() {
               aria-label={t('pages.smartDns.colAnswer')}
               value={editRewriteAnswer}
               onChange={(e) => setEditRewriteAnswer(e.target.value)}
+            />
+          </div>
+        </Space>
+      </Modal>
+      <Modal
+        title={t('pages.smartDns.editFilterTitle')}
+        open={Boolean(editingBlocklist)}
+        onCancel={() => setEditingBlocklist(null)}
+        onOk={() =>
+          editingBlocklist &&
+          toggleBlocklistMut.mutate({
+            name: editBlocklistName.trim() || editBlocklistUrl.trim(),
+            url: editingBlocklist.url,
+            newUrl: editBlocklistUrl.trim(),
+            enabled: editingBlocklist.enabled,
+          })
+        }
+        okButtonProps={{
+          disabled: !editBlocklistUrl.trim(),
+          loading: toggleBlocklistMut.isPending,
+        }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <div>
+            <Text strong>{t('pages.smartDns.colName')}</Text>
+            <Input
+              aria-label={t('pages.smartDns.colName')}
+              value={editBlocklistName}
+              onChange={(e) => setEditBlocklistName(e.target.value)}
+            />
+          </div>
+          <div>
+            <Text strong>URL</Text>
+            <Input
+              dir="ltr"
+              aria-label="Filter URL"
+              value={editBlocklistUrl}
+              onChange={(e) => setEditBlocklistUrl(e.target.value)}
             />
           </div>
         </Space>

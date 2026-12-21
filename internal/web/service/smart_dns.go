@@ -1234,13 +1234,17 @@ func (s *SmartDnsService) RemoveBlocklist(ctx context.Context, listURL string, w
 	return err
 }
 
-func (s *SmartDnsService) ToggleBlocklist(ctx context.Context, name, listURL string, enabled, whitelist bool) error {
+func (s *SmartDnsService) ToggleBlocklist(ctx context.Context, name, listURL, newURL string, enabled, whitelist bool) error {
+	targetURL := strings.TrimSpace(newURL)
+	if targetURL == "" {
+		targetURL = strings.TrimSpace(listURL)
+	}
 	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/set_url", map[string]any{
 		"url":       strings.TrimSpace(listURL),
 		"whitelist": whitelist,
 		"data": map[string]any{
 			"name":    strings.TrimSpace(name),
-			"url":     strings.TrimSpace(listURL),
+			"url":     targetURL,
 			"enabled": enabled,
 		},
 	})
