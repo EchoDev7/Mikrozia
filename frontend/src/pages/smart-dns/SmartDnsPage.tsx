@@ -9,6 +9,7 @@ import {
   Input,
   InputNumber,
   Layout,
+  Modal,
   Popconfirm,
   Row,
   Segmented,
@@ -27,6 +28,7 @@ import {
   ClearOutlined,
   CopyOutlined,
   DeleteOutlined,
+  EditOutlined,
   EyeOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
@@ -37,6 +39,7 @@ import {
   SearchOutlined,
   SettingOutlined,
   ThunderboltOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +47,11 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTheme } from '@/hooks/useTheme';
 import AppSidebar from '@/layouts/AppSidebar';
 import { HttpUtil } from '@/utils';
+import SmartDnsCharts from './SmartDnsCharts';
+import SmartDnsEncryptionCard from './SmartDnsEncryptionCard';
+import SmartDnsLanClientsCard from './SmartDnsLanClientsCard';
+import SmartDnsProtectionSection from './SmartDnsProtectionSection';
+import SmartDnsQueryLogTab from './SmartDnsQueryLogTab';
 
 const { Text } = Typography;
 
@@ -55,23 +63,50 @@ interface SmartDnsSettings {
   dnsPort: number;
   bindXrayDns: boolean;
   upstreams: string[];
+  bootstrapDns: string[];
+  fallbackDns: string[];
   upstreamMode: 'fastest_addr' | 'parallel' | 'load_balance';
+  upstreamTimeout: number;
   cacheSizeMb: number;
+  cacheTtlMin: number;
+  cacheTtlMax: number;
   optimisticCache: boolean;
+  disableIpv6: boolean;
+  dnssecEnabled: boolean;
+  ednsCsEnabled: boolean;
+  ednsCsUseCustom: boolean;
+  ednsCsCustomIp: string;
+  usePrivatePtrResolvers: boolean;
+  localPtrUpstreams: string[];
+  blockingMode: 'default' | 'null_ip' | 'nxdomain' | 'refused' | 'custom_ip';
+  blockingIpv4: string;
+  blockingIpv6: string;
+  blockedResponseTtl: number;
   rateLimit: number;
   allowedClients: string[];
+  disallowedClients: string[];
+  blockedHosts: string[];
   activityMonitorEnabled: boolean;
   queryLogHours: number;
+  statsDays: number;
 }
 
 interface SmartDnsStats {
+  timeUnits?: string;
   numDnsQueries: number;
   numBlockedFiltering: number;
+  numReplacedSafebrowsing?: number;
+  numReplacedSafesearch?: number;
+  numReplacedParental?: number;
   avgProcessingTimeMs: number;
   blockedPct: number;
+  dnsQueries?: number[];
+  blockedFiltering?: number[];
   topQueriedDomains?: Record<string, number>[];
   topBlockedDomains?: Record<string, number>[];
   topClients?: Record<string, number>[];
+  topUpstreamsResponses?: Record<string, number>[];
+  topUpstreamsAvgTime?: Record<string, number>[];
 }
 
 interface SmartDnsStatus {
@@ -106,7 +141,9 @@ interface BlocklistPreset {
 
 interface FilteringData {
   enabled?: boolean;
+  interval?: number;
   filters?: BlocklistItem[];
+  whitelist_filters?: BlocklistItem[];
   user_rules?: string[];
   presets?: BlocklistPreset[];
 }
@@ -114,6 +151,7 @@ interface FilteringData {
 interface RewriteRule {
   domain: string;
   answer: string;
+  enabled?: boolean;
 }
 
 interface SmartDnsPreset {
@@ -193,6 +231,9 @@ export default function SmartDnsPage() {
   const [testHostResult, setTestHostResult] = useState<Record<string, unknown> | null>(null);
   const [rewriteDomain, setRewriteDomain] = useState('');
   const [rewriteAnswer, setRewriteAnswer] = useState('');
+  const [editingRewrite, setEditingRewrite] = useState<RewriteRule | null>(null);
+  const [editRewriteDomain, setEditRewriteDomain] = useState('');
+  const [editRewriteAnswer, setEditRewriteAnswer] = useState('');
   const [presetTargetIp, setPresetTargetIp] = useState('');
 
   // Settings form draft
@@ -286,6 +327,43 @@ export default function SmartDnsPage() {
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
     onSuccess: invalidateAll,
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const resetStatsMut = useMutation({
+    mutationFn: async () => {
+      const res = await postJson('/panel/api/smart-dns/stats/reset', {});
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const statsIntervalMut = useMutation({
+    mutationFn: async (days: number) => {
+      const res = await postJson('/panel/api/smart-dns/stats/config', { days });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const updateRewriteMut = useMutation({
+    mutationFn: async ({ target, update }: { target: RewriteRule; update: RewriteRule }) => {
+      const res = await postJson('/panel/api/smart-dns/rewrites/update', { target, update });
+      if (!res.success) throw new Error(res.msg || 'Failed');
+    },
+    onSuccess: () => {
+      setEditingRewrite(null);
+      messageApi.success(t('pages.smartDns.actionSuccess'));
+      invalidateAll();
+    },
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -457,6 +535,24 @@ export default function SmartDnsPage() {
     () => flattenTopMap(status?.stats?.topBlockedDomains),
     [status?.stats?.topBlockedDomains],
   );
+  const topClients = useMemo(
+    () => flattenTopMap(status?.stats?.topClients),
+    [status?.stats?.topClients],
+  );
+  const topUpstreams = useMemo(() => {
+    const respList = flattenTopMap(status?.stats?.topUpstreamsResponses);
+    const avgMap = new Map<string, number>();
+    for (const item of status?.stats?.topUpstreamsAvgTime ?? []) {
+      for (const [k, v] of Object.entries(item)) {
+        avgMap.set(k, v * 1000);
+      }
+    }
+    return respList.map((r) => ({
+      name: r.name,
+      count: r.count,
+      avgMs: avgMap.get(r.name),
+    }));
+  }, [status?.stats?.topUpstreamsResponses, status?.stats?.topUpstreamsAvgTime]);
 
   const filteredActivityDomains = useMemo(() => {
     const rows = activityQuery.data?.domains ?? [];
@@ -650,6 +746,30 @@ export default function SmartDnsPage() {
                 <Space wrap>
                   {status?.running ? (
                     <>
+                      <Select
+                        size="middle"
+                        style={{ width: 105 }}
+                        aria-label={t('pages.smartDns.statsRangeLabel')}
+                        value={status.settings.statsDays || 1}
+                        loading={statsIntervalMut.isPending}
+                        onChange={(v) => statsIntervalMut.mutate(v)}
+                        options={[
+                          { label: '24h', value: 1 },
+                          { label: '7d', value: 7 },
+                          { label: '30d', value: 30 },
+                        ]}
+                      />
+                      <Popconfirm
+                        title={t('pages.smartDns.confirmResetStats')}
+                        onConfirm={() => resetStatsMut.mutate()}
+                      >
+                        <Button
+                          icon={<DeleteOutlined aria-hidden />}
+                          loading={resetStatsMut.isPending}
+                        >
+                          {t('pages.smartDns.resetStatsBtn')}
+                        </Button>
+                      </Popconfirm>
                       <Button
                         icon={<ClearOutlined aria-hidden />}
                         loading={clearCacheMut.isPending}
@@ -799,6 +919,14 @@ export default function SmartDnsPage() {
                           </Col>
                         </Row>
 
+                        <SmartDnsCharts
+                          dnsQueries={status?.stats?.dnsQueries}
+                          blockedFiltering={status?.stats?.blockedFiltering}
+                          numReplacedSafebrowsing={status?.stats?.numReplacedSafebrowsing}
+                          numReplacedParental={status?.stats?.numReplacedParental}
+                          numReplacedSafesearch={status?.stats?.numReplacedSafesearch}
+                        />
+
                         <Row gutter={[12, 12]}>
                           <Col xs={24} lg={12}>
                             <Card size="small" title={t('pages.smartDns.topQueried')}>
@@ -852,6 +980,77 @@ export default function SmartDnsPage() {
                           </Col>
                         </Row>
 
+                        <Row gutter={[12, 12]}>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.topClientsTitle')}>
+                              <Table
+                                size="small"
+                                rowKey="name"
+                                pagination={false}
+                                dataSource={topClients}
+                                locale={{
+                                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                                }}
+                                columns={[
+                                  {
+                                    title: t('pages.smartDns.colClient'),
+                                    dataIndex: 'name',
+                                    render: (v: string) => (
+                                      <Text code dir="ltr">
+                                        {v}
+                                      </Text>
+                                    ),
+                                  },
+                                  {
+                                    title: t('pages.smartDns.colHits'),
+                                    dataIndex: 'count',
+                                    width: 90,
+                                  },
+                                ]}
+                              />
+                            </Card>
+                          </Col>
+                          <Col xs={24} lg={12}>
+                            <Card size="small" title={t('pages.smartDns.topUpstreamsTitle')}>
+                              <Table
+                                size="small"
+                                rowKey="name"
+                                pagination={false}
+                                dataSource={topUpstreams}
+                                locale={{
+                                  emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+                                }}
+                                columns={[
+                                  {
+                                    title: t('pages.smartDns.colUpstream'),
+                                    dataIndex: 'name',
+                                    render: (v: string) => (
+                                      <Text code dir="ltr">
+                                        {v}
+                                      </Text>
+                                    ),
+                                  },
+                                  {
+                                    title: t('pages.smartDns.colHits'),
+                                    dataIndex: 'count',
+                                    width: 80,
+                                  },
+                                  {
+                                    title: t('pages.smartDns.colLatency'),
+                                    dataIndex: 'avgMs',
+                                    width: 90,
+                                    render: (ms?: number) => (
+                                      <Text type="secondary" dir="ltr">
+                                        {typeof ms === 'number' ? `${ms.toFixed(1)} ms` : '—'}
+                                      </Text>
+                                    ),
+                                  },
+                                ]}
+                              />
+                            </Card>
+                          </Col>
+                        </Row>
+
                         <Card size="small" title={t('pages.smartDns.mikrotikLanTitle')}>
                           <Space direction="vertical" style={{ width: '100%' }}>
                             <Text type="secondary">{t('pages.smartDns.mikrotikLanDesc')}</Text>
@@ -873,6 +1072,28 @@ export default function SmartDnsPage() {
                           </Space>
                         </Card>
                       </div>
+                    ),
+                  },
+                  {
+                    key: 'querylog',
+                    label: (
+                      <span>
+                        <UnorderedListOutlined aria-hidden /> {t('pages.smartDns.tabQueryLog')}
+                      </span>
+                    ),
+                    children: (
+                      <SmartDnsQueryLogTab
+                        running={status?.running ?? false}
+                        isFa={isFa}
+                        isMobile={isMobile.isMobile}
+                        mutatingRules={saveRulesMut.isPending}
+                        onQuickBlock={handleQuickBlockDomain}
+                        onQuickUnblock={handleQuickUnblockDomain}
+                        onClearLog={async () => {
+                          await postJson('/panel/api/smart-dns/querylog/clear', {});
+                          messageApi.success(t('pages.smartDns.actionSuccess'));
+                        }}
+                      />
                     ),
                   },
                   {
@@ -1027,6 +1248,15 @@ export default function SmartDnsPage() {
                     ),
                     children: (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <SmartDnsProtectionSection
+                          running={status?.running ?? false}
+                          isFa={isFa}
+                          filteringEnabled={filteringQuery.data?.enabled ?? true}
+                          filteringInterval={filteringQuery.data?.interval ?? 24}
+                          whitelistFilters={filteringQuery.data?.whitelist_filters ?? []}
+                          formatIsoDate={formatIsoDate}
+                          onRefreshFiltering={invalidateAll}
+                        />
                         <Card
                           size="small"
                           title={t('pages.smartDns.blocklistsTitle')}
@@ -1347,16 +1577,51 @@ export default function SmartDnsPage() {
                                   render: (v: string) => <Text code>{v}</Text>,
                                 },
                                 {
-                                  title: '',
-                                  key: 'del',
-                                  width: 60,
+                                  title: t('pages.smartDns.colEnabled'),
+                                  key: 'enabled',
+                                  width: 85,
                                   render: (_, rec) => (
-                                    <Button
+                                    <Switch
                                       size="small"
-                                      danger
-                                      icon={<DeleteOutlined aria-hidden />}
-                                      onClick={() => deleteRewriteMut.mutate(rec)}
+                                      aria-label={rec.domain}
+                                      checked={rec.enabled !== false}
+                                      disabled={!status?.running || updateRewriteMut.isPending}
+                                      onChange={(checked) =>
+                                        updateRewriteMut.mutate({
+                                          target: rec,
+                                          update: {
+                                            domain: rec.domain,
+                                            answer: rec.answer,
+                                            enabled: checked,
+                                          },
+                                        })
+                                      }
                                     />
+                                  ),
+                                },
+                                {
+                                  title: '',
+                                  key: 'actions',
+                                  width: 96,
+                                  render: (_, rec) => (
+                                    <Space size={4}>
+                                      <Button
+                                        size="small"
+                                        icon={<EditOutlined aria-hidden />}
+                                        disabled={!status?.running}
+                                        onClick={() => {
+                                          setEditingRewrite(rec);
+                                          setEditRewriteDomain(rec.domain);
+                                          setEditRewriteAnswer(rec.answer);
+                                        }}
+                                      />
+                                      <Button
+                                        size="small"
+                                        danger
+                                        icon={<DeleteOutlined aria-hidden />}
+                                        onClick={() => deleteRewriteMut.mutate(rec)}
+                                      />
+                                    </Space>
                                   ),
                                 },
                               ]}
@@ -1374,159 +1639,508 @@ export default function SmartDnsPage() {
                       </span>
                     ),
                     children: effectiveSettings ? (
-                      <Card size="small">
-                        <Row gutter={[16, 16]}>
-                          <Col xs={24} md={8}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                              {t('pages.smartDns.dnsPortLabel')}
-                            </div>
-                            <InputNumber
-                              min={1}
-                              max={65535}
-                              style={{ width: '100%' }}
-                              aria-label={t('pages.smartDns.dnsPortLabel')}
-                              value={effectiveSettings.dnsPort}
-                              onChange={(v) =>
-                                setDraftSettings({
-                                  ...effectiveSettings,
-                                  dnsPort: Number(v || 5353),
-                                })
-                              }
-                            />
-                          </Col>
-                          <Col xs={24} md={8}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                              {t('pages.smartDns.cacheSizeLabel')}
-                            </div>
-                            <InputNumber
-                              min={1}
-                              max={64}
-                              addonAfter="MB"
-                              style={{ width: '100%' }}
-                              aria-label={t('pages.smartDns.cacheSizeLabel')}
-                              value={effectiveSettings.cacheSizeMb}
-                              onChange={(v) =>
-                                setDraftSettings({
-                                  ...effectiveSettings,
-                                  cacheSizeMb: Number(v || 4),
-                                })
-                              }
-                            />
-                          </Col>
-                          <Col xs={24} md={8}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                              {t('pages.smartDns.upstreamModeLabel')}
-                            </div>
-                            <Select
-                              style={{ width: '100%' }}
-                              aria-label={t('pages.smartDns.upstreamModeLabel')}
-                              value={effectiveSettings.upstreamMode}
-                              onChange={(v) =>
-                                setDraftSettings({ ...effectiveSettings, upstreamMode: v })
-                              }
-                              options={[
-                                { label: t('pages.smartDns.modeFastest'), value: 'fastest_addr' },
-                                { label: t('pages.smartDns.modeParallel'), value: 'parallel' },
-                                {
-                                  label: t('pages.smartDns.modeLoadBalance'),
-                                  value: 'load_balance',
-                                },
-                              ]}
-                            />
-                          </Col>
-                          <Col xs={24} md={12}>
-                            <Space>
-                              <Switch
-                                aria-label={t('pages.smartDns.optimisticCacheLabel')}
-                                checked={effectiveSettings.optimisticCache}
-                                onChange={(checked) =>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        <Card size="small">
+                          <Row gutter={[16, 16]}>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.dnsPortLabel')}
+                              </div>
+                              <InputNumber
+                                min={1}
+                                max={65535}
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.dnsPortLabel')}
+                                value={effectiveSettings.dnsPort}
+                                onChange={(v) =>
                                   setDraftSettings({
                                     ...effectiveSettings,
-                                    optimisticCache: checked,
+                                    dnsPort: Number(v || 5353),
                                   })
                                 }
                               />
-                              <span>{t('pages.smartDns.optimisticCacheLabel')}</span>
-                            </Space>
-                          </Col>
-                          <Col xs={24} md={12}>
-                            <Space>
-                              <Switch
-                                aria-label={t('pages.smartDns.bindXrayDnsLabel')}
-                                checked={effectiveSettings.bindXrayDns}
-                                onChange={(checked) =>
-                                  setDraftSettings({ ...effectiveSettings, bindXrayDns: checked })
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.cacheSizeLabel')}
+                              </div>
+                              <InputNumber
+                                min={1}
+                                max={64}
+                                addonAfter="MB"
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.cacheSizeLabel')}
+                                value={effectiveSettings.cacheSizeMb}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    cacheSizeMb: Number(v || 4),
+                                  })
                                 }
                               />
-                              <span>{t('pages.smartDns.bindXrayDnsLabel')}</span>
-                            </Space>
-                          </Col>
-                          <Col xs={24} lg={12}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                              {t('pages.smartDns.upstreamsLabel')}
-                            </div>
-                            <Input.TextArea
-                              dir="ltr"
-                              rows={4}
-                              aria-label={t('pages.smartDns.upstreamsLabel')}
-                              value={effectiveSettings.upstreams.join('\n')}
-                              onChange={(e) =>
-                                setDraftSettings({
-                                  ...effectiveSettings,
-                                  upstreams: e.target.value.split('\n'),
-                                })
-                              }
-                            />
-                            <Space style={{ marginTop: 8 }}>
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.upstreamModeLabel')}
+                              </div>
+                              <Select
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.upstreamModeLabel')}
+                                value={effectiveSettings.upstreamMode}
+                                onChange={(v) =>
+                                  setDraftSettings({ ...effectiveSettings, upstreamMode: v })
+                                }
+                                options={[
+                                  { label: t('pages.smartDns.modeFastest'), value: 'fastest_addr' },
+                                  { label: t('pages.smartDns.modeParallel'), value: 'parallel' },
+                                  {
+                                    label: t('pages.smartDns.modeLoadBalance'),
+                                    value: 'load_balance',
+                                  },
+                                ]}
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.blockingModeLabel')}
+                              </div>
+                              <Select
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.blockingModeLabel')}
+                                value={effectiveSettings.blockingMode || 'default'}
+                                onChange={(v) =>
+                                  setDraftSettings({ ...effectiveSettings, blockingMode: v })
+                                }
+                                options={[
+                                  { label: t('pages.smartDns.blockingDefault'), value: 'default' },
+                                  { label: t('pages.smartDns.blockingNullIp'), value: 'null_ip' },
+                                  {
+                                    label: t('pages.smartDns.blockingNxdomain'),
+                                    value: 'nxdomain',
+                                  },
+                                  { label: t('pages.smartDns.blockingRefused'), value: 'refused' },
+                                  {
+                                    label: t('pages.smartDns.blockingCustomIp'),
+                                    value: 'custom_ip',
+                                  },
+                                ]}
+                              />
+                            </Col>
+                            {effectiveSettings.blockingMode === 'custom_ip' && (
+                              <>
+                                <Col xs={24} md={12}>
+                                  <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                    {t('pages.smartDns.blockingIpv4Label')}
+                                  </div>
+                                  <Input
+                                    dir="ltr"
+                                    aria-label={t('pages.smartDns.blockingIpv4Label')}
+                                    placeholder="0.0.0.0"
+                                    value={effectiveSettings.blockingIpv4 ?? ''}
+                                    onChange={(e) =>
+                                      setDraftSettings({
+                                        ...effectiveSettings,
+                                        blockingIpv4: e.target.value,
+                                      })
+                                    }
+                                  />
+                                </Col>
+                                <Col xs={24} md={12}>
+                                  <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                    {t('pages.smartDns.blockingIpv6Label')}
+                                  </div>
+                                  <Input
+                                    dir="ltr"
+                                    aria-label={t('pages.smartDns.blockingIpv6Label')}
+                                    placeholder="::"
+                                    value={effectiveSettings.blockingIpv6 ?? ''}
+                                    onChange={(e) =>
+                                      setDraftSettings({
+                                        ...effectiveSettings,
+                                        blockingIpv6: e.target.value,
+                                      })
+                                    }
+                                  />
+                                </Col>
+                              </>
+                            )}
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.upstreamTimeoutLabel')}
+                              </div>
+                              <InputNumber
+                                min={1}
+                                max={60}
+                                addonAfter="s"
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.upstreamTimeoutLabel')}
+                                value={effectiveSettings.upstreamTimeout ?? 10}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    upstreamTimeout: Number(v ?? 10),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.blockedTtlLabel')}
+                              </div>
+                              <InputNumber
+                                min={0}
+                                max={86400}
+                                addonAfter="s"
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.blockedTtlLabel')}
+                                value={effectiveSettings.blockedResponseTtl ?? 10}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    blockedResponseTtl: Number(v ?? 10),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.rateLimitLabel')}
+                              </div>
+                              <InputNumber
+                                min={0}
+                                max={10000}
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.rateLimitLabel')}
+                                value={effectiveSettings.rateLimit}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    rateLimit: Number(v ?? 60),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.cacheTtlMinLabel')}
+                              </div>
+                              <InputNumber
+                                min={0}
+                                max={86400}
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.cacheTtlMinLabel')}
+                                value={effectiveSettings.cacheTtlMin ?? 60}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    cacheTtlMin: Number(v ?? 60),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.cacheTtlMaxLabel')}
+                              </div>
+                              <InputNumber
+                                min={60}
+                                max={604800}
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.cacheTtlMaxLabel')}
+                                value={effectiveSettings.cacheTtlMax ?? 86400}
+                                onChange={(v) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    cacheTtlMax: Number(v ?? 86400),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} md={6}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.queryLogHoursLabel')}
+                              </div>
+                              <Select
+                                style={{ width: '100%' }}
+                                aria-label={t('pages.smartDns.queryLogHoursLabel')}
+                                value={effectiveSettings.queryLogHours || 24}
+                                onChange={(v) =>
+                                  setDraftSettings({ ...effectiveSettings, queryLogHours: v })
+                                }
+                                options={[
+                                  { label: '6h', value: 6 },
+                                  { label: '24h', value: 24 },
+                                  { label: '72h', value: 72 },
+                                  { label: '168h (7d)', value: 168 },
+                                ]}
+                              />
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space>
+                                <Switch
+                                  aria-label={t('pages.smartDns.optimisticCacheLabel')}
+                                  checked={effectiveSettings.optimisticCache}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      optimisticCache: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.optimisticCacheLabel')}</span>
+                              </Space>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space>
+                                <Switch
+                                  aria-label={t('pages.smartDns.bindXrayDnsLabel')}
+                                  checked={effectiveSettings.bindXrayDns}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      bindXrayDns: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.bindXrayDnsLabel')}</span>
+                              </Space>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space>
+                                <Switch
+                                  aria-label={t('pages.smartDns.disableIpv6Label')}
+                                  checked={effectiveSettings.disableIpv6 ?? false}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      disableIpv6: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.disableIpv6Label')}</span>
+                              </Space>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space>
+                                <Switch
+                                  aria-label={t('pages.smartDns.privatePtrLabel')}
+                                  checked={effectiveSettings.usePrivatePtrResolvers ?? false}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      usePrivatePtrResolvers: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.privatePtrLabel')}</span>
+                              </Space>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space>
+                                <Switch
+                                  aria-label={t('pages.smartDns.dnssecLabel')}
+                                  checked={effectiveSettings.dnssecEnabled ?? false}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      dnssecEnabled: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.dnssecLabel')}</span>
+                              </Space>
+                            </Col>
+                            <Col xs={24} md={12}>
+                              <Space wrap>
+                                <Switch
+                                  aria-label={t('pages.smartDns.ednsCsLabel')}
+                                  checked={effectiveSettings.ednsCsEnabled ?? false}
+                                  onChange={(checked) =>
+                                    setDraftSettings({
+                                      ...effectiveSettings,
+                                      ednsCsEnabled: checked,
+                                    })
+                                  }
+                                />
+                                <span>{t('pages.smartDns.ednsCsLabel')}</span>
+                                {effectiveSettings.ednsCsEnabled && (
+                                  <Input
+                                    size="small"
+                                    dir="ltr"
+                                    style={{ width: 150 }}
+                                    aria-label={t('pages.smartDns.ednsCustomIpLabel')}
+                                    placeholder={t('pages.smartDns.ednsCustomIpLabel')}
+                                    value={effectiveSettings.ednsCsCustomIp ?? ''}
+                                    onChange={(e) =>
+                                      setDraftSettings({
+                                        ...effectiveSettings,
+                                        ednsCsUseCustom: e.target.value.trim() !== '',
+                                        ednsCsCustomIp: e.target.value,
+                                      })
+                                    }
+                                  />
+                                )}
+                              </Space>
+                            </Col>
+                            <Col xs={24} lg={12}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.upstreamsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={4}
+                                aria-label={t('pages.smartDns.upstreamsLabel')}
+                                value={effectiveSettings.upstreams.join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    upstreams: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                              <Space style={{ marginTop: 8 }}>
+                                <Button
+                                  size="small"
+                                  disabled={!status?.running}
+                                  onClick={() => void handleTestUpstreams()}
+                                >
+                                  {t('pages.smartDns.testUpstreamsBtn')}
+                                </Button>
+                                {upstreamTestRes && (
+                                  <Space size={4} wrap>
+                                    {Object.entries(upstreamTestRes).map(([k, v]) => (
+                                      <Tag key={k} color={v === 'OK' ? 'green' : 'red'}>
+                                        {k}: {v}
+                                      </Tag>
+                                    ))}
+                                  </Space>
+                                )}
+                              </Space>
+                            </Col>
+                            <Col xs={24} lg={12}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.allowedClientsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={5}
+                                aria-label={t('pages.smartDns.allowedClientsLabel')}
+                                value={effectiveSettings.allowedClients.join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    allowedClients: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+                                {t('pages.smartDns.allowedClientsHint')}
+                              </div>
+                            </Col>
+                            <Col xs={24} lg={12}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.bootstrapDnsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={2}
+                                aria-label={t('pages.smartDns.bootstrapDnsLabel')}
+                                value={(
+                                  effectiveSettings.bootstrapDns ?? ['1.1.1.1', '8.8.8.8']
+                                ).join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    bootstrapDns: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} lg={12}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.fallbackDnsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={2}
+                                placeholder="9.9.9.9"
+                                aria-label={t('pages.smartDns.fallbackDnsLabel')}
+                                value={(effectiveSettings.fallbackDns ?? []).join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    fallbackDns: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} lg={8}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.disallowedClientsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={3}
+                                placeholder="192.168.88.99"
+                                aria-label={t('pages.smartDns.disallowedClientsLabel')}
+                                value={(effectiveSettings.disallowedClients ?? []).join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    disallowedClients: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} lg={8}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.blockedHostsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={3}
+                                aria-label={t('pages.smartDns.blockedHostsLabel')}
+                                value={(effectiveSettings.blockedHosts ?? []).join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    blockedHosts: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24} lg={8}>
+                              <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                                {t('pages.smartDns.localPtrUpstreamsLabel')}
+                              </div>
+                              <Input.TextArea
+                                dir="ltr"
+                                rows={3}
+                                placeholder="192.168.88.1"
+                                aria-label={t('pages.smartDns.localPtrUpstreamsLabel')}
+                                value={(effectiveSettings.localPtrUpstreams ?? []).join('\n')}
+                                onChange={(e) =>
+                                  setDraftSettings({
+                                    ...effectiveSettings,
+                                    localPtrUpstreams: e.target.value.split('\n'),
+                                  })
+                                }
+                              />
+                            </Col>
+                            <Col xs={24}>
                               <Button
-                                size="small"
-                                disabled={!status?.running}
-                                onClick={() => void handleTestUpstreams()}
+                                type="primary"
+                                loading={saveSettingsMut.isPending}
+                                onClick={() => saveSettingsMut.mutate(effectiveSettings)}
                               >
-                                {t('pages.smartDns.testUpstreamsBtn')}
+                                {t('pages.smartDns.saveSettingsBtn')}
                               </Button>
-                              {upstreamTestRes && (
-                                <Space size={4} wrap>
-                                  {Object.entries(upstreamTestRes).map(([k, v]) => (
-                                    <Tag key={k} color={v === 'OK' ? 'green' : 'red'}>
-                                      {k}: {v}
-                                    </Tag>
-                                  ))}
-                                </Space>
-                              )}
-                            </Space>
-                          </Col>
-                          <Col xs={24} lg={12}>
-                            <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                              {t('pages.smartDns.allowedClientsLabel')}
-                            </div>
-                            <Input.TextArea
-                              dir="ltr"
-                              rows={5}
-                              aria-label={t('pages.smartDns.allowedClientsLabel')}
-                              value={effectiveSettings.allowedClients.join('\n')}
-                              onChange={(e) =>
-                                setDraftSettings({
-                                  ...effectiveSettings,
-                                  allowedClients: e.target.value.split('\n'),
-                                })
-                              }
-                            />
-                            <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
-                              {t('pages.smartDns.allowedClientsHint')}
-                            </div>
-                          </Col>
-                          <Col xs={24}>
-                            <Button
-                              type="primary"
-                              loading={saveSettingsMut.isPending}
-                              onClick={() => saveSettingsMut.mutate(effectiveSettings)}
-                            >
-                              {t('pages.smartDns.saveSettingsBtn')}
-                            </Button>
-                          </Col>
-                        </Row>
-                      </Card>
+                            </Col>
+                          </Row>
+                        </Card>
+                        <SmartDnsEncryptionCard running={status?.running ?? false} />
+                        <SmartDnsLanClientsCard running={status?.running ?? false} />
+                      </div>
                     ) : null,
                   },
                 ]}
@@ -1535,6 +2149,48 @@ export default function SmartDnsPage() {
           </Layout.Content>
         </Layout>
       </Layout>
+
+      <Modal
+        title={t('pages.smartDns.editRewriteTitle')}
+        open={Boolean(editingRewrite)}
+        onCancel={() => setEditingRewrite(null)}
+        onOk={() =>
+          editingRewrite &&
+          updateRewriteMut.mutate({
+            target: editingRewrite,
+            update: {
+              domain: editRewriteDomain.trim(),
+              answer: editRewriteAnswer.trim(),
+              enabled: editingRewrite.enabled !== false,
+            },
+          })
+        }
+        okButtonProps={{
+          disabled: !editRewriteDomain.trim() || !editRewriteAnswer.trim(),
+          loading: updateRewriteMut.isPending,
+        }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          <div>
+            <Text strong>{t('pages.smartDns.colDomain')}</Text>
+            <Input
+              dir="ltr"
+              aria-label={t('pages.smartDns.colDomain')}
+              value={editRewriteDomain}
+              onChange={(e) => setEditRewriteDomain(e.target.value)}
+            />
+          </div>
+          <div>
+            <Text strong>{t('pages.smartDns.colAnswer')}</Text>
+            <Input
+              dir="ltr"
+              aria-label={t('pages.smartDns.colAnswer')}
+              value={editRewriteAnswer}
+              onChange={(e) => setEditRewriteAnswer(e.target.value)}
+            />
+          </div>
+        </Space>
+      </Modal>
     </ConfigProvider>
   );
 }

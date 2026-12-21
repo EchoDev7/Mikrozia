@@ -12,19 +12,21 @@ import (
 
 func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	cases := map[string][2]string{
-		"rr3---sn-4g5e6ns7.googlevideo.com":   {"YouTube", "video"},
-		"yt3.ggpht.com":                       {"YouTube", "video"},
-		"scontent.cdninstagram.com":           {"Instagram", "social"},
-		"instagram-p42-shv-01-fra3.fbcdn.net": {"Instagram", "social"},
-		"whatsapp-cdn-shv-01-fra3.fbcdn.net":  {"WhatsApp", "messaging"},
-		"api.telegram.org":                    {"Telegram", "messaging"},
-		"aloha.viber.com":                     {"Viber", "messaging"},
-		"web.bale.ai":                         {"Bale", "messaging"},
-		"api.samsungcloud.com":                {"Samsung", "system"},
-		"app-measurement.com":                 {"Ads & Trackers", "ads"},
-		"gs2.ww.prod.dl.playstation.net":      {"PlayStation", "gaming"},
-		"chatgpt.com":                         {"ChatGPT / OpenAI", "ai"},
-		"unknown-blog.example.org":            {"example.org", "other"},
+		"rr3---sn-4g5e6ns7.googlevideo.com":            {"YouTube", "video"},
+		"yt3.ggpht.com":                                {"YouTube", "video"},
+		"scontent.cdninstagram.com":                    {"Instagram", "social"},
+		"instagram-p42-shv-01-fra3.fbcdn.net":          {"Instagram", "social"},
+		"whatsapp-cdn-shv-01-fra3.fbcdn.net":           {"WhatsApp", "messaging"},
+		"whatsapp-chatd-edge-shv-02-lga3.facebook.com": {"WhatsApp", "messaging"},
+		"grok.com":                       {"Grok (xAI)", "ai"},
+		"api.telegram.org":               {"Telegram", "messaging"},
+		"aloha.viber.com":                {"Viber", "messaging"},
+		"web.bale.ai":                    {"Bale", "messaging"},
+		"api.samsungcloud.com":           {"Samsung", "system"},
+		"app-measurement.com":            {"Ads & Trackers", "ads"},
+		"gs2.ww.prod.dl.playstation.net": {"PlayStation", "gaming"},
+		"chatgpt.com":                    {"ChatGPT / OpenAI", "ai"},
+		"unknown-blog.example.org":       {"example.org", "other"},
 	}
 	for dom, want := range cases {
 		gotApp, gotCat := ClassifyDomainApp(dom)
@@ -37,12 +39,18 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	// Seed Layer-1 Smart DNS IP -> Domain answer cache for a Meta IP.
 	store.LearnIPDomain("157.240.241.61", "i.instagram.com")
 
+	// Shared CDN anycast IP (Fastly 151.101.3.6) must NOT be cached in LearnIPDomain.
+	store.LearnIPDomain("151.101.3.6", "amp-api-edge.apps.apple.com")
+
 	tmpLog := filepath.Join(t.TempDir(), "xray-access.log")
 	logContent := strings.Join([]string{
 		"2026/12/21 00:10:01 from tcp:5.115.10.20:51234 accepted tcp:www.youtube.com:443 [in-443 -> direct] email: Majid",
 		"2026/12/21 00:10:03 from udp:5.115.10.20:51238 accepted //api.spotify.com:443 [in-443-udp -> direct] email: Majid",
 		"2026/12/21 00:10:04 from tcp:5.115.10.20:51239 accepted tcp:149.154.167.91:443 [in-443-udp -> direct] email: Majid",
 		"2026/12/21 00:10:04 from tcp:5.115.10.20:51240 accepted tcp:157.240.241.61:443 [in-443-udp -> direct] email: Majid",
+		"2026/12/21 00:10:04 from tcp:5.115.10.20:51241 accepted tcp:1.1.1.1:853 [in-443-udp -> direct] email: Majid",
+		"2026/12/21 00:10:04 from udp:5.115.10.20:51242 accepted udp:1.1.1.1:53 [in-443-udp -> direct] email: Majid",
+		"2026/12/21 00:10:04 from tcp:5.115.10.20:51243 accepted tcp:one.one.one.one:443 [in-443-udp -> direct] email: Majid",
 		"2026/12/21 00:10:05 from tcp:5.115.10.21:51235 accepted tcp:instagram.com:443 [in-443 -> direct] email: Baba",
 		"2026/12/21 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:192.168.1.1:443 [in-443 -> direct] email: Majid",
 	}, "\n") + "\n"

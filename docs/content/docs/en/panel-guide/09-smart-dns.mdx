@@ -1,31 +1,40 @@
 ---
-title: "9. Smart DNS, AdBlock & Client Activity"
-description: Complete guide to Mikrozia Smart DNS — high-speed Optimistic DNS Cache, Ad & Tracker Blocking, Gaming Smart DNS Rewrites, Anti-DDoS Allowlist, and RAM-only per-client site/app visibility.
+title: "9. Smart DNS, Query Log, AdBlock & Client Activity"
+description: Complete guide to Mikrozia Smart DNS — 24h charts, Live Query Log, Optimistic DNS Cache, Safe Browsing, Parental Control, SafeSearch, 1-Click Blocked Services, Allowlists, Gaming Rewrites, MikroTik LAN Clients, and RAM-only per-client site/app visibility.
 ---
 
-**Mikrozia Smart DNS** (`/panel/smart-dns`) is a native, opt-in DNS acceleration, ad-blocking, and Smart DNS module built directly into the immutable Mikrozia container image. It is **disabled by default (`0 MB` RAM when OFF)** and stores all configuration persistently under `/etc/x-ui/dns/` so settings survive image replacement and rollback.
+**Mikrozia Smart DNS** (`/panel/smart-dns`) is a native, opt-in DNS acceleration, ad-blocking, family protection, and Smart DNS module built directly into the immutable Mikrozia container image. It is **disabled by default (`0 MB` RAM when OFF)** and stores all configuration persistently under `/etc/x-ui/dns/` so settings survive image replacement and rollback.
 
-## 1. Overview & Optimistic Cache
+## 1. Overview, 24h Charts & Optimistic Cache
 
+- **24h Hourly Chart:** Visualizes hourly total DNS queries vs. blocked queries alongside Safe Browsing, Parental Control, and SafeSearch counters.
 - **Instant Cache (`< 1 ms`):** In-memory DNS caching with **Optimistic Cache** returns cached records immediately while refreshing expired TTLs in the background.
-- **Fastest-IP & Parallel Upstreams:** Queries encrypted `DoH` / `DoT` / `DoQ` upstreams in parallel or selects the lowest-latency IP automatically.
+- **Parallel & Fastest-IP Upstreams:** Queries encrypted `DoH` / `DoT` / `DoQ` upstreams in parallel or selects the lowest-latency IP automatically.
 - **Pause Protection & Clear Cache:** Temporarily pause filtering for 15 minutes or flush the RAM cache with one click.
 - **Optional RouterOS LAN DNS:** Copy the ready-to-run `/ip/dns/set` command to use Mikrozia as your home or office MikroTik router's LAN DNS resolver.
 
-## 2. Client Activity (RAM-Only Site & App Visibility)
+## 2. Live Query Log
+
+- **Real-Time Chronological Stream:** Inspect live DNS queries with exact timestamps, query types (`A`, `AAAA`, `HTTPS`), status badges (`Processed`, `Cached`, `Blocked`, `Malware`, `Parental`, `Service Blocked`, `Rewritten`, `Allowed`), response IPs or matched rules, client IP, and latency (`ms`).
+- **Search, Status Filters & 1-Click Actions:** Filter by domain/IP or status (`Blocked`, `Filtered`, `Whitelisted`, `Rewritten`, `Processed`) and block or allow any domain in one click.
+
+## 3. Client Activity (RAM-Only Site & App Visibility)
 
 - **Opt-In & Zero Flash Wear:** Disabled by default and stored strictly inside a bounded RAM ring buffer (never written to SQLite or MikroTik router flash).
-- **Per-Client Filtering:** Filter by any client account (`All Clients` or a specific username) and time window (`1h`, `6h`, `24h`).
-- **Normalized App Badges:** Automatically groups raw domains and SNIs into readable service badges (`YouTube`, `Instagram`, `Telegram`, `PlayStation`, `Xbox`, `ChatGPT / OpenAI`, `Spotify`, `GitHub`, etc.) with 1-click **Block** actions.
+- **Per-Client & Multi-Node Attribution:** Filter by any client account (`All Clients` or a specific username), search domains/apps, and aggregate named activity across Master and online remote nodes.
+- **Normalized App Badges & 1-Click Block/Allow:** Groups domains and SNIs into readable service badges (`YouTube`, `Instagram`, `WhatsApp`, `Telegram`, `Grok (xAI)`, `PlayStation`, `Steam`, `GitHub`, etc.) with click-to-filter badges and 1-click **Block** / **Allow** buttons.
 
-## 3. AdBlock, Host Tester & Gaming Smart DNS Rewrites
+## 4. Protection Shields, Blocked Services, Filters & Rewrites
 
-- **Curated Lightweight Blocklists:** 1-click presets tuned for RouterOS memory budgets (`OISD Small`, `Standard Ads & Trackers`, `HaGeZi Multi LIGHT`, `Malware & Phishing Shield`).
-- **Live Domain Tester (`Check Host`):** Verify immediately whether a domain is blocked, allowed, or rewritten and which rule matched.
-- **1-Click Smart DNS Presets:** Apply curated rewrite bundles (`PlayStation / PSN`, `Xbox Live`, `PC Gaming Launchers`, `AI & Developer Tools`, `Smart TV & Streaming`) pointing to your SNI Proxy IP.
+- **Security & Family Shields:** 1-click toggles for **Safe Browsing** (phishing/malware), **Parental Control** (adult content), and **SafeSearch** (Google, YouTube, Bing, DuckDuckGo, Yandex, Ecosia, Pixabay), plus configurable filter **Auto-Update Interval** (`1h` to `7d`).
+- **1-Click Blocked Services:** Search and block entire platforms/apps (TikTok, Instagram, YouTube, Gaming, etc.) globally with one click.
+- **Blocklists & Allowlists:** Manage curated lightweight RouterOS blocklists (`OISD Small`, `Standard Ads & Trackers`, `HaGeZi Multi LIGHT`, `Malware & Phishing Shield`) alongside custom **DNS Allowlists (Whitelists)** and custom rules.
+- **Live Domain Tester & Smart DNS Rewrites:** Test any domain with localized status + matched rule/list name, and apply 1-click SNI Proxy presets (`PlayStation / PSN`, `Xbox Live`, `PC Gaming Launchers (Steam / Epic / EA / Battle.net)`, `AI & Developer Tools`, `Smart TV & Streaming`).
 
-## 4. Settings, Xray DNS Integration & Anti-DDoS Security
+## 5. Advanced DNS Settings & MikroTik LAN Clients
 
-- **1-Click Xray Core DNS Wiring:** Automatically points Xray's upstream DNS to `127.0.0.1:<dnsPort>` so all VPN subscribers immediately gain fast caching and ad-blocking without manual JSON edits (and restores your previous Xray DNS config if turned off).
+- **1-Click Xray Core DNS Wiring:** Automatically wires Xray's upstream DNS to `tcp+local://127.0.0.1:<dnsPort>` with a safe `localhost` fallback so VPN subscribers gain fast caching and ad-blocking without entering Xray's private-IP block rules.
+- **Full DNS Controls:** Configure `Upstream DNS`, `Bootstrap DNS`, `Fallback DNS`, `Rate Limit`, `Blocking Mode` (`Default`, `Null IP`, `NXDOMAIN`, `REFUSED`), `Cache Min/Max TTL`, `Query Log Retention`, `DNSSEC`, and `EDNS Client Subnet (ECS)`.
 - **Anti-DDoS `Allowed Clients` Allowlist:** Enforced by default (`127.0.0.1`, `::1`, RFC 1918 private LAN ranges) so your MikroTik CHR/router can never be abused as an Open DNS Resolver.
+- **MikroTik LAN Clients (Persistent Devices):** Assign friendly names (e.g. Living Room TV, PS5) and custom per-device filtering/parental policies to LAN IPs or MACs.
 - **Deterministic Engine Updates:** The underlying DNS engine binary is pinned by version (`DNS_ENGINE_VERSION`) and SHA-256 checksums (`DNS_ENGINE_SOURCES`) at Docker build time and runs with `--no-check-update`.

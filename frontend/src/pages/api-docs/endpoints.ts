@@ -3309,6 +3309,16 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/smart-dns/stats/reset',
+        summary: 'Reset all collected DNS statistics counters.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/stats/config',
+        summary: 'Configure DNS statistics retention window (1, 7, or 30 days).',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/smart-dns/test-upstreams',
         summary: 'Test encrypted upstream DoH/DoT/DoQ resolvers.',
       },
@@ -3335,7 +3345,12 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/smart-dns/filtering/refresh',
-        summary: 'Refresh all enabled blocklists.',
+        summary: 'Refresh all enabled blocklists or allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/config',
+        summary: 'Update global filtering enabled state and auto-update interval.',
       },
       {
         method: 'POST',
@@ -3349,6 +3364,46 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/smart-dns/protection-modules',
+        summary: 'Get Safe Browsing, Parental Control, and SafeSearch status.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/protection-modules',
+        summary: 'Update Safe Browsing, Parental Control, and SafeSearch modules.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/blocked-services',
+        summary: 'List all available blockable services and active blocked service IDs.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/blocked-services',
+        summary: 'Update globally blocked services (TikTok, YouTube, Instagram, etc.).',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/clients',
+        summary: 'List persistent and runtime DNS clients for MikroTik LAN management.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/add',
+        summary: 'Add a persistent LAN DNS client with custom filtering rules.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/update',
+        summary: 'Update an existing persistent LAN DNS client.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/delete',
+        summary: 'Delete a persistent LAN DNS client.',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/smart-dns/rewrites',
         summary: 'List active Smart DNS rewrite rules and 1-click Gaming/AI presets.',
       },
@@ -3359,6 +3414,11 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/update',
+        summary: 'Edit or enable/disable an existing Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/smart-dns/rewrites/delete',
         summary: 'Delete a Smart DNS rewrite rule.',
       },
@@ -3366,6 +3426,21 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/smart-dns/rewrites/preset',
         summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/tls',
+        summary: 'Get DoH/DoT/DoQ DNS encryption status.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/tls',
+        summary: 'Configure DoH/DoT/DoQ DNS encryption.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/apple-profile',
+        summary: 'Download Apple iOS/macOS .mobileconfig profile for DoH or DoT.',
       },
       {
         method: 'GET',
@@ -3444,6 +3519,16 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/smart-dns/stats/reset',
+        summary: 'Reset all collected DNS statistics counters.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/stats/config',
+        summary: 'Configure DNS statistics retention window (1, 7, or 30 days).',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/smart-dns/test-upstreams',
         summary: 'Test encrypted upstream DoH/DoT/DoQ resolvers.',
       },
@@ -3470,7 +3555,12 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/smart-dns/filtering/refresh',
-        summary: 'Refresh all enabled blocklists.',
+        summary: 'Refresh all enabled blocklists or allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/filtering/config',
+        summary: 'Update global filtering enabled state and auto-update interval.',
       },
       {
         method: 'POST',
@@ -3484,6 +3574,46 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'GET',
+        path: '/panel/api/smart-dns/protection-modules',
+        summary: 'Get Safe Browsing, Parental Control, and SafeSearch status.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/protection-modules',
+        summary: 'Update Safe Browsing, Parental Control, and SafeSearch modules.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/blocked-services',
+        summary: 'List all available blockable services and active blocked service IDs.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/blocked-services',
+        summary: 'Update globally blocked services (TikTok, YouTube, Instagram, etc.).',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/clients',
+        summary: 'List persistent and runtime DNS clients for MikroTik LAN management.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/add',
+        summary: 'Add a persistent LAN DNS client with custom filtering rules.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/update',
+        summary: 'Update an existing persistent LAN DNS client.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/clients/delete',
+        summary: 'Delete a persistent LAN DNS client.',
+      },
+      {
+        method: 'GET',
         path: '/panel/api/smart-dns/rewrites',
         summary: 'List active Smart DNS rewrite rules and 1-click Gaming/AI presets.',
       },
@@ -3494,6 +3624,11 @@ export const sections: readonly Section[] = [
       },
       {
         method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/update',
+        summary: 'Edit or enable/disable an existing Smart DNS rewrite rule.',
+      },
+      {
+        method: 'POST',
         path: '/panel/api/smart-dns/rewrites/delete',
         summary: 'Delete a Smart DNS rewrite rule.',
       },
@@ -3501,6 +3636,21 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/smart-dns/rewrites/preset',
         summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/tls',
+        summary: 'Get DoH/DoT/DoQ DNS encryption status.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/tls',
+        summary: 'Configure DoH/DoT/DoQ DNS encryption.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/apple-profile',
+        summary: 'Download Apple iOS/macOS .mobileconfig profile for DoH or DoT.',
       },
       {
         method: 'GET',

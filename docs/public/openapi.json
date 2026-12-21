@@ -19563,6 +19563,66 @@
         }
       }
     },
+    "/panel/api/smart-dns/stats/reset": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Reset all collected DNS statistics counters.",
+        "operationId": "post_panel_api_smart_dns_stats_reset",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/stats/config": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Configure DNS statistics retention window (1, 7, or 30 days).",
+        "operationId": "post_panel_api_smart_dns_stats_config",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/smart-dns/test-upstreams": {
       "post": {
         "tags": [
@@ -19718,8 +19778,38 @@
         "tags": [
           "Smart DNS"
         ],
-        "summary": "Refresh all enabled blocklists.",
+        "summary": "Refresh all enabled blocklists or allowlists.",
         "operationId": "post_panel_api_smart_dns_filtering_refresh",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/filtering/config": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Update global filtering enabled state and auto-update interval.",
+        "operationId": "post_panel_api_smart_dns_filtering_config",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -19803,6 +19893,242 @@
         }
       }
     },
+    "/panel/api/smart-dns/protection-modules": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get Safe Browsing, Parental Control, and SafeSearch status.",
+        "operationId": "get_panel_api_smart_dns_protection_modules",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Update Safe Browsing, Parental Control, and SafeSearch modules.",
+        "operationId": "post_panel_api_smart_dns_protection_modules",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/blocked-services": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "List all available blockable services and active blocked service IDs.",
+        "operationId": "get_panel_api_smart_dns_blocked_services",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Update globally blocked services (TikTok, YouTube, Instagram, etc.).",
+        "operationId": "post_panel_api_smart_dns_blocked_services",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/clients": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "List persistent and runtime DNS clients for MikroTik LAN management.",
+        "operationId": "get_panel_api_smart_dns_clients",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/clients/add": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Add a persistent LAN DNS client with custom filtering rules.",
+        "operationId": "post_panel_api_smart_dns_clients_add",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/clients/update": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Update an existing persistent LAN DNS client.",
+        "operationId": "post_panel_api_smart_dns_clients_update",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/clients/delete": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Delete a persistent LAN DNS client.",
+        "operationId": "post_panel_api_smart_dns_clients_delete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/smart-dns/rewrites": {
       "get": {
         "tags": [
@@ -19863,6 +20189,36 @@
         }
       }
     },
+    "/panel/api/smart-dns/rewrites/update": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Edit or enable/disable an existing Smart DNS rewrite rule.",
+        "operationId": "post_panel_api_smart_dns_rewrites_update",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/smart-dns/rewrites/delete": {
       "post": {
         "tags": [
@@ -19900,6 +20256,94 @@
         ],
         "summary": "Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.",
         "operationId": "post_panel_api_smart_dns_rewrites_preset",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/tls": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get DoH/DoT/DoQ DNS encryption status.",
+        "operationId": "get_panel_api_smart_dns_tls",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Configure DoH/DoT/DoQ DNS encryption.",
+        "operationId": "post_panel_api_smart_dns_tls",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/apple-profile": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Download Apple iOS/macOS .mobileconfig profile for DoH or DoT.",
+        "operationId": "get_panel_api_smart_dns_apple_profile",
         "responses": {
           "200": {
             "description": "Successful response",

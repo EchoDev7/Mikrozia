@@ -118,14 +118,15 @@ func NewDomainActivityStore() *DomainActivityStore {
 
 // LearnIPDomain records an IP -> domain mapping learned from Smart DNS query
 // answers so subsequent raw-IP VPN connections (TUN / real-IP mode) recover
-// their exact domain name.
+// their exact domain name. Shared CDN anycast IPs (Cloudflare / Fastly) are
+// skipped to prevent cross-domain misattribution between unrelated sites.
 func (s *DomainActivityStore) LearnIPDomain(rawIP, rawDomain string) {
 	ip := net.ParseIP(strings.TrimSpace(rawIP))
-	if ip == nil || isPrivateOrSpecialIP(ip) {
+	if ip == nil || isPrivateOrSpecialIP(ip) || isSharedCDNAnycastIP(ip) {
 		return
 	}
 	domain := normalizeActivityDomain(rawDomain)
-	if domain == "" {
+	if domain == "" || isNoiseResolverDomain(domain) {
 		return
 	}
 	key := ip.String()
@@ -171,8 +172,12 @@ func (s *DomainActivityStore) resolveRawIPHost(rawIP string) (domain string, app
 
 	if hasPTR && ptrEnt.expiresAt >= now {
 		if ptrEnt.host != "" {
-			a, c := ClassifyDomainApp(ptrEnt.host)
-			return ptrEnt.host, a, c
+			if isNoiseResolverDomain(ptrEnt.host) {
+				return "", "", ""
+			}
+			cleanHost := cleanPTRHostname(ptrEnt.host)
+			a, c := ClassifyDomainApp(cleanHost)
+			return cleanHost, a, c
 		}
 	} else {
 		s.triggerAsyncPTR(key)
@@ -345,8 +350,13 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 		if email == "" || entry.ToAddress == "" {
 			continue
 		}
-		host := extractHostFromXrayAddr(entry.ToAddress)
+		host, port := extractHostPortFromXrayAddr(entry.ToAddress)
 		if host == "" {
+			continue
+		}
+		// Skip raw DNS transport ports (53 / 853) so resolver traffic (1.1.1.1:853 -> one.one.one.one)
+		// never pollutes visited websites & apps.
+		if port == "53" || port == "853" {
 			continue
 		}
 		clientIP := extractHostFromXrayAddr(entry.FromAddress)
@@ -365,6 +375,9 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 			ingested++
 			continue
 		}
+		if isNoiseResolverDomain(host) {
+			continue
+		}
 		s.Record(email, clientIP, host, "vpn", blocked, ts)
 		ingested++
 	}
@@ -379,17 +392,22 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 // extractHostFromXrayAddr strips leading transport prefixes ("tcp:", "udp:", "//")
 // and trailing ":port" from Xray access-log addresses.
 func extractHostFromXrayAddr(raw string) string {
+	host, _ := extractHostPortFromXrayAddr(raw)
+	return host
+}
+
+func extractHostPortFromXrayAddr(raw string) (string, string) {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(s, "tcp:")
 	s = strings.TrimPrefix(s, "udp:")
 	s = strings.TrimLeft(s, "/")
 	if s == "" {
-		return ""
+		return "", ""
 	}
-	if host, _, err := net.SplitHostPort(s); err == nil {
-		return strings.Trim(host, "[]")
+	if host, port, err := net.SplitHostPort(s); err == nil {
+		return strings.Trim(host, "[]"), port
 	}
-	return strings.Trim(s, "[]")
+	return strings.Trim(s, "[]"), ""
 }
 
 // SnapshotEvents returns recent named events (for Master multi-node activity pull).
@@ -705,6 +723,8 @@ var domainAppRules = []domainAppRule{
 	{"chatgpt.com", "ChatGPT / OpenAI", "ai"},
 	{"claude.ai", "Claude", "ai"},
 	{"anthropic.com", "Claude", "ai"},
+	{"grok.com", "Grok (xAI)", "ai"},
+	{"x.ai", "Grok (xAI)", "ai"},
 	{"gemini.google.com", "Google Gemini", "ai"},
 	{"github.com", "GitHub", "dev"},
 	{"githubusercontent.com", "GitHub", "dev"},
@@ -757,8 +777,9 @@ var domainAppRules = []domainAppRule{
 // name and category (e.g. "googlevideo.com" -> ("YouTube", "video")).
 func ClassifyDomainApp(domain string) (string, string) {
 	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
-	// Refine Meta CDN PTR hostnames (e.g. instagram-p42-shv-01-fra3.fbcdn.net).
-	if strings.HasSuffix(d, ".fbcdn.net") {
+	// Refine Meta CDN / shared-domain hostnames (e.g. instagram-*.fbcdn.net,
+	// whatsapp-chatd-edge-*.facebook.com) before falling back to Facebook.
+	if strings.HasSuffix(d, ".fbcdn.net") || strings.HasSuffix(d, ".facebook.com") {
 		if strings.Contains(d, "instagram") || strings.HasPrefix(d, "ig-") {
 			return "Instagram", "social"
 		}
@@ -826,6 +847,9 @@ func init() {
 		{"172.64.0.0/13", "cloudflare.com", "Cloudflare", "cloud"},
 		{"162.158.0.0/15", "cloudflare.com", "Cloudflare", "cloud"},
 		{"188.114.96.0/20", "cloudflare.com", "Cloudflare", "cloud"},
+		// GitHub dedicated ranges
+		{"140.82.112.0/20", "github.com", "GitHub", "dev"},
+		{"185.199.108.0/22", "github.com", "GitHub", "dev"},
 		// Steam / Valve
 		{"155.133.224.0/19", "steampowered.com", "Steam", "gaming"},
 		{"162.254.192.0/21", "steampowered.com", "Steam", "gaming"},
@@ -877,6 +901,48 @@ func ClassifyIPService(ip net.IP) (string, string, string) {
 		}
 	}
 	return "", "", ""
+}
+
+var sharedCDNCIDRs []*net.IPNet
+
+func init() {
+	for _, cidr := range []string{
+		"151.101.0.0/16",  // Fastly shared anycast
+		"104.16.0.0/12",   // Cloudflare shared anycast
+		"172.64.0.0/13",   // Cloudflare shared anycast
+		"162.158.0.0/15",  // Cloudflare shared anycast
+		"188.114.96.0/20", // Cloudflare shared anycast
+	} {
+		if _, n, err := net.ParseCIDR(cidr); err == nil {
+			sharedCDNCIDRs = append(sharedCDNCIDRs, n)
+		}
+	}
+}
+
+func isSharedCDNAnycastIP(ip net.IP) bool {
+	for _, n := range sharedCDNCIDRs {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNoiseResolverDomain(domain string) bool {
+	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+	switch d {
+	case "one.one.one.one", "dns.google", "dns.quad9.net", "dns.cloudflare.com":
+		return true
+	}
+	return strings.HasSuffix(d, ".in-addr.arpa") || strings.HasSuffix(d, ".ip6.arpa")
+}
+
+func cleanPTRHostname(host string) string {
+	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if strings.HasSuffix(d, ".1e100.net") {
+		return "google.com"
+	}
+	return d
 }
 
 func isPrivateOrSpecialIP(ip net.IP) bool {

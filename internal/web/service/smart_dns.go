@@ -49,26 +49,61 @@ type SmartDnsSettings struct {
 	DnsPort                int      `json:"dnsPort"`
 	BindXrayDns            bool     `json:"bindXrayDns"`
 	Upstreams              []string `json:"upstreams"`
+	BootstrapDns           []string `json:"bootstrapDns"`
+	FallbackDns            []string `json:"fallbackDns"`
 	UpstreamMode           string   `json:"upstreamMode"` // "fastest_addr", "parallel", "load_balance"
+	UpstreamTimeout        int      `json:"upstreamTimeout"`
 	CacheSizeMb            int      `json:"cacheSizeMb"`
+	CacheTtlMin            int      `json:"cacheTtlMin"`
+	CacheTtlMax            int      `json:"cacheTtlMax"`
 	OptimisticCache        bool     `json:"optimisticCache"`
+	DisableIpv6            bool     `json:"disableIpv6"`
+	DnssecEnabled          bool     `json:"dnssecEnabled"`
+	EdnsCsEnabled          bool     `json:"ednsCsEnabled"`
+	EdnsCsUseCustom        bool     `json:"ednsCsUseCustom"`
+	EdnsCsCustomIp         string   `json:"ednsCsCustomIp"`
+	UsePrivatePtrResolvers bool     `json:"usePrivatePtrResolvers"`
+	LocalPtrUpstreams      []string `json:"localPtrUpstreams"`
+	BlockingMode           string   `json:"blockingMode"` // "default", "null_ip", "nxdomain", "refused", "custom_ip"
+	BlockingIpv4           string   `json:"blockingIpv4"`
+	BlockingIpv6           string   `json:"blockingIpv6"`
+	BlockedResponseTtl     int      `json:"blockedResponseTtl"`
 	RateLimit              int      `json:"rateLimit"`
 	AllowedClients         []string `json:"allowedClients"`
+	DisallowedClients      []string `json:"disallowedClients"`
+	BlockedHosts           []string `json:"blockedHosts"`
 	ActivityMonitorEnabled bool     `json:"activityMonitorEnabled"`
 	QueryLogHours          int      `json:"queryLogHours"`
+	StatsDays              int      `json:"statsDays"`
 }
 
 // DefaultSmartDnsSettings returns safe, MikroTik-friendly defaults (OFF by default).
 func DefaultSmartDnsSettings() SmartDnsSettings {
 	return SmartDnsSettings{
-		Enabled:         false,
-		DnsPort:         smartDnsDefaultDnsPort,
-		BindXrayDns:     false,
-		Upstreams:       []string{"https://dns.cloudflare.com/dns-query", "https://dns.google/dns-query", "tls://1.1.1.1"},
-		UpstreamMode:    "fastest_addr",
-		CacheSizeMb:     smartDnsDefaultCacheMb,
-		OptimisticCache: true,
-		RateLimit:       smartDnsDefaultRateLimit,
+		Enabled:                false,
+		DnsPort:                smartDnsDefaultDnsPort,
+		BindXrayDns:            false,
+		Upstreams:              []string{"https://dns.cloudflare.com/dns-query", "https://dns.google/dns-query", "tls://1.1.1.1"},
+		BootstrapDns:           []string{"1.1.1.1", "8.8.8.8"},
+		FallbackDns:            []string{},
+		UpstreamMode:           "parallel",
+		UpstreamTimeout:        10,
+		CacheSizeMb:            smartDnsDefaultCacheMb,
+		CacheTtlMin:            60,
+		CacheTtlMax:            86400,
+		OptimisticCache:        true,
+		DisableIpv6:            false,
+		DnssecEnabled:          false,
+		EdnsCsEnabled:          false,
+		EdnsCsUseCustom:        false,
+		EdnsCsCustomIp:         "",
+		UsePrivatePtrResolvers: false,
+		LocalPtrUpstreams:      []string{},
+		BlockingMode:           "default",
+		BlockingIpv4:           "",
+		BlockingIpv6:           "",
+		BlockedResponseTtl:     10,
+		RateLimit:              smartDnsDefaultRateLimit,
 		AllowedClients: []string{
 			"127.0.0.1",
 			"::1",
@@ -76,8 +111,11 @@ func DefaultSmartDnsSettings() SmartDnsSettings {
 			"172.16.0.0/12",
 			"192.168.0.0/16",
 		},
+		DisallowedClients:      []string{},
+		BlockedHosts:           []string{"version.bind", "id.server", "hostname.bind"},
 		ActivityMonitorEnabled: false,
 		QueryLogHours:          24,
+		StatsDays:              1,
 	}
 }
 
@@ -98,15 +136,42 @@ type SmartDnsStatus struct {
 
 // SmartDnsStats mirrors the live telemetry summary returned by the DNS engine.
 type SmartDnsStats struct {
-	NumDnsQueries         int64            `json:"numDnsQueries"`
-	NumBlockedFiltering   int64            `json:"numBlockedFiltering"`
-	NumReplacedSafebrowse int64            `json:"numReplacedSafebrowsing"`
-	NumReplacedParental   int64            `json:"numReplacedParental"`
-	AvgProcessingTimeMs   float64          `json:"avgProcessingTimeMs"`
-	BlockedPct            float64          `json:"blockedPct"`
-	TopQueriedDomains     []map[string]int `json:"topQueriedDomains"`
-	TopBlockedDomains     []map[string]int `json:"topBlockedDomains"`
-	TopClients            []map[string]int `json:"topClients"`
+	TimeUnits             string               `json:"timeUnits,omitempty"`
+	NumDnsQueries         int64                `json:"numDnsQueries"`
+	NumBlockedFiltering   int64                `json:"numBlockedFiltering"`
+	NumReplacedSafebrowse int64                `json:"numReplacedSafebrowsing"`
+	NumReplacedSafesearch int64                `json:"numReplacedSafesearch"`
+	NumReplacedParental   int64                `json:"numReplacedParental"`
+	AvgProcessingTimeMs   float64              `json:"avgProcessingTimeMs"`
+	BlockedPct            float64              `json:"blockedPct"`
+	DnsQueriesSeries      []int64              `json:"dnsQueries,omitempty"`
+	BlockedSeries         []int64              `json:"blockedFiltering,omitempty"`
+	SafebrowseSeries      []int64              `json:"replacedSafebrowsing,omitempty"`
+	ParentalSeries        []int64              `json:"replacedParental,omitempty"`
+	TopQueriedDomains     []map[string]int     `json:"topQueriedDomains"`
+	TopBlockedDomains     []map[string]int     `json:"topBlockedDomains"`
+	TopClients            []map[string]int     `json:"topClients"`
+	TopUpstreamsResponses []map[string]int     `json:"topUpstreamsResponses,omitempty"`
+	TopUpstreamsAvgTime   []map[string]float64 `json:"topUpstreamsAvgTime,omitempty"`
+}
+
+// SmartDnsSafeSearchConfig mirrors AdGuard Home's SafeSearchConfig.
+type SmartDnsSafeSearchConfig struct {
+	Enabled    bool `json:"enabled"`
+	Bing       bool `json:"bing"`
+	DuckDuckGo bool `json:"duckduckgo"`
+	Ecosia     bool `json:"ecosia"`
+	Google     bool `json:"google"`
+	Pixabay    bool `json:"pixabay"`
+	Yandex     bool `json:"yandex"`
+	YouTube    bool `json:"youtube"`
+}
+
+// SmartDnsProtectionModules aggregates Safe Browsing, Parental Control & SafeSearch.
+type SmartDnsProtectionModules struct {
+	SafeBrowsing bool                     `json:"safeBrowsing"`
+	Parental     bool                     `json:"parental"`
+	SafeSearch   SmartDnsSafeSearchConfig `json:"safeSearch"`
 }
 
 // SmartDnsPreset defines a 1-click Gaming / Anti-Sanction / Streaming DNS Rewrite bundle.
@@ -175,13 +240,48 @@ func (s *SmartDnsService) GetSettings() SmartDnsSettings {
 	if len(st.Upstreams) == 0 {
 		st.Upstreams = def.Upstreams
 	}
+	if len(st.BootstrapDns) == 0 {
+		st.BootstrapDns = def.BootstrapDns
+	}
+	if st.FallbackDns == nil {
+		st.FallbackDns = []string{}
+	}
 	switch st.UpstreamMode {
 	case "fastest_addr", "parallel", "load_balance":
 	default:
 		st.UpstreamMode = def.UpstreamMode
 	}
+	switch st.BlockingMode {
+	case "default", "null_ip", "nxdomain", "refused", "custom_ip":
+	default:
+		st.BlockingMode = def.BlockingMode
+	}
+	if st.UpstreamTimeout <= 0 || st.UpstreamTimeout > 60 {
+		st.UpstreamTimeout = def.UpstreamTimeout
+	}
+	if st.BlockedResponseTtl < 0 || st.BlockedResponseTtl > 86400 {
+		st.BlockedResponseTtl = def.BlockedResponseTtl
+	}
+	if st.DisallowedClients == nil {
+		st.DisallowedClients = []string{}
+	}
+	if len(st.BlockedHosts) == 0 {
+		st.BlockedHosts = def.BlockedHosts
+	}
+	if st.LocalPtrUpstreams == nil {
+		st.LocalPtrUpstreams = []string{}
+	}
+	if st.StatsDays != 1 && st.StatsDays != 7 && st.StatsDays != 30 {
+		st.StatsDays = def.StatsDays
+	}
 	if st.CacheSizeMb < 1 || st.CacheSizeMb > 64 {
 		st.CacheSizeMb = def.CacheSizeMb
+	}
+	if st.CacheTtlMin < 0 || st.CacheTtlMin > 86400 {
+		st.CacheTtlMin = def.CacheTtlMin
+	}
+	if st.CacheTtlMax <= 0 || st.CacheTtlMax > 604800 {
+		st.CacheTtlMax = def.CacheTtlMax
 	}
 	if st.RateLimit < 0 || st.RateLimit > 10000 {
 		st.RateLimit = def.RateLimit
@@ -213,6 +313,53 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 	default:
 		in.UpstreamMode = def.UpstreamMode
 	}
+	switch in.BlockingMode {
+	case "default", "null_ip", "nxdomain", "refused", "custom_ip":
+	default:
+		in.BlockingMode = def.BlockingMode
+	}
+	if in.UpstreamTimeout <= 0 || in.UpstreamTimeout > 60 {
+		in.UpstreamTimeout = def.UpstreamTimeout
+	}
+	if in.BlockedResponseTtl < 0 || in.BlockedResponseTtl > 86400 {
+		in.BlockedResponseTtl = def.BlockedResponseTtl
+	}
+	if in.StatsDays != 1 && in.StatsDays != 7 && in.StatsDays != 30 {
+		in.StatsDays = def.StatsDays
+	}
+	cleanDisallowed := make([]string, 0, len(in.DisallowedClients))
+	for _, c := range in.DisallowedClients {
+		if t := strings.TrimSpace(c); t != "" {
+			cleanDisallowed = append(cleanDisallowed, t)
+		}
+	}
+	in.DisallowedClients = cleanDisallowed
+	cleanBlockedHosts := make([]string, 0, len(in.BlockedHosts))
+	for _, h := range in.BlockedHosts {
+		if t := strings.TrimSpace(h); t != "" {
+			cleanBlockedHosts = append(cleanBlockedHosts, t)
+		}
+	}
+	if len(cleanBlockedHosts) == 0 {
+		cleanBlockedHosts = def.BlockedHosts
+	}
+	in.BlockedHosts = cleanBlockedHosts
+	cleanLocalPtr := make([]string, 0, len(in.LocalPtrUpstreams))
+	for _, u := range in.LocalPtrUpstreams {
+		if t := strings.TrimSpace(u); t != "" {
+			cleanLocalPtr = append(cleanLocalPtr, t)
+		}
+	}
+	in.LocalPtrUpstreams = cleanLocalPtr
+	in.BlockingIpv4 = strings.TrimSpace(in.BlockingIpv4)
+	in.BlockingIpv6 = strings.TrimSpace(in.BlockingIpv6)
+	in.EdnsCsCustomIp = strings.TrimSpace(in.EdnsCsCustomIp)
+	if in.CacheTtlMin < 0 || in.CacheTtlMin > 86400 {
+		in.CacheTtlMin = def.CacheTtlMin
+	}
+	if in.CacheTtlMax <= 0 || in.CacheTtlMax > 604800 {
+		in.CacheTtlMax = def.CacheTtlMax
+	}
 	cleanUpstreams := make([]string, 0, len(in.Upstreams))
 	for _, u := range in.Upstreams {
 		if t := strings.TrimSpace(u); t != "" {
@@ -223,6 +370,25 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 		cleanUpstreams = def.Upstreams
 	}
 	in.Upstreams = cleanUpstreams
+
+	cleanBootstrap := make([]string, 0, len(in.BootstrapDns))
+	for _, b := range in.BootstrapDns {
+		if t := strings.TrimSpace(b); t != "" {
+			cleanBootstrap = append(cleanBootstrap, t)
+		}
+	}
+	if len(cleanBootstrap) == 0 {
+		cleanBootstrap = def.BootstrapDns
+	}
+	in.BootstrapDns = cleanBootstrap
+
+	cleanFallback := make([]string, 0, len(in.FallbackDns))
+	for _, f := range in.FallbackDns {
+		if t := strings.TrimSpace(f); t != "" {
+			cleanFallback = append(cleanFallback, t)
+		}
+	}
+	in.FallbackDns = cleanFallback
 
 	cleanAllowed := make([]string, 0, len(in.AllowedClients))
 	for _, c := range in.AllowedClients {
@@ -613,18 +779,48 @@ func (s *SmartDnsService) controlRequest(ctx context.Context, method, path strin
 func (s *SmartDnsService) syncLiveConfig(st SmartDnsSettings) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	_, err1 := s.controlRequest(ctx, http.MethodPost, "/dns_config", map[string]any{
-		"upstream_dns":     st.Upstreams,
-		"upstream_mode":    st.UpstreamMode,
-		"cache_size":       st.CacheSizeMb * 1024 * 1024,
-		"cache_optimistic": st.OptimisticCache,
-		"ratelimit":        st.RateLimit,
-	})
+	dnsPayload := map[string]any{
+		"upstream_dns":              st.Upstreams,
+		"bootstrap_dns":             st.BootstrapDns,
+		"fallback_dns":              st.FallbackDns,
+		"upstream_mode":             st.UpstreamMode,
+		"upstream_timeout":          st.UpstreamTimeout,
+		"cache_size":                st.CacheSizeMb * 1024 * 1024,
+		"cache_ttl_min":             st.CacheTtlMin,
+		"cache_ttl_max":             st.CacheTtlMax,
+		"cache_optimistic":          st.OptimisticCache,
+		"disable_ipv6":              st.DisableIpv6,
+		"dnssec_enabled":            st.DnssecEnabled,
+		"edns_cs_enabled":           st.EdnsCsEnabled,
+		"edns_cs_use_custom":        st.EdnsCsUseCustom,
+		"edns_cs_custom_ip":         st.EdnsCsCustomIp,
+		"use_private_ptr_resolvers": st.UsePrivatePtrResolvers,
+		"local_ptr_upstreams":       st.LocalPtrUpstreams,
+		"blocking_mode":             st.BlockingMode,
+		"blocked_response_ttl":      st.BlockedResponseTtl,
+		"ratelimit":                 st.RateLimit,
+	}
+	if st.BlockingMode == "custom_ip" {
+		dnsPayload["blocking_ipv4"] = st.BlockingIpv4
+		dnsPayload["blocking_ipv6"] = st.BlockingIpv6
+	}
+	_, err1 := s.controlRequest(ctx, http.MethodPost, "/dns_config", dnsPayload)
 	_, err2 := s.controlRequest(ctx, http.MethodPost, "/access/set", map[string]any{
 		"allowed_clients":    st.AllowedClients,
-		"disallowed_clients": []string{},
-		"blocked_hosts":      []string{"version.bind", "id.server", "hostname.bind"},
+		"disallowed_clients": st.DisallowedClients,
+		"blocked_hosts":      st.BlockedHosts,
 	})
+	// Sync RAM query log retention & stats retention intervals (keep file_enabled=false for RouterOS flash safety).
+	_, _ = s.controlRequest(ctx, http.MethodPut, "/querylog/config/update", map[string]any{
+		"enabled":  true,
+		"interval": st.QueryLogHours * 3600 * 1000,
+	})
+	if st.StatsDays > 0 {
+		_, _ = s.controlRequest(ctx, http.MethodPut, "/stats/config/update", map[string]any{
+			"enabled":  true,
+			"interval": st.StatsDays * 24 * 3600 * 1000,
+		})
+	}
 	if err1 != nil {
 		return err1
 	}
@@ -819,14 +1015,22 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 	}
 	if raw, err := s.controlRequest(ctx, http.MethodGet, "/stats", nil); err == nil {
 		var rs struct {
-			NumDnsQueries         int64            `json:"num_dns_queries"`
-			NumBlockedFiltering   int64            `json:"num_blocked_filtering"`
-			NumReplacedSafebrowse int64            `json:"num_replaced_safebrowsing"`
-			NumReplacedParental   int64            `json:"num_replaced_parental"`
-			AvgProcessingTime     float64          `json:"avg_processing_time"`
-			TopQueriedDomains     []map[string]int `json:"top_queried_domains"`
-			TopBlockedDomains     []map[string]int `json:"top_blocked_domains"`
-			TopClients            []map[string]int `json:"top_clients"`
+			TimeUnits             string               `json:"time_units"`
+			NumDnsQueries         int64                `json:"num_dns_queries"`
+			NumBlockedFiltering   int64                `json:"num_blocked_filtering"`
+			NumReplacedSafebrowse int64                `json:"num_replaced_safebrowsing"`
+			NumReplacedSafesearch int64                `json:"num_replaced_safesearch"`
+			NumReplacedParental   int64                `json:"num_replaced_parental"`
+			AvgProcessingTime     float64              `json:"avg_processing_time"`
+			DnsQueries            []int64              `json:"dns_queries"`
+			BlockedFiltering      []int64              `json:"blocked_filtering"`
+			ReplacedSafebrowsing  []int64              `json:"replaced_safebrowsing"`
+			ReplacedParental      []int64              `json:"replaced_parental"`
+			TopQueriedDomains     []map[string]int     `json:"top_queried_domains"`
+			TopBlockedDomains     []map[string]int     `json:"top_blocked_domains"`
+			TopClients            []map[string]int     `json:"top_clients"`
+			TopUpstreamsResponses []map[string]int     `json:"top_upstreams_responses"`
+			TopUpstreamsAvgTime   []map[string]float64 `json:"top_upstreams_avg_time"`
 		}
 		if json.Unmarshal(raw, &rs) == nil {
 			pct := 0.0
@@ -834,15 +1038,23 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 				pct = float64(rs.NumBlockedFiltering) * 100.0 / float64(rs.NumDnsQueries)
 			}
 			res.Stats = &SmartDnsStats{
+				TimeUnits:             rs.TimeUnits,
 				NumDnsQueries:         rs.NumDnsQueries,
 				NumBlockedFiltering:   rs.NumBlockedFiltering,
 				NumReplacedSafebrowse: rs.NumReplacedSafebrowse,
+				NumReplacedSafesearch: rs.NumReplacedSafesearch,
 				NumReplacedParental:   rs.NumReplacedParental,
 				AvgProcessingTimeMs:   rs.AvgProcessingTime * 1000.0,
 				BlockedPct:            pct,
+				DnsQueriesSeries:      rs.DnsQueries,
+				BlockedSeries:         rs.BlockedFiltering,
+				SafebrowseSeries:      rs.ReplacedSafebrowsing,
+				ParentalSeries:        rs.ReplacedParental,
 				TopQueriedDomains:     rs.TopQueriedDomains,
 				TopBlockedDomains:     rs.TopBlockedDomains,
 				TopClients:            rs.TopClients,
+				TopUpstreamsResponses: rs.TopUpstreamsResponses,
+				TopUpstreamsAvgTime:   rs.TopUpstreamsAvgTime,
 			}
 		}
 	}
@@ -862,6 +1074,29 @@ func (s *SmartDnsService) SetProtection(ctx context.Context, enabled bool, durat
 // ClearCache flushes the in-memory DNS cache.
 func (s *SmartDnsService) ClearCache(ctx context.Context) error {
 	_, err := s.controlRequest(ctx, http.MethodPost, "/cache_clear", nil)
+	return err
+}
+
+// ResetStats resets all collected DNS statistics counters.
+func (s *SmartDnsService) ResetStats(ctx context.Context) error {
+	_, err := s.controlRequest(ctx, http.MethodPost, "/stats_reset", nil)
+	return err
+}
+
+// SetStatsInterval updates the statistics retention window (1, 7, or 30 days).
+func (s *SmartDnsService) SetStatsInterval(ctx context.Context, days int) error {
+	if days != 1 && days != 7 && days != 30 {
+		days = 1
+	}
+	st := s.GetSettings()
+	st.StatsDays = days
+	if b, err := json.Marshal(st); err == nil {
+		_ = s.settingService.saveSetting(smartDnsSettingKey, string(b))
+	}
+	_, err := s.controlRequest(ctx, http.MethodPut, "/stats/config/update", map[string]any{
+		"enabled":  true,
+		"interval": days * 24 * 3600 * 1000,
+	})
 	return err
 }
 
@@ -904,27 +1139,27 @@ func (s *SmartDnsService) GetFiltering(ctx context.Context) (map[string]any, err
 	return st, nil
 }
 
-func (s *SmartDnsService) AddBlocklist(ctx context.Context, name, listURL string) error {
+func (s *SmartDnsService) AddBlocklist(ctx context.Context, name, listURL string, whitelist bool) error {
 	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/add_url", map[string]any{
 		"name":      strings.TrimSpace(name),
 		"url":       strings.TrimSpace(listURL),
-		"whitelist": false,
+		"whitelist": whitelist,
 	})
 	return err
 }
 
-func (s *SmartDnsService) RemoveBlocklist(ctx context.Context, listURL string) error {
+func (s *SmartDnsService) RemoveBlocklist(ctx context.Context, listURL string, whitelist bool) error {
 	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/remove_url", map[string]any{
 		"url":       strings.TrimSpace(listURL),
-		"whitelist": false,
+		"whitelist": whitelist,
 	})
 	return err
 }
 
-func (s *SmartDnsService) ToggleBlocklist(ctx context.Context, name, listURL string, enabled bool) error {
+func (s *SmartDnsService) ToggleBlocklist(ctx context.Context, name, listURL string, enabled, whitelist bool) error {
 	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/set_url", map[string]any{
 		"url":       strings.TrimSpace(listURL),
-		"whitelist": false,
+		"whitelist": whitelist,
 		"data": map[string]any{
 			"name":    strings.TrimSpace(name),
 			"url":     strings.TrimSpace(listURL),
@@ -934,8 +1169,205 @@ func (s *SmartDnsService) ToggleBlocklist(ctx context.Context, name, listURL str
 	return err
 }
 
-func (s *SmartDnsService) RefreshBlocklists(ctx context.Context) error {
-	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/refresh", map[string]any{"whitelist": false})
+func (s *SmartDnsService) RefreshBlocklists(ctx context.Context, whitelist bool) error {
+	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/refresh", map[string]any{"whitelist": whitelist})
+	return err
+}
+
+// SetFilteringConfig updates global filtering enabled state & auto-update interval (hours).
+func (s *SmartDnsService) SetFilteringConfig(ctx context.Context, enabled bool, intervalHours int) error {
+	if intervalHours < 0 {
+		intervalHours = 24
+	}
+	_, err := s.controlRequest(ctx, http.MethodPost, "/filtering/config", map[string]any{
+		"enabled":  enabled,
+		"interval": intervalHours,
+	})
+	return err
+}
+
+// GetProtectionModules reads Safe Browsing, Parental Control, and SafeSearch status.
+func (s *SmartDnsService) GetProtectionModules(ctx context.Context) (*SmartDnsProtectionModules, error) {
+	out := &SmartDnsProtectionModules{}
+	if !s.IsRunning() {
+		return out, nil
+	}
+	if raw, err := s.controlRequest(ctx, http.MethodGet, "/safebrowsing/status", nil); err == nil {
+		var r struct {
+			Enabled bool `json:"enabled"`
+		}
+		if json.Unmarshal(raw, &r) == nil {
+			out.SafeBrowsing = r.Enabled
+		}
+	}
+	if raw, err := s.controlRequest(ctx, http.MethodGet, "/parental/status", nil); err == nil {
+		var r struct {
+			Enabled bool `json:"enabled"`
+		}
+		if json.Unmarshal(raw, &r) == nil {
+			out.Parental = r.Enabled
+		}
+	}
+	if raw, err := s.controlRequest(ctx, http.MethodGet, "/safesearch/status", nil); err == nil {
+		_ = json.Unmarshal(raw, &out.SafeSearch)
+	}
+	return out, nil
+}
+
+// SetProtectionModules updates Safe Browsing, Parental Control, and SafeSearch modules.
+func (s *SmartDnsService) SetProtectionModules(ctx context.Context, in SmartDnsProtectionModules) error {
+	sbPath := "/safebrowsing/disable"
+	if in.SafeBrowsing {
+		sbPath = "/safebrowsing/enable"
+	}
+	if _, err := s.controlRequest(ctx, http.MethodPost, sbPath, nil); err != nil {
+		return err
+	}
+	parPath := "/parental/disable"
+	if in.Parental {
+		parPath = "/parental/enable"
+	}
+	if _, err := s.controlRequest(ctx, http.MethodPost, parPath, nil); err != nil {
+		return err
+	}
+	_, err := s.controlRequest(ctx, http.MethodPut, "/safesearch/settings", in.SafeSearch)
+	return err
+}
+
+// GetBlockedServices returns all available services and currently blocked service IDs.
+func (s *SmartDnsService) GetBlockedServices(ctx context.Context) (map[string]any, error) {
+	out := map[string]any{
+		"services": []any{},
+		"blocked":  []string{},
+	}
+	if !s.IsRunning() {
+		return out, nil
+	}
+	if raw, err := s.controlRequest(ctx, http.MethodGet, "/blocked_services/all", nil); err == nil {
+		var allObj struct {
+			BlockedServices []map[string]any `json:"blocked_services"`
+		}
+		if json.Unmarshal(raw, &allObj) == nil && allObj.BlockedServices != nil {
+			// Strip large inline SVG icon_svg payloads to keep response fast & lightweight.
+			slim := make([]map[string]any, 0, len(allObj.BlockedServices))
+			for _, svc := range allObj.BlockedServices {
+				slim = append(slim, map[string]any{
+					"id":       svc["id"],
+					"name":     svc["name"],
+					"group_id": svc["group_id"],
+				})
+			}
+			out["services"] = slim
+		}
+	}
+	if raw, err := s.controlRequest(ctx, http.MethodGet, "/blocked_services/get", nil); err == nil {
+		var sched struct {
+			IDs      []string       `json:"ids"`
+			Schedule map[string]any `json:"schedule"`
+		}
+		if json.Unmarshal(raw, &sched) == nil {
+			if sched.IDs != nil {
+				out["blocked"] = sched.IDs
+			}
+			if sched.Schedule != nil {
+				out["schedule"] = sched.Schedule
+			}
+		}
+	}
+	return out, nil
+}
+
+// UpdateBlockedServices updates the global blocked services list and optional schedule.
+func (s *SmartDnsService) UpdateBlockedServices(ctx context.Context, ids []string, schedule map[string]any) error {
+	if ids == nil {
+		ids = []string{}
+	}
+	if schedule == nil {
+		schedule = map[string]any{"time_zone": "Local"}
+	} else if _, ok := schedule["time_zone"]; !ok {
+		schedule["time_zone"] = "Local"
+	}
+	_, err := s.controlRequest(ctx, http.MethodPut, "/blocked_services/update", map[string]any{
+		"ids":      ids,
+		"schedule": schedule,
+	})
+	return err
+}
+
+// GetTlsStatus returns current DoH/DoT/DoQ encryption status.
+func (s *SmartDnsService) GetTlsStatus(ctx context.Context) (map[string]any, error) {
+	if !s.IsRunning() {
+		return map[string]any{"enabled": false}, nil
+	}
+	raw, err := s.controlRequest(ctx, http.MethodGet, "/tls/status", nil)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ConfigureTls updates DoH/DoT/DoQ encryption settings on the DNS engine.
+func (s *SmartDnsService) ConfigureTls(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	raw, err := s.controlRequest(ctx, http.MethodPost, "/tls/configure", payload)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out, nil
+}
+
+// GetAppleProfile downloads an iOS/macOS .mobileconfig profile for DoH or DoT.
+func (s *SmartDnsService) GetAppleProfile(ctx context.Context, kind, host string) ([]byte, error) {
+	path := "/apple/doh.mobileconfig"
+	if strings.EqualFold(kind, "dot") {
+		path = "/apple/dot.mobileconfig"
+	}
+	if strings.TrimSpace(host) != "" {
+		path += "?host=" + url.QueryEscape(strings.TrimSpace(host))
+	}
+	return s.controlRequest(ctx, http.MethodGet, path, nil)
+}
+
+// GetClients returns persistent and runtime DNS clients (for MikroTik LAN device management).
+func (s *SmartDnsService) GetClients(ctx context.Context) (map[string]any, error) {
+	if !s.IsRunning() {
+		return map[string]any{"clients": []any{}, "auto_clients": []any{}}, nil
+	}
+	raw, err := s.controlRequest(ctx, http.MethodGet, "/clients", nil)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *SmartDnsService) AddClient(ctx context.Context, payload map[string]any) error {
+	_, err := s.controlRequest(ctx, http.MethodPost, "/clients/add", payload)
+	return err
+}
+
+func (s *SmartDnsService) UpdateClient(ctx context.Context, name string, data map[string]any) error {
+	_, err := s.controlRequest(ctx, http.MethodPost, "/clients/update", map[string]any{
+		"name": name,
+		"data": data,
+	})
+	return err
+}
+
+func (s *SmartDnsService) DeleteClient(ctx context.Context, name string) error {
+	_, err := s.controlRequest(ctx, http.MethodPost, "/clients/delete", map[string]any{
+		"name": name,
+	})
 	return err
 }
 
@@ -994,6 +1426,14 @@ func (s *SmartDnsService) DeleteRewrite(ctx context.Context, domain, answer stri
 	return err
 }
 
+func (s *SmartDnsService) UpdateRewrite(ctx context.Context, target, update map[string]any) error {
+	_, err := s.controlRequest(ctx, http.MethodPut, "/rewrite/update", map[string]any{
+		"target": target,
+		"update": update,
+	})
+	return err
+}
+
 // ApplyPreset adds all domains in a 1-click Smart DNS preset pointing to targetIP.
 func (s *SmartDnsService) ApplyPreset(ctx context.Context, presetID, targetIP string) (int, error) {
 	targetIP = strings.TrimSpace(targetIP)
@@ -1020,11 +1460,10 @@ func (s *SmartDnsService) ApplyPreset(ctx context.Context, presetID, targetIP st
 	return added, nil
 }
 
-// GetQueryLog retrieves recent DNS queries and optionally feeds them into the
-// RAM-only DomainActivityStore when activity monitoring is enabled.
-func (s *SmartDnsService) GetQueryLog(ctx context.Context, search string, limit int) (map[string]any, error) {
+// GetQueryLog retrieves recent DNS queries with optional search & response_status filter.
+func (s *SmartDnsService) GetQueryLog(ctx context.Context, search, responseStatus string, limit int) (map[string]any, error) {
 	if limit <= 0 || limit > 200 {
-		limit = 50
+		limit = 100
 	}
 	if !s.IsRunning() {
 		return map[string]any{"data": []any{}}, nil
@@ -1032,6 +1471,9 @@ func (s *SmartDnsService) GetQueryLog(ctx context.Context, search string, limit 
 	q := fmt.Sprintf("/querylog?limit=%d", limit)
 	if strings.TrimSpace(search) != "" {
 		q += "&search=" + url.QueryEscape(strings.TrimSpace(search))
+	}
+	if st := strings.TrimSpace(responseStatus); st != "" && st != "all" {
+		q += "&response_status=" + url.QueryEscape(st)
 	}
 	raw, err := s.controlRequest(ctx, http.MethodGet, q, nil)
 	if err != nil {
@@ -1079,7 +1521,7 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 					}
 				}
 			}
-			if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=200", nil); err == nil {
+			if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=1000", nil); err == nil {
 				var ql struct {
 					Data []struct {
 						Time     string `json:"time"`
