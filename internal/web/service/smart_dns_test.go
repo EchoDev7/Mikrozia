@@ -167,7 +167,7 @@ func TestWriteInitialSmartDnsConfig_DisablesDHCPAndEnforcesACL(t *testing.T) {
 		"address: 127.0.0.1:3153",
 		"cache_optimistic: true",
 		"file_enabled: false",
-		"size_memory: 1000",
+		"size_memory: 10000",
 		"dhcp:\n  enabled: false",
 		"127.0.0.1",
 		"192.168.0.0/16",
@@ -199,8 +199,8 @@ func TestSyncXrayDns_SetsAndRestoresFreedomUseIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetXrayConfigTemplate: %v", err)
 	}
-	if !strings.Contains(got, `"tcp+local://127.0.0.1:5353"`) || !strings.Contains(got, `"localhost"`) || !strings.Contains(got, `"domainStrategy": "UseIP"`) {
-		t.Fatalf("expected tcp+local://127.0.0.1:5353 DNS, localhost fallback, and freedom domainStrategy UseIP, got:\n%s", got)
+	if !strings.Contains(got, `"tcp+local://127.0.0.1:5353"`) || !strings.Contains(got, `"localhost"`) || !strings.Contains(got, `"domainStrategy": "UseIPv4"`) {
+		t.Fatalf("expected tcp+local://127.0.0.1:5353 DNS, localhost fallback, and freedom domainStrategy UseIPv4, got:\n%s", got)
 	}
 
 	if err := svc.syncXrayDns(false, 5353); err != nil {
@@ -210,7 +210,7 @@ func TestSyncXrayDns_SetsAndRestoresFreedomUseIP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetXrayConfigTemplate(restored): %v", err)
 	}
-	if !strings.Contains(restored, `"1.1.1.1"`) || strings.Contains(restored, `"domainStrategy": "UseIP"`) {
+	if !strings.Contains(restored, `"1.1.1.1"`) || strings.Contains(restored, `"domainStrategy": "UseIPv4"`) {
 		t.Fatalf("expected original DNS and freedom settings restored, got:\n%s", restored)
 	}
 }
