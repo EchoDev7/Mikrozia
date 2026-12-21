@@ -1696,7 +1696,6 @@
       "clearActivity": "Clear",
       "detectedAppsTitle": "Detected Apps & Services",
       "clientsUnit": "clients",
-      "visitedDomainsTitle": "Visited Sites & Domains",
       "activityEmpty": "No site or app activity captured yet in this time window.",
       "activityDisabledHint": "Turn on the RAM-only activity monitor toggle above to see which sites and apps each client opens.",
       "blocklistsTitle": "Ad & Malware Blocklists",

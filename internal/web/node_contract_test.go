@@ -337,6 +337,9 @@ func TestMasterNodeContract(t *testing.T) {
 					_, err := master.FetchSmartDnsNodeActivity(ctx, 6)
 					return err
 				}, nil},
+				{"SetSmartDnsNodeActivity syncs remote RAM access logging", []string{"SetSmartDnsNodeActivity"}, func() error {
+					return master.SetSmartDnsNodeActivity(ctx, false)
+				}, nil},
 				{"DelInbound removes the inbound", []string{"DelInbound"}, func() error {
 					return master.DelInbound(ctx, masterInbound("updated", false))
 				}, func(t *testing.T) {

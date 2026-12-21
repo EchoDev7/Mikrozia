@@ -20545,6 +20545,34 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Enable or restore RAM-only Xray access logging on a remote node when synced by Master (node-sync scope).",
+        "operationId": "post_panel_api_smart_dns_node_activity",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/ws": {

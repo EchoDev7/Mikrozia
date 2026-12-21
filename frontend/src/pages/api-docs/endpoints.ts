@@ -3473,6 +3473,12 @@ export const sections: readonly Section[] = [
         summary:
           'Export local named RAM-only client domain activity for Master multi-node aggregation (node-sync scope).',
       },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/node-activity',
+        summary:
+          'Enable or restore RAM-only Xray access logging on a remote node when synced by Master (node-sync scope).',
+      },
     ],
   },
 
@@ -3687,6 +3693,12 @@ export const sections: readonly Section[] = [
         path: '/panel/api/smart-dns/node-activity',
         summary:
           'Export local named RAM-only client domain activity for Master multi-node aggregation (node-sync scope).',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/node-activity',
+        summary:
+          'Enable or restore RAM-only Xray access logging on a remote node when synced by Master (node-sync scope).',
       },
     ],
   },
