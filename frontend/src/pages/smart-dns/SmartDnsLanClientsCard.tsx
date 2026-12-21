@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Button,
   Card,
@@ -27,16 +27,28 @@ const postJson = <T = unknown,>(url: string, data: unknown = {}) =>
 interface PersistentClient {
   name: string;
   ids: string[];
+  tags?: string[];
+  upstreams?: string[];
   use_global_settings: boolean;
   filtering_enabled: boolean;
   parental_enabled: boolean;
   safebrowsing_enabled: boolean;
   use_global_blocked_services: boolean;
   blocked_services?: string[];
+  ignore_querylog?: boolean;
+  ignore_statistics?: boolean;
+}
+
+interface AutoClient {
+  ip: string;
+  name?: string;
+  source?: string;
 }
 
 interface ClientsResponse {
   clients?: PersistentClient[];
+  auto_clients?: AutoClient[];
+  supported_tags?: string[];
 }
 
 interface BlockedServicesList {
@@ -51,19 +63,23 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
   const [editingOriginalName, setEditingOriginalName] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [idsText, setIdsText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [upstreamsText, setUpstreamsText] = useState('');
   const [useGlobal, setUseGlobal] = useState(true);
   const [filtering, setFiltering] = useState(true);
   const [safeBrowsing, setSafeBrowsing] = useState(false);
   const [parental, setParental] = useState(false);
   const [useGlobalServices, setUseGlobalServices] = useState(true);
   const [blockedServices, setBlockedServices] = useState<string[]>([]);
+  const [ignoreQuerylog, setIgnoreQuerylog] = useState(false);
+  const [ignoreStats, setIgnoreStats] = useState(false);
 
   const clientsQuery = useQuery({
     queryKey: ['smart-dns-lan-clients'],
     enabled: running,
     queryFn: async () => {
       const res = await HttpUtil.get<ClientsResponse>('/panel/api/smart-dns/clients');
-      return res.obj?.clients ?? [];
+      return res.obj ?? { clients: [], auto_clients: [], supported_tags: [] };
     },
   });
 
@@ -76,16 +92,44 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
     },
   });
 
-  const openAddModal = () => {
+  const persistentIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of clientsQuery.data?.clients ?? []) {
+      for (const id of c.ids ?? []) s.add(id.toLowerCase());
+    }
+    return s;
+  }, [clientsQuery.data?.clients]);
+
+  const discoveredDevices = useMemo(() => {
+    return (clientsQuery.data?.auto_clients ?? []).filter((ac) => {
+      const ip = (ac.ip || '').toLowerCase();
+      if (
+        !ip ||
+        ip === '127.0.0.1' ||
+        ip === '::1' ||
+        ip.startsWith('ff') ||
+        ip.startsWith('fe00:')
+      ) {
+        return false;
+      }
+      return !persistentIds.has(ip);
+    });
+  }, [clientsQuery.data?.auto_clients, persistentIds]);
+
+  const openAddModal = (prefillIp = '', prefillName = '') => {
     setEditingOriginalName(null);
-    setName('');
-    setIdsText('');
+    setName(prefillName);
+    setIdsText(prefillIp);
+    setTags([]);
+    setUpstreamsText('');
     setUseGlobal(true);
     setFiltering(true);
     setSafeBrowsing(false);
     setParental(false);
     setUseGlobalServices(true);
     setBlockedServices([]);
+    setIgnoreQuerylog(false);
+    setIgnoreStats(false);
     setOpen(true);
   };
 
@@ -93,12 +137,16 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
     setEditingOriginalName(rec.name);
     setName(rec.name);
     setIdsText((rec.ids ?? []).join('\n'));
+    setTags(rec.tags ?? []);
+    setUpstreamsText((rec.upstreams ?? []).join('\n'));
     setUseGlobal(rec.use_global_settings);
     setFiltering(rec.filtering_enabled);
     setSafeBrowsing(rec.safebrowsing_enabled);
     setParental(rec.parental_enabled);
     setUseGlobalServices(rec.use_global_blocked_services ?? true);
     setBlockedServices(rec.blocked_services ?? []);
+    setIgnoreQuerylog(rec.ignore_querylog ?? false);
+    setIgnoreStats(rec.ignore_statistics ?? false);
     setOpen(true);
   };
 
@@ -108,17 +156,23 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
         .split(/[\n,]/)
         .map((s) => s.trim())
         .filter(Boolean);
+      const upstreams = upstreamsText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const data = {
         name: name.trim(),
         ids,
+        tags,
+        upstreams,
         use_global_settings: useGlobal,
         filtering_enabled: filtering,
         safebrowsing_enabled: safeBrowsing,
         parental_enabled: parental,
         use_global_blocked_services: useGlobalServices,
         blocked_services: useGlobalServices ? [] : blockedServices,
-        tags: [],
-        upstreams: [],
+        ignore_querylog: ignoreQuerylog,
+        ignore_statistics: ignoreStats,
       };
       const res = editingOriginalName
         ? await postJson('/panel/api/smart-dns/clients/update', {
@@ -160,7 +214,7 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
             type="primary"
             icon={<PlusOutlined aria-hidden />}
             disabled={!running}
-            onClick={openAddModal}
+            onClick={() => openAddModal()}
           >
             {t('pages.smartDns.addLanClientBtn')}
           </Button>
@@ -173,18 +227,33 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
           size="small"
           rowKey="name"
           pagination={false}
-          dataSource={clientsQuery.data ?? []}
+          dataSource={clientsQuery.data?.clients ?? []}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
           columns={[
-            { title: t('pages.smartDns.colName'), dataIndex: 'name' },
+            {
+              title: t('pages.smartDns.colName'),
+              dataIndex: 'name',
+              render: (v: string, rec) => (
+                <Space size={4} wrap>
+                  <span>{v}</span>
+                  {(rec.tags ?? []).slice(0, 2).map((tg) => (
+                    <Tag key={tg} style={{ fontSize: 11, marginInlineEnd: 0 }}>
+                      {tg}
+                    </Tag>
+                  ))}
+                </Space>
+              ),
+            },
             {
               title: t('pages.smartDns.colIdentifiers'),
               dataIndex: 'ids',
               render: (ids: string[]) => (
                 <Space size={4} wrap>
                   {(ids ?? []).map((id) => (
-                    <Tag key={id} dir="ltr">
-                      {id}
+                    <Tag key={id}>
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                        {id}
+                      </span>
                     </Tag>
                   ))}
                 </Space>
@@ -209,11 +278,14 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
                       {rec.blocked_services?.length} {t('pages.smartDns.blockedServicesShort')}
                     </Tag>
                   )}
+                  {(rec.upstreams?.length ?? 0) > 0 && (
+                    <Tag color="purple">{t('pages.smartDns.customUpstreamBadge')}</Tag>
+                  )}
                 </Space>
               ),
             },
             {
-              title: '',
+              title: t('pages.smartDns.colAction'),
               key: 'actions',
               width: 96,
               render: (_, rec) => (
@@ -221,6 +293,7 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
                   <Button
                     size="small"
                     icon={<EditOutlined aria-hidden />}
+                    aria-label={t('pages.smartDns.editLanClientBtn')}
                     disabled={!running}
                     onClick={() => openEditModal(rec)}
                   />
@@ -228,13 +301,80 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
                     title={t('pages.smartDns.confirmDelete')}
                     onConfirm={() => deleteClientMut.mutate(rec.name)}
                   >
-                    <Button size="small" danger icon={<DeleteOutlined aria-hidden />} />
+                    <Button
+                      size="small"
+                      danger
+                      icon={<DeleteOutlined aria-hidden />}
+                      aria-label={t('pages.smartDns.confirmDelete')}
+                    />
                   </Popconfirm>
                 </Space>
               ),
             },
           ]}
         />
+
+        {discoveredDevices.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+              {t('pages.smartDns.discoveredLanTitle')}
+            </div>
+            <Table<AutoClient>
+              size="small"
+              rowKey="ip"
+              pagination={false}
+              dataSource={discoveredDevices}
+              columns={[
+                {
+                  title: t('pages.smartDns.colIdentifiers'),
+                  dataIndex: 'ip',
+                  render: (ip: string) => (
+                    <Text code>
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                        {ip}
+                      </span>
+                    </Text>
+                  ),
+                },
+                {
+                  title: t('pages.smartDns.colName'),
+                  dataIndex: 'name',
+                  render: (n?: string) => n || '—',
+                },
+                {
+                  title: t('pages.smartDns.colSource'),
+                  dataIndex: 'source',
+                  width: 120,
+                  render: (s?: string) =>
+                    s ? (
+                      <Tag>
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                          {s}
+                        </span>
+                      </Tag>
+                    ) : (
+                      '—'
+                    ),
+                },
+                {
+                  title: t('pages.smartDns.colAction'),
+                  key: 'promote',
+                  width: 160,
+                  render: (_, rec) => (
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined aria-hidden />}
+                      disabled={!running}
+                      onClick={() => openAddModal(rec.ip, rec.name || '')}
+                    >
+                      {t('pages.smartDns.promoteDeviceBtn')}
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
       </Card>
 
       <Modal
@@ -270,6 +410,33 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
               placeholder="192.168.88.25"
               value={idsText}
               onChange={(e) => setIdsText(e.target.value)}
+            />
+          </div>
+          {(clientsQuery.data?.supported_tags?.length ?? 0) > 0 && (
+            <div>
+              <Text strong>{t('pages.smartDns.clientTagsLabel')}</Text>
+              <Select
+                mode="multiple"
+                style={{ width: '100%', marginTop: 4 }}
+                aria-label={t('pages.smartDns.clientTagsLabel')}
+                value={tags}
+                onChange={setTags}
+                options={(clientsQuery.data?.supported_tags ?? []).map((tg) => ({
+                  label: tg,
+                  value: tg,
+                }))}
+              />
+            </div>
+          )}
+          <div>
+            <Text strong>{t('pages.smartDns.clientUpstreamsLabel')}</Text>
+            <Input.TextArea
+              aria-label={t('pages.smartDns.clientUpstreamsLabel')}
+              dir="ltr"
+              rows={2}
+              placeholder="https://dns.cloudflare.com/dns-query"
+              value={upstreamsText}
+              onChange={(e) => setUpstreamsText(e.target.value)}
             />
           </div>
           <Space>
@@ -333,6 +500,26 @@ export default function SmartDnsLanClientsCard({ running }: { running: boolean }
               />
             </div>
           )}
+          <Space wrap>
+            <Space>
+              <Switch
+                size="small"
+                aria-label={t('pages.smartDns.ignoreQuerylogLabel')}
+                checked={ignoreQuerylog}
+                onChange={setIgnoreQuerylog}
+              />
+              <span style={{ fontSize: 12 }}>{t('pages.smartDns.ignoreQuerylogLabel')}</span>
+            </Space>
+            <Space>
+              <Switch
+                size="small"
+                aria-label={t('pages.smartDns.ignoreStatsLabel')}
+                checked={ignoreStats}
+                onChange={setIgnoreStats}
+              />
+              <span style={{ fontSize: 12 }}>{t('pages.smartDns.ignoreStatsLabel')}</span>
+            </Space>
+          </Space>
         </Space>
       </Modal>
     </>

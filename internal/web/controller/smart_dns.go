@@ -66,6 +66,7 @@ func (a *SmartDnsController) initRouter(g *gin.RouterGroup) {
 
 	g.GET("/tls", a.getTls)
 	g.POST("/tls", a.configureTls)
+	g.POST("/tls/validate", a.validateTls)
 	g.GET("/apple-profile", a.getAppleProfile)
 
 	g.GET("/querylog", a.getQueryLog)
@@ -145,13 +146,14 @@ func (a *SmartDnsController) setStatsConfig(c *gin.Context) {
 
 func (a *SmartDnsController) testUpstreams(c *gin.Context) {
 	var req struct {
-		Upstreams []string `json:"upstreams"`
+		Upstreams    []string `json:"upstreams"`
+		BootstrapDns []string `json:"bootstrapDns"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
 		return
 	}
-	res, err := a.svc.TestUpstreams(c.Request.Context(), req.Upstreams)
+	res, err := a.svc.TestUpstreams(c.Request.Context(), req.Upstreams, req.BootstrapDns)
 	jsonObj(c, res, err)
 }
 
@@ -361,6 +363,16 @@ func (a *SmartDnsController) configureTls(c *gin.Context) {
 		return
 	}
 	res, err := a.svc.ConfigureTls(c.Request.Context(), req)
+	jsonObj(c, res, err)
+}
+
+func (a *SmartDnsController) validateTls(c *gin.Context) {
+	var req map[string]any
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	res, err := a.svc.ValidateTls(c.Request.Context(), req)
 	jsonObj(c, res, err)
 }
 

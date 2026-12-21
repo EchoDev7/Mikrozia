@@ -20337,6 +20337,36 @@
         }
       }
     },
+    "/panel/api/smart-dns/tls/validate": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Validate TLS certificate, private key, and ports before applying encryption.",
+        "operationId": "post_panel_api_smart_dns_tls_validate",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/smart-dns/apple-profile": {
       "get": {
         "tags": [

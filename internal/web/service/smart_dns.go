@@ -69,6 +69,7 @@ type SmartDnsSettings struct {
 	BlockingIpv6           string   `json:"blockingIpv6"`
 	BlockedResponseTtl     int      `json:"blockedResponseTtl"`
 	RateLimit              int      `json:"rateLimit"`
+	RateLimitWhitelist     []string `json:"rateLimitWhitelist"`
 	AllowedClients         []string `json:"allowedClients"`
 	DisallowedClients      []string `json:"disallowedClients"`
 	BlockedHosts           []string `json:"blockedHosts"`
@@ -104,6 +105,7 @@ func DefaultSmartDnsSettings() SmartDnsSettings {
 		BlockingIpv6:           "",
 		BlockedResponseTtl:     10,
 		RateLimit:              smartDnsDefaultRateLimit,
+		RateLimitWhitelist:     []string{"127.0.0.1", "::1"},
 		AllowedClients: []string{
 			"127.0.0.1",
 			"::1",
@@ -289,6 +291,9 @@ func (s *SmartDnsService) GetSettings() SmartDnsSettings {
 	if st.RateLimit < 0 || st.RateLimit > 10000 {
 		st.RateLimit = def.RateLimit
 	}
+	if len(st.RateLimitWhitelist) == 0 {
+		st.RateLimitWhitelist = def.RateLimitWhitelist
+	}
 	if len(st.AllowedClients) == 0 {
 		st.AllowedClients = def.AllowedClients
 	}
@@ -354,6 +359,13 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 		}
 	}
 	in.LocalPtrUpstreams = cleanLocalPtr
+	cleanRLWhitelist := make([]string, 0, len(in.RateLimitWhitelist))
+	for _, w := range in.RateLimitWhitelist {
+		if t := strings.TrimSpace(w); t != "" {
+			cleanRLWhitelist = append(cleanRLWhitelist, t)
+		}
+	}
+	in.RateLimitWhitelist = cleanRLWhitelist
 	in.BlockingIpv4 = strings.TrimSpace(in.BlockingIpv4)
 	in.BlockingIpv6 = strings.TrimSpace(in.BlockingIpv6)
 	in.EdnsCsCustomIp = strings.TrimSpace(in.EdnsCsCustomIp)
@@ -802,6 +814,7 @@ func (s *SmartDnsService) syncLiveConfig(st SmartDnsSettings) error {
 		"blocking_mode":             st.BlockingMode,
 		"blocked_response_ttl":      st.BlockedResponseTtl,
 		"ratelimit":                 st.RateLimit,
+		"ratelimit_whitelist":       st.RateLimitWhitelist,
 	}
 	if st.BlockingMode == "custom_ip" {
 		dnsPayload["blocking_ipv4"] = st.BlockingIpv4
@@ -1157,11 +1170,19 @@ func (s *SmartDnsService) SetStatsInterval(ctx context.Context, days int) error 
 	return err
 }
 
-// TestUpstreams validates upstream DoH/DoT/UDP servers via the DNS engine.
-func (s *SmartDnsService) TestUpstreams(ctx context.Context, upstreams []string) (map[string]string, error) {
+// TestUpstreams validates upstream DoH/DoT/UDP servers via the DNS engine using
+// the user's configured bootstrap DNS servers.
+func (s *SmartDnsService) TestUpstreams(ctx context.Context, upstreams, bootstrap []string) (map[string]string, error) {
+	if len(bootstrap) == 0 {
+		st := s.GetSettings()
+		bootstrap = st.BootstrapDns
+	}
+	if len(bootstrap) == 0 {
+		bootstrap = []string{"1.1.1.1", "8.8.8.8"}
+	}
 	raw, err := s.controlRequest(ctx, http.MethodPost, "/test_upstream_dns", map[string]any{
 		"upstream_dns":  upstreams,
-		"bootstrap_dns": []string{"1.1.1.1", "8.8.8.8"},
+		"bootstrap_dns": bootstrap,
 	})
 	if err != nil {
 		return nil, err
@@ -1351,10 +1372,17 @@ func (s *SmartDnsService) UpdateBlockedServices(ctx context.Context, ids []strin
 	return err
 }
 
-// GetTlsStatus returns current DoH/DoT/DoQ encryption status.
+// GetTlsStatus returns current DoH/DoT/DoQ encryption status plus Mikrozia panel
+// certificate paths so operators can reuse the existing panel SSL certificate in 1 click.
 func (s *SmartDnsService) GetTlsStatus(ctx context.Context) (map[string]any, error) {
+	panelCert, _ := s.settingService.GetCertFile()
+	panelKey, _ := s.settingService.GetKeyFile()
 	if !s.IsRunning() {
-		return map[string]any{"enabled": false}, nil
+		return map[string]any{
+			"enabled":       false,
+			"panelCertFile": strings.TrimSpace(panelCert),
+			"panelKeyFile":  strings.TrimSpace(panelKey),
+		}, nil
 	}
 	raw, err := s.controlRequest(ctx, http.MethodGet, "/tls/status", nil)
 	if err != nil {
@@ -1363,6 +1391,22 @@ func (s *SmartDnsService) GetTlsStatus(ctx context.Context) (map[string]any, err
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, err
+	}
+	out["panelCertFile"] = strings.TrimSpace(panelCert)
+	out["panelKeyFile"] = strings.TrimSpace(panelKey)
+	return out, nil
+}
+
+// ValidateTls checks TLS certificate, private key, and ports via /control/tls/validate
+// without applying them yet.
+func (s *SmartDnsService) ValidateTls(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	raw, err := s.controlRequest(ctx, http.MethodPost, "/tls/validate", payload)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &out)
 	}
 	return out, nil
 }

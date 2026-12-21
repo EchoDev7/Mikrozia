@@ -3438,6 +3438,11 @@ export const sections: readonly Section[] = [
         summary: 'Configure DoH/DoT/DoQ DNS encryption.',
       },
       {
+        method: 'POST',
+        path: '/panel/api/smart-dns/tls/validate',
+        summary: 'Validate TLS certificate, private key, and ports before applying encryption.',
+      },
+      {
         method: 'GET',
         path: '/panel/api/smart-dns/apple-profile',
         summary: 'Download Apple iOS/macOS .mobileconfig profile for DoH or DoT.',
@@ -3646,6 +3651,11 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/smart-dns/tls',
         summary: 'Configure DoH/DoT/DoQ DNS encryption.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/tls/validate',
+        summary: 'Validate TLS certificate, private key, and ports before applying encryption.',
       },
       {
         method: 'GET',
