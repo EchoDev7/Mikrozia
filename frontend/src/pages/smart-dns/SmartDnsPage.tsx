@@ -13,7 +13,6 @@ import {
   Modal,
   Popconfirm,
   Row,
-  Segmented,
   Select,
   Space,
   Switch,
@@ -24,7 +23,6 @@ import {
   Typography,
   message,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   AimOutlined,
   CheckCircleOutlined,
@@ -50,6 +48,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTheme } from '@/hooks/useTheme';
 import AppSidebar from '@/layouts/AppSidebar';
 import { HttpUtil } from '@/utils';
+import SmartDnsActivityTab, { type DomainActivityResponse } from './SmartDnsActivityTab';
 import SmartDnsCharts from './SmartDnsCharts';
 import SmartDnsEncryptionCard from './SmartDnsEncryptionCard';
 import SmartDnsLanClientsCard from './SmartDnsLanClientsCard';
@@ -175,35 +174,6 @@ interface RewritesData {
   presets?: SmartDnsPreset[];
 }
 
-interface DomainAppSummary {
-  app: string;
-  category: string;
-  hits: number;
-  blockedHits: number;
-  uniqueClients: number;
-  lastSeen: number;
-  topDomains: string[];
-}
-
-interface DomainHitSummary {
-  domain: string;
-  app: string;
-  category: string;
-  hits: number;
-  blocked: boolean;
-  clients: string[];
-  lastSeen: number;
-}
-
-interface DomainActivityResponse {
-  enabled: boolean;
-  hours: number;
-  totalEvents: number;
-  clients: string[];
-  apps: DomainAppSummary[];
-  domains: DomainHitSummary[];
-}
-
 function flattenTopMap(arr?: Record<string, number>[]): { name: string; count: number }[] {
   if (!arr || !arr.length) return [];
   const out: { name: string; count: number }[] = [];
@@ -228,8 +198,7 @@ export default function SmartDnsPage() {
   // Activity filters
   const [activityClient, setActivityClient] = useState<string>('all');
   const [activityHours, setActivityHours] = useState<number>(24);
-  const [activitySearch, setActivitySearch] = useState<string>('');
-  const [activityAppFilter, setActivityAppFilter] = useState<string>('');
+  const [activityPaused, setActivityPaused] = useState<boolean>(false);
 
   // Filtering / Rewrites form state
   const [newListName, setNewListName] = useState('');
@@ -284,7 +253,7 @@ export default function SmartDnsPage() {
   const activityQuery = useQuery({
     queryKey: ['smart-dns-activity', activityClient, activityHours],
     enabled: activeTab === 'activity',
-    refetchInterval: 15000,
+    refetchInterval: activityPaused ? false : 15000,
     queryFn: async () => {
       const params = new URLSearchParams({
         email: activityClient === 'all' ? '' : activityClient,
@@ -568,32 +537,6 @@ export default function SmartDnsPage() {
     }));
   }, [status?.stats?.topUpstreamsResponses, status?.stats?.topUpstreamsAvgTime]);
 
-  const filteredActivityDomains = useMemo(() => {
-    const rows = activityQuery.data?.domains ?? [];
-    const needle = activitySearch.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (activityAppFilter && r.app !== activityAppFilter) return false;
-      if (!needle) return true;
-      return (
-        r.domain.toLowerCase().includes(needle) ||
-        r.app.toLowerCase().includes(needle) ||
-        r.clients.some((c) => c.toLowerCase().includes(needle))
-      );
-    });
-  }, [activityQuery.data?.domains, activitySearch, activityAppFilter]);
-
-  const formatTimestamp = (unixSec?: number) => {
-    if (!unixSec) return '—';
-    try {
-      return new Date(unixSec * 1000).toLocaleTimeString(isFa ? 'fa-IR' : 'en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return '—';
-    }
-  };
-
   const formatIsoDate = (iso?: string) => {
     if (!iso || iso.startsWith('0001-')) return '—';
     try {
@@ -685,79 +628,6 @@ export default function SmartDnsPage() {
       setDetectingServerIp(false);
     }
   };
-
-  const activityCols: ColumnsType<DomainHitSummary> = [
-    {
-      title: t('pages.smartDns.colDomain'),
-      dataIndex: 'domain',
-      key: 'domain',
-      render: (d: string) => <Text code>{d}</Text>,
-    },
-    {
-      title: t('pages.smartDns.colApp'),
-      dataIndex: 'app',
-      key: 'app',
-      render: (app: string) => <Tag color="blue">{app}</Tag>,
-    },
-    {
-      title: t('pages.smartDns.colClients'),
-      dataIndex: 'clients',
-      key: 'clients',
-      render: (clients: string[]) => (
-        <Space size={4} wrap>
-          {clients.slice(0, 4).map((c) => (
-            <Tag key={c}>{c}</Tag>
-          ))}
-        </Space>
-      ),
-    },
-    {
-      title: t('pages.smartDns.colHits'),
-      dataIndex: 'hits',
-      key: 'hits',
-      width: 80,
-    },
-    {
-      title: t('pages.smartDns.colLastSeen'),
-      dataIndex: 'lastSeen',
-      key: 'lastSeen',
-      width: 100,
-      render: (ts: number) => (
-        <Text type="secondary" dir="ltr">
-          {formatTimestamp(ts)}
-        </Text>
-      ),
-    },
-    {
-      title: t('pages.smartDns.colAction'),
-      key: 'action',
-      width: 170,
-      render: (_, rec) =>
-        rec.blocked ? (
-          <Space size={4}>
-            <Tag color="red" style={{ marginInlineEnd: 0 }}>
-              {t('pages.smartDns.blockedBadge')}
-            </Tag>
-            <Button
-              size="small"
-              disabled={!status?.running || saveRulesMut.isPending}
-              onClick={() => void handleQuickUnblockDomain(rec.domain)}
-            >
-              {t('pages.smartDns.unblockBtn')}
-            </Button>
-          </Space>
-        ) : (
-          <Button
-            size="small"
-            danger
-            disabled={!status?.running || saveRulesMut.isPending}
-            onClick={() => void handleQuickBlockDomain(rec.domain)}
-          >
-            {t('pages.smartDns.blockBtn')}
-          </Button>
-        ),
-    },
-  ];
 
   const detectedLanHost =
     status?.containerIp ||
@@ -852,7 +722,9 @@ export default function SmartDnsPage() {
                     {status?.running ? (
                       <Tag color="green" icon={<CheckCircleOutlined aria-hidden />}>
                         {t('pages.smartDns.statusRunning')} ·{' '}
-                        <span dir="ltr">:{status.dnsPort}</span>
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                          :{status.dnsPort}
+                        </span>
                       </Tag>
                     ) : (
                       <Tag color="default">{t('pages.smartDns.statusStopped')}</Tag>
@@ -1356,139 +1228,37 @@ export default function SmartDnsPage() {
                       </span>
                     ),
                     children: (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        <Card size="small">
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexWrap: 'wrap',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: 12,
-                            }}
-                          >
-                            <Space wrap>
-                              <Switch
-                                aria-label={t('pages.smartDns.activityToggleLabel')}
-                                checked={effectiveSettings?.activityMonitorEnabled ?? false}
-                                loading={saveSettingsMut.isPending}
-                                onChange={(checked) => {
-                                  if (!effectiveSettings) return;
-                                  saveSettingsMut.mutate({
-                                    ...effectiveSettings,
-                                    activityMonitorEnabled: checked,
-                                  });
-                                }}
-                              />
-                              <Text strong>{t('pages.smartDns.activityToggleLabel')}</Text>
-                              <Tag color="cyan">{t('pages.smartDns.ramOnlyBadge')}</Tag>
-                            </Space>
-
-                            <Space wrap>
-                              <Select
-                                style={{ minWidth: 180 }}
-                                aria-label={t('pages.smartDns.allClients')}
-                                value={activityClient}
-                                onChange={setActivityClient}
-                                options={[
-                                  { label: t('pages.smartDns.allClients'), value: 'all' },
-                                  ...(activityQuery.data?.clients ?? []).map((c) => ({
-                                    label: c,
-                                    value: c,
-                                  })),
-                                ]}
-                              />
-                              <Segmented
-                                value={activityHours}
-                                onChange={(v) => setActivityHours(Number(v))}
-                                options={[
-                                  { label: '1h', value: 1 },
-                                  { label: '6h', value: 6 },
-                                  { label: '24h', value: 24 },
-                                ]}
-                              />
-                              <Button
-                                size="small"
-                                icon={<DeleteOutlined aria-hidden />}
-                                onClick={async () => {
-                                  await postJson('/panel/api/smart-dns/activity/clear', {});
-                                  invalidateAll();
-                                }}
-                              >
-                                {t('pages.smartDns.clearActivity')}
-                              </Button>
-                            </Space>
-                          </div>
-                          <div style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
-                            {t('pages.smartDns.activityPrivacyHint')}
-                          </div>
-                        </Card>
-
-                        {(activityQuery.data?.apps?.length ?? 0) > 0 && (
-                          <Card size="small" title={t('pages.smartDns.detectedAppsTitle')}>
-                            <Space size={[8, 8]} wrap>
-                              {activityQuery.data?.apps.map((a) => {
-                                const selected = activityAppFilter === a.app;
-                                return (
-                                  <Tag
-                                    key={a.app}
-                                    color={selected ? 'blue' : 'processing'}
-                                    style={{
-                                      padding: '4px 10px',
-                                      fontSize: 13,
-                                      cursor: 'pointer',
-                                      fontWeight: selected ? 600 : undefined,
-                                    }}
-                                    onClick={() => setActivityAppFilter(selected ? '' : a.app)}
-                                  >
-                                    <span dir="ltr">
-                                      <strong>{a.app}</strong> · {a.hits}
-                                    </span>{' '}
-                                    ({a.uniqueClients} {t('pages.smartDns.clientsUnit')})
-                                  </Tag>
-                                );
-                              })}
-                            </Space>
-                          </Card>
-                        )}
-
-                        <Card
-                          size="small"
-                          title={t('pages.smartDns.visitedDomainsTitle')}
-                          extra={
-                            <Input
-                              allowClear
-                              size="small"
-                              prefix={<SearchOutlined aria-hidden />}
-                              aria-label={t('pages.smartDns.activitySearchPlaceholder')}
-                              placeholder={t('pages.smartDns.activitySearchPlaceholder')}
-                              value={activitySearch}
-                              onChange={(e) => setActivitySearch(e.target.value)}
-                              style={{ width: isMobile ? 180 : 280 }}
-                            />
-                          }
-                        >
-                          <Table<DomainHitSummary>
-                            size="small"
-                            rowKey="domain"
-                            columns={activityCols}
-                            dataSource={filteredActivityDomains}
-                            pagination={{ pageSize: 15, hideOnSinglePage: true }}
-                            locale={{
-                              emptyText: (
-                                <Empty
-                                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                                  description={
-                                    effectiveSettings?.activityMonitorEnabled
-                                      ? t('pages.smartDns.activityEmpty')
-                                      : t('pages.smartDns.activityDisabledHint')
-                                  }
-                                />
-                              ),
-                            }}
-                          />
-                        </Card>
-                      </div>
+                      <SmartDnsActivityTab
+                        running={status?.running ?? false}
+                        isFa={isFa}
+                        isMobile={isMobile.isMobile}
+                        activityEnabled={effectiveSettings?.activityMonitorEnabled ?? false}
+                        savingToggle={saveSettingsMut.isPending}
+                        mutatingRules={saveRulesMut.isPending}
+                        data={activityQuery.data}
+                        loading={activityQuery.isFetching}
+                        client={activityClient}
+                        hours={activityHours}
+                        paused={activityPaused}
+                        onTogglePaused={() => setActivityPaused((p) => !p)}
+                        onRefresh={() => void activityQuery.refetch()}
+                        onClientChange={setActivityClient}
+                        onHoursChange={setActivityHours}
+                        onToggleEnabled={(checked) => {
+                          if (!effectiveSettings) return;
+                          saveSettingsMut.mutate({
+                            ...effectiveSettings,
+                            activityMonitorEnabled: checked,
+                          });
+                        }}
+                        onClearActivity={async () => {
+                          await postJson('/panel/api/smart-dns/activity/clear', {});
+                          invalidateAll();
+                        }}
+                        onQuickBlock={handleQuickBlockDomain}
+                        onQuickUnblock={handleQuickUnblockDomain}
+                        onJumpToQueryLog={jumpToQueryLog}
+                      />
                     ),
                   },
                   {

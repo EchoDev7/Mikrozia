@@ -20,9 +20,9 @@ description: Complete guide to Mikrozia Smart DNS — 24h charts, Live Query Log
 
 ## 3. Client Activity (RAM-Only Site & App Visibility)
 
-- **Opt-In & Zero Flash Wear:** Disabled by default and stored strictly inside a bounded RAM ring buffer (never written to SQLite or MikroTik router flash).
-- **Per-Client & Multi-Node Attribution:** Filter by any client account (`All Clients` or a specific username), search domains/apps, and aggregate named activity across Master and online remote nodes.
-- **Normalized App Badges & 1-Click Block/Allow:** Groups domains and SNIs into readable service badges (`YouTube`, `Instagram`, `WhatsApp`, `Telegram`, `Grok (xAI)`, `PlayStation`, `Steam`, `GitHub`, etc.) with click-to-filter badges and 1-click **Block** / **Allow** buttons.
+- **Opt-In, Zero Flash Wear & Auto Multi-Node Sync:** Disabled by default (`0 MB` RAM and zero Xray access-log overhead when Smart DNS is OFF). When enabled on Master, Mikrozia automatically synchronizes RAM-only Xray access logging (`/tmp/xray-access.log`) to online remote nodes (without starting a DNS engine on remote nodes) and restores `log.access` automatically when turned OFF.
+- **KPIs, Node Feed Strip & Live Timeline:** View summary KPIs, per-node feed status (`Master` + remote nodes), and switch between **Domain Summary** and chronological **Live Timeline** (`recent[]` with relative time, client, node badge, app, and blocked status) with Pause/Resume, CSV export, and `Popconfirm` clear.
+- **Clean Signal & 1-Click Actions:** Filter out connectivity/IP-check probes by default (**Hide Background Probes**), filter by category or click any app chip/client tag, sort columns, jump straight to **Live Query Log** for any domain, and **Block** / **Allow** domains in one click.
 
 ## 4. Protection Shields, Blocked Services, Filters & Rewrites
 

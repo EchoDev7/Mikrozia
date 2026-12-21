@@ -42,7 +42,16 @@ type DomainActivityEvent struct {
 	App         string `json:"app"`
 	Category    string `json:"category"`
 	Source      string `json:"source"` // "vpn" or "dns"
+	Node        string `json:"node,omitempty"`
 	Blocked     bool   `json:"blocked,omitempty"`
+}
+
+// DomainActivityNodeStatus summarizes per-node activity feed status.
+type DomainActivityNodeStatus struct {
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+	Events int    `json:"events"`
+	Local  bool   `json:"local,omitempty"`
 }
 
 // DomainAppSummary aggregates visits per normalized application/service.
@@ -69,13 +78,14 @@ type DomainHitSummary struct {
 
 // DomainActivityResponse is returned by GET /panel/api/smart-dns/activity.
 type DomainActivityResponse struct {
-	Enabled     bool                  `json:"enabled"`
-	Hours       int                   `json:"hours"`
-	TotalEvents int                   `json:"totalEvents"`
-	Clients     []string              `json:"clients"`
-	Apps        []DomainAppSummary    `json:"apps"`
-	Domains     []DomainHitSummary    `json:"domains"`
-	Recent      []DomainActivityEvent `json:"recent"`
+	Enabled     bool                       `json:"enabled"`
+	Hours       int                        `json:"hours"`
+	TotalEvents int                        `json:"totalEvents"`
+	Clients     []string                   `json:"clients"`
+	Apps        []DomainAppSummary         `json:"apps"`
+	Domains     []DomainHitSummary         `json:"domains"`
+	Recent      []DomainActivityEvent      `json:"recent"`
+	Nodes       []DomainActivityNodeStatus `json:"nodes,omitempty"`
 }
 
 // DomainActivityStore holds bounded, RAM-only per-client domain/app activity.
@@ -249,6 +259,11 @@ func (s *DomainActivityStore) Clear() {
 // Record adds a domain/SNI visit into the bounded RAM ring buffer, deduplicating
 // identical (client, domain, blocked) bursts within 10 seconds.
 func (s *DomainActivityStore) Record(email, clientIP, rawDomain, source string, blocked bool, ts int64) {
+	s.RecordWithNode(email, clientIP, rawDomain, source, "", blocked, ts)
+}
+
+// RecordWithNode records a domain/SNI visit attributed to a specific node name.
+func (s *DomainActivityStore) RecordWithNode(email, clientIP, rawDomain, source, node string, blocked bool, ts int64) {
 	domain := normalizeActivityDomain(rawDomain)
 	if domain == "" {
 		return
@@ -266,7 +281,7 @@ func (s *DomainActivityStore) Record(email, clientIP, rawDomain, source string, 
 	}
 
 	app, cat := ClassifyDomainApp(domain)
-	dedupKey := strings.ToLower(email) + "|" + clientIP + "|" + domain + "|" + source
+	dedupKey := strings.ToLower(email) + "|" + clientIP + "|" + domain + "|" + source + "|" + node
 	if blocked {
 		dedupKey += "|blk"
 	}
@@ -295,6 +310,7 @@ func (s *DomainActivityStore) Record(email, clientIP, rawDomain, source string, 
 		App:         app,
 		Category:    cat,
 		Source:      source,
+		Node:        strings.TrimSpace(node),
 		Blocked:     blocked,
 	})
 	if len(s.events) > maxDomainActivityEvents {
@@ -434,6 +450,13 @@ func (s *DomainActivityStore) SnapshotEvents(hours int, limit int) []DomainActiv
 
 // Query aggregates per-client visited sites and normalized apps within hours.
 func (s *DomainActivityStore) Query(enabled bool, emailFilter string, hours int, limit int) *DomainActivityResponse {
+	return s.QueryWithBlocked(enabled, emailFilter, hours, limit, nil)
+}
+
+// QueryWithBlocked aggregates per-client visited sites and normalized apps,
+// applying Smart DNS blocked-domain status consistently across recent events,
+// domain summaries, and app blockedHits counters.
+func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string, hours int, limit int, blockedDomains map[string]bool) *DomainActivityResponse {
 	if hours <= 0 || hours > 24 {
 		hours = 24
 	}
@@ -484,6 +507,9 @@ func (s *DomainActivityStore) Query(enabled bool, emailFilter string, hours int,
 			if strings.ToLower(ev.ClientEmail) != filterLow && ev.ClientIP != emailFilter {
 				continue
 			}
+		}
+		if len(blockedDomains) > 0 && blockedDomains[ev.Domain] {
+			ev.Blocked = true
 		}
 		total++
 		if len(recent) < limit {
@@ -730,6 +756,22 @@ var domainAppRules = []domainAppRule{
 	{"githubusercontent.com", "GitHub", "dev"},
 	{"docker.io", "Docker", "dev"},
 	{"docker.com", "Docker", "dev"},
+	// Connectivity & IP-Check Probes (filterable in Tab 3 UI)
+	{"captive.apple.com", "Connectivity / IP Check", "probe"},
+	{"connectivitycheck.gstatic.com", "Connectivity / IP Check", "probe"},
+	{"clients3.google.com", "Connectivity / IP Check", "probe"},
+	{"msftconnecttest.com", "Connectivity / IP Check", "probe"},
+	{"detectportal.firefox.com", "Connectivity / IP Check", "probe"},
+	{"ip-api.com", "Connectivity / IP Check", "probe"},
+	{"ipapi.co", "Connectivity / IP Check", "probe"},
+	{"ipinfo.io", "Connectivity / IP Check", "probe"},
+	{"my-ip.io", "Connectivity / IP Check", "probe"},
+	{"ip.sb", "Connectivity / IP Check", "probe"},
+	{"ipwho.is", "Connectivity / IP Check", "probe"},
+	{"country.is", "Connectivity / IP Check", "probe"},
+	{"ifconfig.me", "Connectivity / IP Check", "probe"},
+	{"icanhazip.com", "Connectivity / IP Check", "probe"},
+	{"ipify.org", "Connectivity / IP Check", "probe"},
 	// Ads & Trackers
 	{"app-measurement.com", "Ads & Trackers", "ads"},
 	{"google-analytics.com", "Ads & Trackers", "ads"},

@@ -421,6 +421,11 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 	}
 
 	prev := s.GetSettings()
+	// When Smart DNS is explicitly turned OFF on Master, also disable activity
+	// monitoring so zero residual Xray access-log config remains on Master or nodes.
+	if prev.Enabled && !in.Enabled {
+		in.ActivityMonitorEnabled = false
+	}
 	b, err := json.Marshal(in)
 	if err != nil {
 		return in, err
@@ -446,10 +451,11 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 			logger.Warning("[SmartDNS] syncXrayDns failed:", err)
 		}
 	}
-	if prev.ActivityMonitorEnabled != in.ActivityMonitorEnabled {
+	if prev.ActivityMonitorEnabled != in.ActivityMonitorEnabled || (!prev.Enabled && in.Enabled && in.ActivityMonitorEnabled) {
 		if err := s.syncXrayAccessLog(in.ActivityMonitorEnabled); err != nil {
 			logger.Warning("[SmartDNS] syncXrayAccessLog failed:", err)
 		}
+		go s.syncRemoteNodesActivityMonitor(in.ActivityMonitorEnabled)
 	}
 	return in, nil
 }
@@ -1674,17 +1680,28 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 			store.IngestXrayAccessLog("/tmp/xray-access.log")
 		}
 		// Step 3: Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
-		s.pullRemoteNodeActivity(ctx, store, hours)
-	}
-	resp := store.Query(st.ActivityMonitorEnabled, email, hours, 100)
-	if len(blockedDomains) > 0 && resp != nil {
-		for i := range resp.Domains {
-			if blockedDomains[resp.Domains[i].Domain] {
-				resp.Domains[i].Blocked = true
+		remoteNodes := s.pullRemoteNodeActivity(ctx, store, hours)
+		resp := store.QueryWithBlocked(st.ActivityMonitorEnabled, email, hours, 100, blockedDomains)
+		if resp != nil {
+			localCount := 0
+			for _, ev := range resp.Recent {
+				if ev.Node == "" {
+					localCount++
+				}
 			}
+			nodes := make([]DomainActivityNodeStatus, 0, 1+len(remoteNodes))
+			nodes = append(nodes, DomainActivityNodeStatus{
+				Name:   "Master",
+				Online: true,
+				Events: localCount,
+				Local:  true,
+			})
+			nodes = append(nodes, remoteNodes...)
+			resp.Nodes = nodes
 		}
+		return resp
 	}
-	return resp
+	return store.QueryWithBlocked(st.ActivityMonitorEnabled, email, hours, 100, blockedDomains)
 }
 
 // amneziawgPeerIPMap builds a lookup from each AmneziaWG peer's tunnel IP
@@ -1727,7 +1744,13 @@ func (s *SmartDnsService) ExportNodeActivity(hours int) []DomainActivityEvent {
 	return store.SnapshotEvents(hours, 300)
 }
 
-func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *DomainActivityStore, hours int) {
+// SetNodeActivityMonitor enables or restores RAM-only Xray access logging on
+// this node when synced by Master, without starting the local DNS engine.
+func (s *SmartDnsService) SetNodeActivityMonitor(enabled bool) error {
+	return s.syncXrayAccessLog(enabled)
+}
+
+func (s *SmartDnsService) syncRemoteNodesActivityMonitor(enabled bool) {
 	nodeSvc := &NodeService{}
 	nodes, err := nodeSvc.GetAll()
 	if err != nil || len(nodes) == 0 {
@@ -1735,6 +1758,37 @@ func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *Dom
 	}
 	for _, n := range nodes {
 		if !n.Enable || n.Status == "offline" {
+			continue
+		}
+		nctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		var syncErr error
+		if n.OutboundTag == "" {
+			syncErr = webRuntime.NewRemote(n, nil).SetSmartDnsNodeActivity(nctx, enabled)
+		} else {
+			nodeSvc.withOutboundBridge(n.Id, n.OutboundTag, func(proxyURL string) {
+				syncErr = webRuntime.NewRemote(n, staticEgressResolver(proxyURL)).SetSmartDnsNodeActivity(nctx, enabled)
+			})
+		}
+		cancel()
+		if syncErr != nil {
+			logger.Warning("[SmartDNS] syncRemoteNodesActivityMonitor failed for node", n.Name, ":", syncErr)
+		}
+	}
+}
+
+func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *DomainActivityStore, hours int) []DomainActivityNodeStatus {
+	nodeSvc := &NodeService{}
+	nodes, err := nodeSvc.GetAll()
+	if err != nil || len(nodes) == 0 {
+		return nil
+	}
+	out := make([]DomainActivityNodeStatus, 0, len(nodes))
+	for _, n := range nodes {
+		if !n.Enable {
+			continue
+		}
+		if n.Status == "offline" {
+			out = append(out, DomainActivityNodeStatus{Name: n.Name, Online: false, Events: 0})
 			continue
 		}
 		nctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -1748,18 +1802,25 @@ func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *Dom
 			})
 		}
 		cancel()
-		if fetchErr != nil || len(raw) == 0 {
+		if fetchErr != nil {
+			out = append(out, DomainActivityNodeStatus{Name: n.Name, Online: false, Events: 0})
 			continue
 		}
-		var evs []DomainActivityEvent
-		if json.Unmarshal(raw, &evs) == nil {
-			for _, ev := range evs {
-				if ev.ClientEmail != "" {
-					store.Record(ev.ClientEmail, ev.ClientIP, ev.Domain, "vpn", ev.Blocked, ev.Timestamp)
+		count := 0
+		if len(raw) > 0 {
+			var evs []DomainActivityEvent
+			if json.Unmarshal(raw, &evs) == nil {
+				for _, ev := range evs {
+					if ev.ClientEmail != "" {
+						store.RecordWithNode(ev.ClientEmail, ev.ClientIP, ev.Domain, "vpn", n.Name, ev.Blocked, ev.Timestamp)
+						count++
+					}
 				}
 			}
 		}
+		out = append(out, DomainActivityNodeStatus{Name: n.Name, Online: true, Events: count})
 	}
+	return out
 }
 
 // GetSmartDnsPresets returns curated 1-click Gaming/AI/Streaming Smart DNS presets.

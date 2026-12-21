@@ -448,6 +448,16 @@ func (r *Remote) FetchSmartDnsNodeActivity(ctx context.Context, hours int) (json
 	return env.Obj, nil
 }
 
+// SetSmartDnsNodeActivity enables or restores RAM-only Xray access logging on
+// this remote node so Master's Smart DNS Client Activity aggregates all nodes
+// automatically without starting a DNS engine on the remote node.
+func (r *Remote) SetSmartDnsNodeActivity(ctx context.Context, enabled bool) error {
+	_, err := r.do(ctx, http.MethodPost, "panel/api/smart-dns/node-activity", map[string]any{
+		"enabled": enabled,
+	})
+	return err
+}
+
 // ResetIspHealthTelemetry instructs this remote node to clear its local ISP
 // health buckets, events, and in-memory caches (localOnly=true prevents loops).
 func (r *Remote) ResetIspHealthTelemetry(ctx context.Context) error {

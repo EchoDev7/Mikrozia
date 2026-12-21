@@ -75,6 +75,7 @@ func (a *SmartDnsController) initRouter(g *gin.RouterGroup) {
 	g.GET("/activity", a.getActivity)
 	g.POST("/activity/clear", a.clearActivity)
 	g.GET("/node-activity", a.exportNodeActivity)
+	g.POST("/node-activity", a.syncNodeActivity)
 }
 
 func (a *SmartDnsController) getStatus(c *gin.Context) {
@@ -432,4 +433,15 @@ func (a *SmartDnsController) clearActivity(c *gin.Context) {
 func (a *SmartDnsController) exportNodeActivity(c *gin.Context) {
 	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "6"))
 	jsonObj(c, a.svc.ExportNodeActivity(hours), nil)
+}
+
+func (a *SmartDnsController) syncNodeActivity(c *gin.Context) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "Node activity monitor synced", a.svc.SetNodeActivityMonitor(req.Enabled))
 }
