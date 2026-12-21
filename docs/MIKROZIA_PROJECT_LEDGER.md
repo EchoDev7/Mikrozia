@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.11.7-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.11.8-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.11.7-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.7-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.11.8-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.8-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
 - **Last reconciled date:** `2026-12-21`
-- **Active workstream:** Released **`v3.11.7-mikrozia`** — **Smart DNS System-Wide 24h/7d Retention, Granular Sub-Services & Automatic Cold-Open Speed Optimization**: unified `24h` and `7d (168h)` query retention across DNS engine (`size_memory: 10000` auto-upgraded on startup) and Client Activity (`25,000` RAM buffer, `500` domains, show-all by default), broke down generic Apple/Google/Samsung/SDK domains into exact sub-services (`Apple App Store`, `Apple Maps`, `Apple Push (APNs)`, `Apple SSL / OCSP`, `Google Maps`, `Google Play`, `Google Push / FCM`, `Google Firebase`, `Google Chrome`, `SoundCloud`, `Pornhub`, `WHOOP`, `GIPHY`, `22+` Ad SDKs), removed opaque PTR/CDN noise (`*.1e100.net`, `*.cloudfront.net`, `*.cdn77.com`, `*.reflected.net`), and auto-applied fast cold-open defaults when Smart DNS + Xray DNS binding is enabled (`DisableIpv6: true`, `CacheTtlMin: 300`, `UseIPv4`, and reversible `xui-quic-block` UDP/443 rule; cleanly restored when disabled).
+- **Active workstream:** Released **`v3.11.8-mikrozia`** — **Smart DNS Multi-Node Activity Deduplication & Complete Raw-IP Visibility Fix**: fixed Master re-appending remote node (`se-stockholm-1`) activity events on every 15s poll via exact `remoteSeen` deduplication (covered by `TestDomainActivityStore_RemoteNodeNoDuplicateOnRepeatedPull`) and removed `isOpaquePTRHost` so YouTube/Google and all real VPN client connections on nodes without Smart DNS are never silently dropped.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

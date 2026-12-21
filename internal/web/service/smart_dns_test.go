@@ -214,3 +214,26 @@ func TestSyncXrayDns_SetsAndRestoresFreedomUseIP(t *testing.T) {
 		t.Fatalf("expected original DNS and freedom settings restored, got:\n%s", restored)
 	}
 }
+
+func TestDomainActivityStore_RemoteNodeNoDuplicateOnRepeatedPull(t *testing.T) {
+	store := NewDomainActivityStore()
+	now := time.Now().Unix()
+	batch := []DomainActivityEvent{
+		{Timestamp: now - 30, ClientEmail: "Majid", ClientIP: "46.164.104.240", Domain: "www.youtube.com", Source: "vpn"},
+		{Timestamp: now - 20, ClientEmail: "Majid", ClientIP: "46.164.104.240", Domain: "telegram.org", Source: "vpn"},
+		{Timestamp: now - 10, ClientEmail: "Majid", ClientIP: "46.164.104.240", Domain: "api.whatsapp.net", Source: "vpn"},
+	}
+	// Simulate 5 repeated Master polls of the same remote node snapshot.
+	for i := 0; i < 5; i++ {
+		for _, ev := range batch {
+			store.RecordWithNode(ev.ClientEmail, ev.ClientIP, ev.Domain, ev.Source, "se-stockholm-1", ev.Blocked, ev.Timestamp)
+		}
+	}
+	res, nodeCounts := store.QueryWithDetails(true, "Majid", 24, 100, nil)
+	if res.TotalEvents != 3 {
+		t.Fatalf("expected 3 deduplicated remote events after 5 polls, got %d", res.TotalEvents)
+	}
+	if nodeCounts["se-stockholm-1"] != 3 {
+		t.Fatalf("expected se-stockholm-1 nodeCount=3, got %d", nodeCounts["se-stockholm-1"])
+	}
+}

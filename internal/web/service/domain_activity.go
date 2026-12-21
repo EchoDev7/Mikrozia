@@ -94,6 +94,7 @@ type DomainActivityStore struct {
 	mu          sync.RWMutex
 	events      []DomainActivityEvent
 	lastDedup   map[string]int64
+	remoteSeen  map[string]struct{}
 	ipToDomain  map[string]ipDomainEntry
 	ptrCache    map[string]ptrCacheEntry
 	ptrPending  map[string]struct{}
@@ -120,6 +121,7 @@ func NewDomainActivityStore() *DomainActivityStore {
 	return &DomainActivityStore{
 		events:     make([]DomainActivityEvent, 0, 256),
 		lastDedup:  make(map[string]int64, 256),
+		remoteSeen: make(map[string]struct{}, 256),
 		ipToDomain: make(map[string]ipDomainEntry, 256),
 		ptrCache:   make(map[string]ptrCacheEntry, 256),
 		ptrPending: make(map[string]struct{}, 32),
@@ -188,7 +190,7 @@ func (s *DomainActivityStore) resolveRawIPHost(rawIP string) (domain string, app
 
 	if hasPTR && ptrEnt.expiresAt >= now {
 		if ptrEnt.host != "" {
-			if isNoiseResolverDomain(ptrEnt.host) || isOpaquePTRHost(ptrEnt.host) {
+			if isNoiseResolverDomain(ptrEnt.host) {
 				return "", "", ""
 			}
 			a, c := ClassifyDomainApp(ptrEnt.host)
@@ -258,6 +260,7 @@ func (s *DomainActivityStore) Clear() {
 	s.mu.Lock()
 	s.events = s.events[:0]
 	s.lastDedup = make(map[string]int64, 64)
+	s.remoteSeen = make(map[string]struct{}, 64)
 	s.mu.Unlock()
 }
 
@@ -286,6 +289,7 @@ func (s *DomainActivityStore) RecordWithNode(email, clientIP, rawDomain, source,
 	}
 
 	app, cat := ClassifyDomainApp(domain)
+	node = strings.TrimSpace(node)
 	dedupKey := strings.ToLower(email) + "|" + clientIP + "|" + domain + "|" + source + "|" + node
 	if blocked {
 		dedupKey += "|blk"
@@ -294,15 +298,32 @@ func (s *DomainActivityStore) RecordWithNode(email, clientIP, rawDomain, source,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if prev, ok := s.lastDedup[dedupKey]; ok && ts-prev >= 0 && ts-prev < 10 {
-		return
-	}
-	s.lastDedup[dedupKey] = ts
-	if len(s.lastDedup) > 4096 {
-		cutoff := ts - 60
-		for k, v := range s.lastDedup {
-			if v < cutoff {
-				delete(s.lastDedup, k)
+	if node != "" {
+		if s.remoteSeen == nil {
+			s.remoteSeen = make(map[string]struct{}, 256)
+		}
+		remoteKey := node + "|" + time.Unix(ts, 0).UTC().Format("20060102150405") + "|" + strings.ToLower(email) + "|" + domain
+		if blocked {
+			remoteKey += "|blk"
+		}
+		if _, dup := s.remoteSeen[remoteKey]; dup {
+			return
+		}
+		if len(s.remoteSeen) > maxDomainActivityEvents*2 {
+			s.remoteSeen = make(map[string]struct{}, 256)
+		}
+		s.remoteSeen[remoteKey] = struct{}{}
+	} else {
+		if prev, ok := s.lastDedup[dedupKey]; ok && ts-prev >= 0 && ts-prev < 10 {
+			return
+		}
+		s.lastDedup[dedupKey] = ts
+		if len(s.lastDedup) > 4096 {
+			cutoff := ts - 60
+			for k, v := range s.lastDedup {
+				if v < cutoff {
+					delete(s.lastDedup, k)
+				}
 			}
 		}
 	}
@@ -315,7 +336,7 @@ func (s *DomainActivityStore) RecordWithNode(email, clientIP, rawDomain, source,
 		App:         app,
 		Category:    cat,
 		Source:      source,
-		Node:        strings.TrimSpace(node),
+		Node:        node,
 		Blocked:     blocked,
 	})
 	if len(s.events) > maxDomainActivityEvents {
@@ -1045,24 +1066,6 @@ func isNoiseResolverDomain(domain string) bool {
 		return true
 	}
 	return strings.HasSuffix(d, ".in-addr.arpa") || strings.HasSuffix(d, ".ip6.arpa")
-}
-
-func isOpaquePTRHost(host string) bool {
-	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	for _, suf := range []string{
-		".1e100.net",
-		".cloudfront.net",
-		".akamaitechnologies.com",
-		".akamaiedge.net",
-		".fastly.net",
-		".cdn77.com",
-		".reflected.net",
-	} {
-		if strings.HasSuffix(d, suf) {
-			return true
-		}
-	}
-	return false
 }
 
 func isPrivateOrSpecialIP(ip net.IP) bool {
