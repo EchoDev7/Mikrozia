@@ -339,10 +339,7 @@ export default function SmartDnsPage() {
       const res = await postJson('/panel/api/smart-dns/stats/reset', {});
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.actionSuccess'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -351,10 +348,7 @@ export default function SmartDnsPage() {
       const res = await postJson('/panel/api/smart-dns/stats/config', { days });
       if (!res.success) throw new Error(res.msg || 'Failed');
     },
-    onSuccess: () => {
-      messageApi.success(t('pages.smartDns.actionSuccess'));
-      invalidateAll();
-    },
+    onSuccess: invalidateAll,
     onError: (err: Error) => messageApi.error(err.message),
   });
 
@@ -713,6 +707,9 @@ export default function SmartDnsPage() {
         : t('pages.smartDns.kpiQueries');
 
   const jumpToQueryLog = (domain: string) => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     setQueryLogInitialSearch(domain);
     setActiveTab('querylog');
   };
@@ -792,6 +789,15 @@ export default function SmartDnsPage() {
                     {status?.bindXrayDns && status?.running && (
                       <Tag color="geekblue">{t('pages.smartDns.xrayConnectedBadge')}</Tag>
                     )}
+                    {status?.running && !status.protectionEnabled && (
+                      <Tag color="orange" icon={<PauseCircleOutlined aria-hidden />}>
+                        {status.protectionPauseMs && status.protectionPauseMs > 0
+                          ? t('pages.smartDns.protectionPausedMins', {
+                              mins: Math.max(1, Math.ceil(status.protectionPauseMs / 60000)),
+                            })
+                          : t('pages.smartDns.protectionPausedBadge')}
+                      </Tag>
+                    )}
                   </Space>
                   <div style={{ opacity: 0.72, fontSize: 13, marginTop: 4 }}>
                     {t('pages.smartDns.subtitle')}
@@ -859,14 +865,18 @@ export default function SmartDnsPage() {
                       >
                         {t('pages.smartDns.restart')}
                       </Button>
-                      <Button
-                        danger
-                        icon={<PoweroffOutlined aria-hidden />}
-                        loading={toggleEngineMut.isPending}
-                        onClick={() => toggleEngineMut.mutate('stop')}
+                      <Popconfirm
+                        title={t('pages.smartDns.confirmStopEngine')}
+                        onConfirm={() => toggleEngineMut.mutate('stop')}
                       >
-                        {t('pages.smartDns.stop')}
-                      </Button>
+                        <Button
+                          danger
+                          icon={<PoweroffOutlined aria-hidden />}
+                          loading={toggleEngineMut.isPending}
+                        >
+                          {t('pages.smartDns.stop')}
+                        </Button>
+                      </Popconfirm>
                     </>
                   ) : (
                     <>
@@ -1252,6 +1262,7 @@ export default function SmartDnsPage() {
                     children: (
                       <SmartDnsQueryLogTab
                         running={status?.running ?? false}
+                        active={activeTab === 'querylog'}
                         isFa={isFa}
                         isMobile={isMobile.isMobile}
                         mutatingRules={saveRulesMut.isPending}

@@ -27,7 +27,7 @@ export default function SmartDnsCharts({
   const len = Math.max(dnsQueries.length, blockedFiltering.length);
   if (len === 0) return null;
 
-  const isDays = timeUnits === 'days' || statsDays > 1;
+  const isDays = timeUnits === 'days';
   const unitSuffix = isDays ? 'd' : 'h';
   const maxVal = Math.max(1, ...dnsQueries, ...blockedFiltering);
   const bars = Array.from({ length: len }, (_, i) => {
@@ -49,7 +49,9 @@ export default function SmartDnsCharts({
     statsDays === 30
       ? t('pages.smartDns.chart30dTitle')
       : statsDays === 7
-        ? t('pages.smartDns.chart7dTitle')
+        ? isDays
+          ? t('pages.smartDns.chart7dTitle')
+          : t('pages.smartDns.chart7dHourlyTitle')
         : t('pages.smartDns.chart24hTitle');
 
   return (
