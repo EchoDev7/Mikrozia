@@ -72,6 +72,7 @@ export interface IspAlert {
   detailFa: string;
   alternativeEn?: string;
   alternativeFa?: string;
+  detectedAt?: number;
 }
 
 export interface NodeLinkHealth {
@@ -327,6 +328,19 @@ export default function IspAlertsTab() {
                     <Space wrap>
                       {kindTag(al.kind)}
                       <strong>{title}</strong>
+                      {al.detectedAt && al.detectedAt > 0 && (
+                        <Tag style={{ margin: 0, fontSize: 11 }}>
+                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                            {new Date(al.detectedAt * 1000).toLocaleTimeString(
+                              isFa ? 'fa-IR' : 'en-US',
+                              {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              },
+                            )}
+                          </span>
+                        </Tag>
+                      )}
                     </Space>
                   }
                   description={

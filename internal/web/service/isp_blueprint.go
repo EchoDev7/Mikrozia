@@ -357,8 +357,15 @@ func (s *IspHealthService) GetBlueprints(hours int, asnFilter int) (*IspBlueprin
 		addDim(dimPort, fmt.Sprintf("%d/%s", spec.Port, strings.ToUpper(spec.NetProto)), b)
 		addDim(dimTransport, strings.ToUpper(spec.Transport), b)
 		secLabel := strings.ToUpper(spec.Security)
-		if secLabel == "" {
-			secLabel = "NONE"
+		if secLabel == "" || secLabel == "NONE" {
+			switch strings.ToLower(spec.Protocol) {
+			case "amneziawg":
+				secLabel = "NOISE/AWG"
+			case "wireguard":
+				secLabel = "NOISE/WG"
+			default:
+				secLabel = "NONE"
+			}
 		}
 		if spec.Sni != "" {
 			secLabel = fmt.Sprintf("%s (%s)", secLabel, spec.Sni)

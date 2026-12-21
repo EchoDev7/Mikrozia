@@ -206,7 +206,11 @@ export default function IspProfilesModal({ open, onClose, observedIsps }: IspPro
           <Space>
             <SlidersOutlined aria-hidden />
             <span>{t('pages.insight.ispProfiles.title')}</span>
-            <Tag color="blue">{profiles.filter((p) => p.enabled).length}</Tag>
+            <Tag color="blue">
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                {profiles.filter((p) => p.enabled).length} / {profiles.length}
+              </span>
+            </Tag>
           </Space>
         }
         footer={
@@ -597,6 +601,7 @@ export default function IspProfilesModal({ open, onClose, observedIsps }: IspPro
                       <Button
                         size="small"
                         icon={<EditOutlined aria-hidden />}
+                        aria-label={t('edit')}
                         onClick={() => setEditing(prof)}
                       />
                       <Popconfirm

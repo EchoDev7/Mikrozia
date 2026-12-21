@@ -113,6 +113,7 @@ type IspAlert struct {
 	DetailFa      string `json:"detailFa"`
 	AlternativeEn string `json:"alternativeEn,omitempty"`
 	AlternativeFa string `json:"alternativeFa,omitempty"`
+	DetectedAt    int64  `json:"detectedAt,omitempty"`
 }
 
 // IspAlertsResponse is returned by GET /panel/api/insight/alerts.
@@ -448,7 +449,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 
 		// Protocol Whitelisting Detector: ALL observed UDP/QUIC paths degraded or
 		// blocked on this ISP while at least one TCP path remains healthy.
-		udpTotal, udpBad, tcpHealthy := 0, 0, 0
+		udpTotal, udpBad, udpBlocked, tcpHealthy := 0, 0, 0, 0
 		var bestTCP *evaluated
 		var bestTCPRank float64
 		for _, ev := range evals {
@@ -461,6 +462,9 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				if ev.sc.Status == insight.StatusBlocked || ev.sc.Status == insight.StatusDegraded || ev.sc.UnrepliedRate >= 35 {
 					udpBad++
 				}
+				if ev.sc.Status == insight.StatusBlocked && ev.sc.UnrepliedRate >= 50 {
+					udpBlocked++
+				}
 			} else if ev.sc.Status == insight.StatusHealthy {
 				tcpHealthy++
 				r := insight.EffectiveRankFair(ev.sc.ExactScore, ev.p.samples, ev.p.bytesTotal, 0)
@@ -471,7 +475,7 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 				}
 			}
 		}
-		if udpTotal > 0 && udpBad == udpTotal && tcpHealthy > 0 && bestTCP != nil {
+		if ((udpTotal >= 2 && udpBad == udpTotal) || (udpTotal == 1 && udpBlocked == 1)) && tcpHealthy > 0 && bestTCP != nil {
 			alerts = append(alerts, IspAlert{
 				Id:            "udp_whitelist:" + ispKey,
 				Kind:          "udp_whitelist_block",
@@ -604,6 +608,13 @@ func (s *IspHealthService) GetAlertsAndProbing(hours int) (*IspAlertsResponse, e
 		gwCopy = &c
 	}
 	gatewayPingMu.RUnlock()
+
+	nowUnix := time.Now().Unix()
+	for i := range alerts {
+		if alerts[i].DetectedAt == 0 {
+			alerts[i].DetectedAt = nowUnix
+		}
+	}
 
 	return &IspAlertsResponse{
 		Hours:       hours,

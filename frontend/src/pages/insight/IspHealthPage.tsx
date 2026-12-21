@@ -469,13 +469,14 @@ export default function IspHealthPage() {
   const columnByKey = new Map<string, IspHealthColumn>(columns.map((col) => [col.key, col]));
 
   const nodeNames = Array.from(new Set(columns.map((c) => c.nodeName).filter(Boolean)));
+  const scopeRows = hideDatacenters ? rows.filter((r) => r.lineType !== 'datacenter') : rows;
   const allProvinces = Array.from(
     new Set(
-      rows.flatMap((r) => (isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []))),
+      scopeRows.flatMap((r) => (isFa ? (r.provincesFa ?? r.provinces ?? []) : (r.provinces ?? []))),
     ),
   ).sort();
   const allApps = Array.from(
-    new Set([...appStats.map((st) => st.app), ...rows.flatMap((r) => r.clientApps ?? [])]),
+    new Set([...appStats.map((st) => st.app), ...scopeRows.flatMap((r) => r.clientApps ?? [])]),
   );
 
   const datacenterCount = rows.filter((r) => r.lineType === 'datacenter').length;

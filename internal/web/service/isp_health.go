@@ -1106,6 +1106,7 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		Scan(&evProvRows).Error
 	geoResolver := insight.DefaultGeoResolver()
 	evStore := insight.DefaultEventStore()
+	hwidAppByEmail := loadSingleHWIDAppByEmail(db)
 	for _, r := range evProvRows {
 		evName := insight.CleanISPName(r.IspName)
 		if canon, ok := insight.CanonicalISP(r.Asn); ok {
@@ -1128,6 +1129,9 @@ func (s *IspHealthService) GetMatrixFiltered(hours int, transportFilter, country
 		app := strings.TrimSpace(r.ClientApp)
 		if app == "" {
 			app = evStore.LookupClientAppForUser(r.ClientEmail, r.ClientIp)
+		}
+		if app == "" && strings.TrimSpace(r.ClientEmail) != "" {
+			app = hwidAppByEmail[strings.ToLower(strings.TrimSpace(r.ClientEmail))]
 		}
 		if app != "" {
 			if appsByISP[rk] == nil {
@@ -1804,12 +1808,23 @@ func computeClientAppStats(db *gorm.DB, evStore *insight.EventStore, hours int) 
 	if len(out) > 0 {
 		out[0].MostUsed = true
 	}
-	// Mark the most stable proven app (any app with >= 3 samples, ranked directly
-	// by Score, then PassRate, then sample volume so a 100%/0-issue app always
-	// beats a lower-scoring app with drops).
+	// Mark the most stable proven app. Prefer apps with >= 30 samples so a tiny
+	// 3-sample burst never beats a proven 10,000-sample app; fall back to >= 3
+	// only when no app has reached 30 samples yet.
+	minStableSamples := 30
+	hasProvenApp := false
+	for i := range out {
+		if out[i].Status != insight.StatusInsufficient && out[i].Samples >= minStableSamples {
+			hasProvenApp = true
+			break
+		}
+	}
+	if !hasProvenApp {
+		minStableSamples = 3
+	}
 	bestStableIdx := -1
 	for i := range out {
-		if out[i].Status == insight.StatusInsufficient || out[i].Samples < 3 {
+		if out[i].Status == insight.StatusInsufficient || out[i].Samples < minStableSamples {
 			continue
 		}
 		if bestStableIdx == -1 ||

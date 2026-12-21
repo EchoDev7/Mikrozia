@@ -147,7 +147,19 @@ export default function IspCellDetailModal({
   betterAlt,
   onClose,
 }: IspCellDetailModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isFa = i18n.language.startsWith('fa');
+
+  const provFaMap = new Map<string, string>();
+  if (selected) {
+    const enList = selected.row.provinces ?? [];
+    const faList = selected.row.provincesFa ?? [];
+    for (let i = 0; i < enList.length; i++) {
+      if (enList[i] && faList[i]) {
+        provFaMap.set(enList[i], faList[i]);
+      }
+    }
+  }
 
   const { data: detail, isLoading } = useQuery<IspCellDetailResponse>({
     queryKey: [
@@ -205,6 +217,24 @@ export default function IspCellDetailModal({
 
   const eventCols: ColumnsType<ConnectionEvent> = [
     {
+      title: t('pages.smartDns.colTime'),
+      dataIndex: 'timestamp',
+      key: 'timestamp',
+      width: 90,
+      render: (ts: number) =>
+        ts > 0 ? (
+          <span dir="ltr" style={{ fontSize: 11.5, opacity: 0.78, unicodeBidi: 'isolate' }}>
+            {new Date(ts * 1000).toLocaleTimeString(isFa ? 'fa-IR' : 'en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    {
       title: t('pages.insight.colUserIp'),
       key: 'user',
       render: (_, rec) => (
@@ -216,7 +246,7 @@ export default function IspCellDetailModal({
             </span>
             {rec.province && (
               <Tag color="geekblue" style={{ margin: 0, fontSize: 10.5 }}>
-                {rec.province}
+                {isFa ? (provFaMap.get(rec.province) ?? rec.province) : rec.province}
               </Tag>
             )}
           </Space>
@@ -263,19 +293,31 @@ export default function IspCellDetailModal({
       footer={null}
       width={680}
       title={
-        selected
-          ? `${ispDisplayName(selected.row)} → ${selected.col.remark} (${selected.col.nodeName})`
-          : ''
+        selected ? (
+          <Space size={6} wrap>
+            <span>{ispDisplayName(selected.row)}</span>
+            <span aria-hidden>{isFa ? '←' : '→'}</span>
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {selected.col.remark} ({selected.col.nodeName})
+            </span>
+          </Space>
+        ) : (
+          ''
+        )
       }
     >
       {selected && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Space wrap>
-            <Tag color="blue" dir="ltr">
-              {selected.col.protocol.toUpperCase()} / {selected.col.transport.toUpperCase()}
+            <Tag color="blue">
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                {selected.col.protocol.toUpperCase()} / {selected.col.transport.toUpperCase()}
+              </span>
             </Tag>
-            <Tag dir="ltr">
-              {selected.col.port}/{selected.col.netProto.toUpperCase()}
+            <Tag>
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                {selected.col.port}/{selected.col.netProto.toUpperCase()}
+              </span>
             </Tag>
             {selected.col.security && (
               <Tag color="geekblue" dir="ltr">

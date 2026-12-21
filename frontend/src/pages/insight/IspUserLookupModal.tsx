@@ -414,6 +414,29 @@ export default function IspUserLookupModal({ open, hours, onClose }: Props) {
                         dataSource={u.recentEvents ?? []}
                         columns={[
                           {
+                            title: t('pages.smartDns.colTime'),
+                            dataIndex: 'timestamp',
+                            width: 90,
+                            render: (ts: number) =>
+                              ts > 0 ? (
+                                <span
+                                  dir="ltr"
+                                  style={{ fontSize: 11.5, opacity: 0.78, unicodeBidi: 'isolate' }}
+                                >
+                                  {new Date(ts * 1000).toLocaleTimeString(
+                                    isFa ? 'fa-IR' : 'en-US',
+                                    {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                      second: '2-digit',
+                                    },
+                                  )}
+                                </span>
+                              ) : (
+                                '—'
+                              ),
+                          },
+                          {
                             title: t('pages.insight.colUserIp'),
                             key: 'ip',
                             render: (_, r) => (
