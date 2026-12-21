@@ -23,6 +23,7 @@ import (
 
 	"github.com/echodev7/mikrozia/v3/internal/config"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
+	webRuntime "github.com/echodev7/mikrozia/v3/internal/web/runtime"
 	"github.com/echodev7/mikrozia/v3/internal/xray"
 
 	"golang.org/x/crypto/bcrypt"
@@ -320,6 +321,11 @@ func (s *SmartDnsService) ensureCtrlPassword() (string, error) {
 // StartIfEnabled starts the DNS engine at panel boot only when explicitly enabled.
 func (s *SmartDnsService) StartIfEnabled() {
 	st := s.GetSettings()
+	if st.ActivityMonitorEnabled {
+		if err := s.syncXrayAccessLog(true); err != nil {
+			logger.Warning("[SmartDNS] startup syncXrayAccessLog failed:", err)
+		}
+	}
 	if !st.Enabled {
 		return
 	}
@@ -1045,18 +1051,42 @@ func (s *SmartDnsService) ClearQueryLog(ctx context.Context) error {
 
 // GetClientActivity returns per-client visited sites and normalized apps from
 // the RAM-only ring buffer (ingesting fresh Xray access log lines if enabled).
+// Loopback (127.0.0.1 / ::1) DNS queries from Xray itself are NEVER recorded as
+// anonymous "127.0.0.1" rows; instead their blocked status enriches real named
+// client events, and only non-loopback LAN/Smart-DNS clients are recorded directly.
 func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, hours int) *DomainActivityResponse {
 	st := s.GetSettings()
 	store := DefaultDomainActivityStore()
+	blockedDomains := make(map[string]bool)
 	if st.ActivityMonitorEnabled {
 		if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
 			store.IngestXrayAccessLog(logPath)
 		} else {
 			store.IngestXrayAccessLog("/tmp/xray-access.log")
 		}
-		// Also ingest recent DNS queries when engine is running.
+		// Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
+		s.pullRemoteNodeActivity(ctx, store, hours)
+		// Map AmneziaWG peer tunnel IPs (AllowedIPs) -> username so WireGuard/AWG
+		// clients querying Smart DNS are attributed by name instead of raw IP.
+		awgIPToEmail := amneziawgPeerIPMap()
+		// Inspect recent DNS queries: skip loopback 127.0.0.1/::1 (already attributed
+		// by username via Xray access log) and record only real non-loopback LAN/AWG clients.
 		if s.IsRunning() {
-			if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=100", nil); err == nil {
+			if raw, err := s.controlRequest(ctx, http.MethodGet, "/stats", nil); err == nil {
+				var stRes struct {
+					TopBlockedDomains []map[string]int `json:"top_blocked_domains"`
+				}
+				if json.Unmarshal(raw, &stRes) == nil {
+					for _, entry := range stRes.TopBlockedDomains {
+						for dom := range entry {
+							if normDom := normalizeActivityDomain(dom); normDom != "" {
+								blockedDomains[normDom] = true
+							}
+						}
+					}
+				}
+			}
+			if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=200", nil); err == nil {
 				var ql struct {
 					Data []struct {
 						Time     string `json:"time"`
@@ -1069,18 +1099,110 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 				}
 				if json.Unmarshal(raw, &ql) == nil {
 					for _, item := range ql.Data {
+						blocked := strings.HasPrefix(item.Reason, "Filtered")
+						normDom := normalizeActivityDomain(item.Question.Name)
+						if blocked && normDom != "" {
+							blockedDomains[normDom] = true
+						}
+						ip := strings.TrimSpace(item.Client)
+						if ip == "" || ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
+							continue
+						}
 						ts := time.Now().Unix()
 						if parsed, pErr := time.Parse(time.RFC3339Nano, item.Time); pErr == nil {
 							ts = parsed.Unix()
 						}
-						blocked := strings.HasPrefix(item.Reason, "Filtered")
-						store.Record("", item.Client, item.Question.Name, "dns", blocked, ts)
+						mappedEmail := awgIPToEmail[ip]
+						store.Record(mappedEmail, ip, item.Question.Name, "dns", blocked, ts)
 					}
 				}
 			}
 		}
 	}
-	return store.Query(st.ActivityMonitorEnabled, email, hours, 100)
+	resp := store.Query(st.ActivityMonitorEnabled, email, hours, 100)
+	if len(blockedDomains) > 0 && resp != nil {
+		for i := range resp.Domains {
+			if blockedDomains[resp.Domains[i].Domain] {
+				resp.Domains[i].Blocked = true
+			}
+		}
+	}
+	return resp
+}
+
+// amneziawgPeerIPMap builds a lookup from each AmneziaWG peer's tunnel IP
+// (AllowedIPs without CIDR prefix) to its client email for Smart DNS attribution.
+func amneziawgPeerIPMap() map[string]string {
+	peers := amneziawgLogActivity()
+	if len(peers) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(peers))
+	for _, p := range peers {
+		email := strings.TrimSpace(p.Email)
+		if email == "" || strings.TrimSpace(p.AllowedIPs) == "" {
+			continue
+		}
+		for _, part := range strings.Split(p.AllowedIPs, ",") {
+			cidr := strings.TrimSpace(part)
+			if cidr == "" {
+				continue
+			}
+			if ip, _, err := net.ParseCIDR(cidr); err == nil {
+				out[ip.String()] = email
+			} else if ip := net.ParseIP(cidr); ip != nil {
+				out[ip.String()] = email
+			}
+		}
+	}
+	return out
+}
+
+// ExportNodeActivity returns local named domain activity events for Master
+// multi-node aggregation (called via node-sync scope).
+func (s *SmartDnsService) ExportNodeActivity(hours int) []DomainActivityEvent {
+	store := DefaultDomainActivityStore()
+	if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
+		store.IngestXrayAccessLog(logPath)
+	} else {
+		store.IngestXrayAccessLog("/tmp/xray-access.log")
+	}
+	return store.SnapshotEvents(hours, 300)
+}
+
+func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *DomainActivityStore, hours int) {
+	nodeSvc := &NodeService{}
+	nodes, err := nodeSvc.GetAll()
+	if err != nil || len(nodes) == 0 {
+		return
+	}
+	for _, n := range nodes {
+		if !n.Enable || n.Status == "offline" {
+			continue
+		}
+		nctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		var raw json.RawMessage
+		var fetchErr error
+		if n.OutboundTag == "" {
+			raw, fetchErr = webRuntime.NewRemote(n, nil).FetchSmartDnsNodeActivity(nctx, hours)
+		} else {
+			nodeSvc.withOutboundBridge(n.Id, n.OutboundTag, func(proxyURL string) {
+				raw, fetchErr = webRuntime.NewRemote(n, staticEgressResolver(proxyURL)).FetchSmartDnsNodeActivity(nctx, hours)
+			})
+		}
+		cancel()
+		if fetchErr != nil || len(raw) == 0 {
+			continue
+		}
+		var evs []DomainActivityEvent
+		if json.Unmarshal(raw, &evs) == nil {
+			for _, ev := range evs {
+				if ev.ClientEmail != "" {
+					store.Record(ev.ClientEmail, ev.ClientIP, ev.Domain, "vpn", ev.Blocked, ev.Timestamp)
+				}
+			}
+		}
+	}
 }
 
 // GetSmartDnsPresets returns curated 1-click Gaming/AI/Streaming Smart DNS presets.
@@ -1103,12 +1225,20 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			Domains: []string{"*.xboxlive.com", "*.xbox.com", "login.live.com"},
 		},
 		{
-			ID:      "gaming",
-			NameEn:  "PC Gaming Launchers (Steam / Epic / EA / Battle.net)",
-			NameFa:  "لانچرهای بازی (Steam / Epic / EA / Battle.net)",
-			DescEn:  "Routes popular PC gaming store and anti-cheat/login domains.",
-			DescFa:  "مسیردهی دامنه\u200cهای لانچرهای محبوب بازی کامپیوتری.",
-			Domains: []string{"*.battle.net", "*.epicgames.com", "*.ea.com", "*.riotgames.com"},
+			ID:     "gaming",
+			NameEn: "PC Gaming Launchers (Steam / Epic / EA / Battle.net)",
+			NameFa: "لانچرهای بازی (Steam / Epic / EA / Battle.net)",
+			DescEn: "Routes popular PC gaming store and anti-cheat/login domains.",
+			DescFa: "مسیردهی دامنه\u200cهای لانچرهای محبوب بازی کامپیوتری.",
+			Domains: []string{
+				"*.steampowered.com",
+				"*.steamcommunity.com",
+				"*.steamstatic.com",
+				"*.battle.net",
+				"*.epicgames.com",
+				"*.ea.com",
+				"*.riotgames.com",
+			},
 		},
 		{
 			ID:      "ai",

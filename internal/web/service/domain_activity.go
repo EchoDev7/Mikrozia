@@ -3,8 +3,8 @@ package service
 import (
 	"bufio"
 	"io"
+	"net"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	maxDomainActivityEvents = 2500
+	maxDomainActivityEvents = 4000
 	domainActivityMaxAge    = 24 * time.Hour
 )
 
@@ -159,10 +159,9 @@ func (s *DomainActivityStore) Record(email, clientIP, rawDomain, source string, 
 	}
 }
 
-var xrayAccessLineRe = regexp.MustCompile(`from\s+(?:tcp:|udp:)?(\[[^\]]+\]|[0-9a-fA-F.:]+):\d+\s+accepted\s+(?:tcp:|udp:)?([a-zA-Z0-9.-]+):\d+.*email:\s*([^\s]+)`)
-
 // IngestXrayAccessLog incrementally tails Xray's access log file (if present)
-// without re-reading already-processed bytes, extracting (email, ip, domain).
+// without re-reading already-processed bytes, extracting (email, ip, domain)
+// across all Xray protocols (REALITY, Hysteria2, XHTTP, WS, Trojan, VMess, TUIC).
 func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 	if strings.TrimSpace(logPath) == "" {
 		return 0
@@ -201,18 +200,23 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 	sc.Buffer(make([]byte, 0, 16*1024), 128*1024)
 	for sc.Scan() {
 		line := sc.Text()
-		m := xrayAccessLineRe.FindStringSubmatch(line)
-		if len(m) < 4 {
+		entry := parseAccessLogFields(line)
+		email := strings.TrimSpace(entry.Email)
+		if email == "" || entry.ToAddress == "" {
 			continue
 		}
-		clientIP := strings.Trim(m[1], "[]")
-		host := m[2]
-		email := strings.TrimSpace(m[3])
-		// Skip raw IP destinations; keep only meaningful hostnames/SNIs.
-		if isLikelyRawIP(host) {
+		host := extractHostFromXrayAddr(entry.ToAddress)
+		if host == "" || isLikelyRawIP(host) {
 			continue
 		}
-		s.Record(email, clientIP, host, "vpn", false, now)
+		clientIP := extractHostFromXrayAddr(entry.FromAddress)
+		ts := now
+		if !entry.DateTime.IsZero() {
+			ts = entry.DateTime.Unix()
+		}
+		blocked := strings.EqualFold(strings.TrimSpace(entry.Outbound), "blocked") ||
+			strings.EqualFold(strings.TrimSpace(entry.Outbound), "block")
+		s.Record(email, clientIP, host, "vpn", blocked, ts)
 		ingested++
 	}
 	if pos, err := f.Seek(0, io.SeekCurrent); err == nil {
@@ -221,6 +225,44 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 		s.mu.Unlock()
 	}
 	return ingested
+}
+
+// extractHostFromXrayAddr strips leading transport prefixes ("tcp:", "udp:", "//")
+// and trailing ":port" from Xray access-log addresses.
+func extractHostFromXrayAddr(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "tcp:")
+	s = strings.TrimPrefix(s, "udp:")
+	s = strings.TrimLeft(s, "/")
+	if s == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	return strings.Trim(s, "[]")
+}
+
+// SnapshotEvents returns recent named events (for Master multi-node activity pull).
+func (s *DomainActivityStore) SnapshotEvents(hours int, limit int) []DomainActivityEvent {
+	if hours <= 0 || hours > 24 {
+		hours = 6
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]DomainActivityEvent, 0, min(limit, len(s.events)))
+	for i := len(s.events) - 1; i >= 0 && len(out) < limit; i-- {
+		ev := s.events[i]
+		if ev.Timestamp < cutoff || ev.ClientEmail == "" {
+			continue
+		}
+		out = append(out, ev)
+	}
+	return out
 }
 
 // Query aggregates per-client visited sites and normalized apps within hours.
@@ -396,8 +438,8 @@ func (s *DomainActivityStore) Query(enabled bool, emailFilter string, hours int,
 		}
 		return domains[i].Domain < domains[j].Domain
 	})
-	if len(domains) > 60 {
-		domains = domains[:60]
+	if len(domains) > 150 {
+		domains = domains[:150]
 	}
 
 	return &DomainActivityResponse{
@@ -447,6 +489,7 @@ var domainAppRules = []domainAppRule{
 	{"youtu.be", "YouTube", "video"},
 	{"googlevideo.com", "YouTube", "video"},
 	{"ytimg.com", "YouTube", "video"},
+	{"ggpht.com", "YouTube", "video"},
 	{"netflix.com", "Netflix", "video"},
 	{"nflxvideo.net", "Netflix", "video"},
 	{"twitch.tv", "Twitch", "video"},
@@ -458,11 +501,22 @@ var domainAppRules = []domainAppRule{
 	// Social & Messaging
 	{"instagram.com", "Instagram", "social"},
 	{"cdninstagram.com", "Instagram", "social"},
+	{"threads.net", "Threads", "social"},
 	{"telegram.org", "Telegram", "messaging"},
 	{"t.me", "Telegram", "messaging"},
 	{"telegram.me", "Telegram", "messaging"},
 	{"whatsapp.com", "WhatsApp", "messaging"},
 	{"whatsapp.net", "WhatsApp", "messaging"},
+	{"wa.me", "WhatsApp", "messaging"},
+	{"viber.com", "Viber", "messaging"},
+	{"bale.ai", "Bale", "messaging"},
+	{"ble.ir", "Bale", "messaging"},
+	{"eitaa.com", "Eitaa", "messaging"},
+	{"eitaa.ir", "Eitaa", "messaging"},
+	{"rubika.ir", "Rubika", "messaging"},
+	{"signal.org", "Signal", "messaging"},
+	{"skype.com", "Skype", "messaging"},
+	{"skypeassets.com", "Skype", "messaging"},
 	{"tiktok.com", "TikTok", "social"},
 	{"tiktokv.com", "TikTok", "social"},
 	{"tiktokcdn.com", "TikTok", "social"},
@@ -471,12 +525,16 @@ var domainAppRules = []domainAppRule{
 	{"twimg.com", "X (Twitter)", "social"},
 	{"facebook.com", "Facebook", "social"},
 	{"fbcdn.net", "Facebook", "social"},
+	{"fb.com", "Facebook", "social"},
+	{"messenger.com", "Facebook", "social"},
 	{"discord.com", "Discord", "messaging"},
 	{"discordapp.com", "Discord", "messaging"},
 	{"discord.gg", "Discord", "messaging"},
 	{"snapchat.com", "Snapchat", "social"},
 	{"reddit.com", "Reddit", "social"},
 	{"redd.it", "Reddit", "social"},
+	{"pinterest.com", "Pinterest", "social"},
+	{"pinimg.com", "Pinterest", "social"},
 	{"linkedin.com", "LinkedIn", "social"},
 	// Gaming
 	{"playstation.net", "PlayStation", "gaming"},
@@ -487,6 +545,7 @@ var domainAppRules = []domainAppRule{
 	{"steampowered.com", "Steam", "gaming"},
 	{"steamcommunity.com", "Steam", "gaming"},
 	{"steamstatic.com", "Steam", "gaming"},
+	{"steamcontent.com", "Steam", "gaming"},
 	{"epicgames.com", "Epic Games", "gaming"},
 	{"battle.net", "Battle.net", "gaming"},
 	{"blizzard.com", "Battle.net", "gaming"},
@@ -502,15 +561,40 @@ var domainAppRules = []domainAppRule{
 	{"githubusercontent.com", "GitHub", "dev"},
 	{"docker.io", "Docker", "dev"},
 	{"docker.com", "Docker", "dev"},
+	// Ads & Trackers
+	{"app-measurement.com", "Ads & Trackers", "ads"},
+	{"google-analytics.com", "Ads & Trackers", "ads"},
+	{"doubleclick.net", "Ads & Trackers", "ads"},
+	{"googlesyndication.com", "Ads & Trackers", "ads"},
+	{"clarity.ms", "Ads & Trackers", "ads"},
+	{"adsafeprotected.com", "Ads & Trackers", "ads"},
+	{"app-analytics-services.com", "Ads & Trackers", "ads"},
 	// Big Tech & Cloud
 	{"apple.com", "Apple", "system"},
 	{"icloud.com", "Apple iCloud", "system"},
 	{"mzstatic.com", "Apple", "system"},
+	{"cdn-apple.com", "Apple", "system"},
+	{"aaplimg.com", "Apple", "system"},
+	{"apple-dns.net", "Apple", "system"},
+	{"samsung.com", "Samsung", "system"},
+	{"samsungcloud.com", "Samsung", "system"},
+	{"samsungapps.com", "Samsung", "system"},
+	{"samsungpositioning.com", "Samsung", "system"},
+	{"samsungiotcloud.com", "Samsung", "system"},
+	{"samsungqbe.com", "Samsung", "system"},
 	{"google.com", "Google", "web"},
 	{"googleapis.com", "Google", "web"},
 	{"gstatic.com", "Google", "web"},
+	{"googleusercontent.com", "Google", "web"},
+	{"gvt1.com", "Google", "web"},
+	{"gvt2.com", "Google", "web"},
+	{"1e100.net", "Google", "web"},
 	{"microsoft.com", "Microsoft", "system"},
 	{"office.com", "Microsoft", "system"},
+	{"live.com", "Microsoft", "system"},
+	{"windows.com", "Microsoft", "system"},
+	{"windowsupdate.com", "Microsoft", "system"},
+	{"msn.com", "Microsoft", "system"},
 	{"amazon.com", "Amazon", "web"},
 	{"amazonaws.com", "AWS", "cloud"},
 	{"cloudflare.com", "Cloudflare", "cloud"},

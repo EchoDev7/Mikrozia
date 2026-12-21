@@ -54,6 +54,7 @@ func (a *SmartDnsController) initRouter(g *gin.RouterGroup) {
 
 	g.GET("/activity", a.getActivity)
 	g.POST("/activity/clear", a.clearActivity)
+	g.GET("/node-activity", a.exportNodeActivity)
 }
 
 func (a *SmartDnsController) getStatus(c *gin.Context) {
@@ -248,4 +249,9 @@ func (a *SmartDnsController) getActivity(c *gin.Context) {
 func (a *SmartDnsController) clearActivity(c *gin.Context) {
 	service.DefaultDomainActivityStore().Clear()
 	jsonMsg(c, "Activity cleared", nil)
+}
+
+func (a *SmartDnsController) exportNodeActivity(c *gin.Context) {
+	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "6"))
+	jsonObj(c, a.svc.ExportNodeActivity(hours), nil)
 }

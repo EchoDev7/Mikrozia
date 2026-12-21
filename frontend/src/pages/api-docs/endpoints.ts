@@ -3387,6 +3387,12 @@ export const sections: readonly Section[] = [
         path: '/panel/api/smart-dns/activity/clear',
         summary: 'Clear the RAM-only client activity ring buffer.',
       },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/node-activity',
+        summary:
+          'Export local named RAM-only client domain activity for Master multi-node aggregation (node-sync scope).',
+      },
     ],
   },
 
@@ -3515,6 +3521,12 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/smart-dns/activity/clear',
         summary: 'Clear the RAM-only client activity ring buffer.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/node-activity',
+        summary:
+          'Export local named RAM-only client domain activity for Master multi-node aggregation (node-sync scope).',
       },
     ],
   },

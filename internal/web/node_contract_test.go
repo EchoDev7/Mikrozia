@@ -333,6 +333,10 @@ func TestMasterNodeContract(t *testing.T) {
 				{"ResetIspHealthTelemetry clears remote telemetry", []string{"ResetIspHealthTelemetry"}, func() error {
 					return master.ResetIspHealthTelemetry(ctx)
 				}, nil},
+				{"FetchSmartDnsNodeActivity pulls remote domain activity", []string{"FetchSmartDnsNodeActivity"}, func() error {
+					_, err := master.FetchSmartDnsNodeActivity(ctx, 6)
+					return err
+				}, nil},
 				{"DelInbound removes the inbound", []string{"DelInbound"}, func() error {
 					return master.DelInbound(ctx, masterInbound("updated", false))
 				}, func(t *testing.T) {

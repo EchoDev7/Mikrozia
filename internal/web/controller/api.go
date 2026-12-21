@@ -137,6 +137,7 @@ var nodeSyncScopeAllow = map[string]map[string]struct{}{
 	"/insight/node-export":         {http.MethodGet: {}},
 	"/insight/node-events":         {http.MethodGet: {}},
 	"/insight/reset-telemetry":     {http.MethodPost: {}},
+	"/smart-dns/node-activity":     {http.MethodGet: {}},
 }
 
 func scopeAllows(allow map[string]map[string]struct{}, path, method string) bool {

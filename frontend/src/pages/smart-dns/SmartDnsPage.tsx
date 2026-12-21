@@ -94,6 +94,7 @@ interface BlocklistItem {
   url: string;
   enabled: boolean;
   rules_count: number;
+  last_updated?: string;
 }
 
 interface BlocklistPreset {
@@ -181,6 +182,8 @@ export default function SmartDnsPage() {
   // Activity filters
   const [activityClient, setActivityClient] = useState<string>('all');
   const [activityHours, setActivityHours] = useState<number>(24);
+  const [activitySearch, setActivitySearch] = useState<string>('');
+  const [activityAppFilter, setActivityAppFilter] = useState<string>('');
 
   // Filtering / Rewrites form state
   const [newListName, setNewListName] = useState('');
@@ -386,14 +389,40 @@ export default function SmartDnsPage() {
     onError: (err: Error) => messageApi.error(err.message),
   });
 
+  const loadCurrentUserRules = async (): Promise<string[]> => {
+    if (filteringQuery.data?.user_rules) {
+      return filteringQuery.data.user_rules;
+    }
+    const res = await HttpUtil.get<FilteringData>('/panel/api/smart-dns/filtering');
+    return res.obj?.user_rules ?? [];
+  };
+
   const handleQuickBlockDomain = async (domain: string) => {
-    const existing = filteringQuery.data?.user_rules ?? [];
+    const existing = await loadCurrentUserRules();
+    const allowRule = `@@||${domain}^`;
     const rule = `||${domain}^`;
-    if (existing.includes(rule)) {
+    const cleaned = existing.filter((r) => r.trim() !== allowRule);
+    if (cleaned.includes(rule)) {
       messageApi.info(t('pages.smartDns.alreadyBlocked'));
       return;
     }
-    await saveRulesMut.mutateAsync([...existing, rule]);
+    await saveRulesMut.mutateAsync([...cleaned, rule]);
+  };
+
+  const handleQuickUnblockDomain = async (domain: string) => {
+    const existing = await loadCurrentUserRules();
+    const blockRule = `||${domain}^`;
+    const allowRule = `@@||${domain}^`;
+    const withoutBlock = existing.filter((r) => r.trim() !== blockRule);
+    if (withoutBlock.length !== existing.length) {
+      await saveRulesMut.mutateAsync(withoutBlock);
+      return;
+    }
+    if (withoutBlock.includes(allowRule)) {
+      messageApi.info(t('pages.smartDns.alreadyAllowed'));
+      return;
+    }
+    await saveRulesMut.mutateAsync([...withoutBlock, allowRule]);
   };
 
   const handleCheckHost = async () => {
@@ -429,6 +458,69 @@ export default function SmartDnsPage() {
     [status?.stats?.topBlockedDomains],
   );
 
+  const filteredActivityDomains = useMemo(() => {
+    const rows = activityQuery.data?.domains ?? [];
+    const needle = activitySearch.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (activityAppFilter && r.app !== activityAppFilter) return false;
+      if (!needle) return true;
+      return (
+        r.domain.toLowerCase().includes(needle) ||
+        r.app.toLowerCase().includes(needle) ||
+        r.clients.some((c) => c.toLowerCase().includes(needle))
+      );
+    });
+  }, [activityQuery.data?.domains, activitySearch, activityAppFilter]);
+
+  const formatTimestamp = (unixSec?: number) => {
+    if (!unixSec) return '—';
+    try {
+      return new Date(unixSec * 1000).toLocaleTimeString(isFa ? 'fa-IR' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '—';
+    }
+  };
+
+  const formatIsoDate = (iso?: string) => {
+    if (!iso || iso.startsWith('0001-')) return '—';
+    try {
+      return new Date(iso).toLocaleString(isFa ? 'fa-IR' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '—';
+    }
+  };
+
+  const formatCheckHostReason = (reason: string) => {
+    switch (reason) {
+      case 'FilteredBlackList':
+        return t('pages.smartDns.reasonBlockedList');
+      case 'FilteredSafeBrowsing':
+        return t('pages.smartDns.reasonSafeBrowsing');
+      case 'FilteredParental':
+        return t('pages.smartDns.reasonParental');
+      case 'FilteredInvalid':
+        return t('pages.smartDns.reasonBlockedInvalid');
+      case 'NotFilteredWhiteList':
+        return t('pages.smartDns.reasonAllowedList');
+      case 'NotFilteredNotFound':
+      default:
+        return t('pages.smartDns.reasonNotFiltered');
+    }
+  };
+
+  const installedFilterUrls = useMemo(
+    () => new Set((filteringQuery.data?.filters ?? []).map((f) => f.url.trim().toLowerCase())),
+    [filteringQuery.data?.filters],
+  );
+
   const activityCols: ColumnsType<DomainHitSummary> = [
     {
       title: t('pages.smartDns.colDomain'),
@@ -458,20 +550,42 @@ export default function SmartDnsPage() {
       title: t('pages.smartDns.colHits'),
       dataIndex: 'hits',
       key: 'hits',
-      width: 90,
+      width: 80,
+    },
+    {
+      title: t('pages.smartDns.colLastSeen'),
+      dataIndex: 'lastSeen',
+      key: 'lastSeen',
+      width: 100,
+      render: (ts: number) => (
+        <Text type="secondary" dir="ltr">
+          {formatTimestamp(ts)}
+        </Text>
+      ),
     },
     {
       title: t('pages.smartDns.colAction'),
       key: 'action',
-      width: 110,
+      width: 170,
       render: (_, rec) =>
         rec.blocked ? (
-          <Tag color="red">{t('pages.smartDns.blockedBadge')}</Tag>
+          <Space size={4}>
+            <Tag color="red" style={{ marginInlineEnd: 0 }}>
+              {t('pages.smartDns.blockedBadge')}
+            </Tag>
+            <Button
+              size="small"
+              disabled={!status?.running || saveRulesMut.isPending}
+              onClick={() => void handleQuickUnblockDomain(rec.domain)}
+            >
+              {t('pages.smartDns.unblockBtn')}
+            </Button>
+          </Space>
         ) : (
           <Button
             size="small"
             danger
-            disabled={!status?.running}
+            disabled={!status?.running || saveRulesMut.isPending}
             onClick={() => void handleQuickBlockDomain(rec.domain)}
           >
             {t('pages.smartDns.blockBtn')}
@@ -514,7 +628,8 @@ export default function SmartDnsPage() {
                     </Typography.Title>
                     {status?.running ? (
                       <Tag color="green" icon={<CheckCircleOutlined aria-hidden />}>
-                        {t('pages.smartDns.statusRunning')} · :{status.dnsPort}
+                        {t('pages.smartDns.statusRunning')} ·{' '}
+                        <span dir="ltr">:{status.dnsPort}</span>
                       </Tag>
                     ) : (
                       <Tag color="default">{t('pages.smartDns.statusStopped')}</Tag>
@@ -669,7 +784,7 @@ export default function SmartDnsPage() {
                                 {t('pages.smartDns.kpiCache')}
                               </div>
                               <div style={{ fontSize: 20, fontWeight: 700 }}>
-                                {status?.settings.cacheSizeMb ?? 4} MB{' '}
+                                <span dir="ltr">{status?.settings.cacheSizeMb ?? 4} MB</span>{' '}
                                 {status?.settings.optimisticCache && (
                                   <Tag color="green" style={{ marginInlineStart: 4 }}>
                                     {t('pages.smartDns.optimisticBadge')}
@@ -835,26 +950,50 @@ export default function SmartDnsPage() {
                         {(activityQuery.data?.apps?.length ?? 0) > 0 && (
                           <Card size="small" title={t('pages.smartDns.detectedAppsTitle')}>
                             <Space size={[8, 8]} wrap>
-                              {activityQuery.data?.apps.map((a) => (
-                                <Tag
-                                  key={a.app}
-                                  color="processing"
-                                  style={{ padding: '4px 10px', fontSize: 13 }}
-                                >
-                                  <strong>{a.app}</strong> · {a.hits} ({a.uniqueClients}{' '}
-                                  {t('pages.smartDns.clientsUnit')})
-                                </Tag>
-                              ))}
+                              {activityQuery.data?.apps.map((a) => {
+                                const selected = activityAppFilter === a.app;
+                                return (
+                                  <Tag
+                                    key={a.app}
+                                    color={selected ? 'blue' : 'processing'}
+                                    style={{
+                                      padding: '4px 10px',
+                                      fontSize: 13,
+                                      cursor: 'pointer',
+                                      fontWeight: selected ? 600 : undefined,
+                                    }}
+                                    onClick={() => setActivityAppFilter(selected ? '' : a.app)}
+                                  >
+                                    <strong>{a.app}</strong> · {a.hits} ({a.uniqueClients}{' '}
+                                    {t('pages.smartDns.clientsUnit')})
+                                  </Tag>
+                                );
+                              })}
                             </Space>
                           </Card>
                         )}
 
-                        <Card size="small" title={t('pages.smartDns.visitedDomainsTitle')}>
+                        <Card
+                          size="small"
+                          title={t('pages.smartDns.visitedDomainsTitle')}
+                          extra={
+                            <Input
+                              allowClear
+                              size="small"
+                              prefix={<SearchOutlined aria-hidden />}
+                              aria-label={t('pages.smartDns.activitySearchPlaceholder')}
+                              placeholder={t('pages.smartDns.activitySearchPlaceholder')}
+                              value={activitySearch}
+                              onChange={(e) => setActivitySearch(e.target.value)}
+                              style={{ width: isMobile ? 160 : 240 }}
+                            />
+                          }
+                        >
                           <Table<DomainHitSummary>
                             size="small"
                             rowKey="domain"
                             columns={activityCols}
-                            dataSource={activityQuery.data?.domains ?? []}
+                            dataSource={filteredActivityDomains}
                             pagination={{ pageSize: 15, hideOnSinglePage: true }}
                             locale={{
                               emptyText: (
@@ -902,22 +1041,34 @@ export default function SmartDnsPage() {
                         >
                           <Space direction="vertical" style={{ width: '100%' }} size={12}>
                             <Space wrap>
-                              {(filteringQuery.data?.presets ?? []).map((p) => (
-                                <Button
-                                  key={p.id}
-                                  size="small"
-                                  icon={<PlusOutlined aria-hidden />}
-                                  disabled={!status?.running}
-                                  onClick={() =>
-                                    addBlocklistMut.mutate({
-                                      name: isFa ? p.nameFa : p.nameEn,
-                                      url: p.url,
-                                    })
-                                  }
-                                >
-                                  {isFa ? p.nameFa : p.nameEn}
-                                </Button>
-                              ))}
+                              {(filteringQuery.data?.presets ?? []).map((p) => {
+                                const alreadyAdded = installedFilterUrls.has(
+                                  p.url.trim().toLowerCase(),
+                                );
+                                return (
+                                  <Button
+                                    key={p.id}
+                                    size="small"
+                                    icon={
+                                      alreadyAdded ? (
+                                        <CheckCircleOutlined aria-hidden />
+                                      ) : (
+                                        <PlusOutlined aria-hidden />
+                                      )
+                                    }
+                                    disabled={!status?.running || alreadyAdded}
+                                    onClick={() =>
+                                      addBlocklistMut.mutate({
+                                        name: isFa ? p.nameFa : p.nameEn,
+                                        url: p.url,
+                                      })
+                                    }
+                                  >
+                                    {isFa ? p.nameFa : p.nameEn}
+                                    {alreadyAdded ? ` (${t('pages.smartDns.addedBadge')})` : ''}
+                                  </Button>
+                                );
+                              })}
                             </Space>
                             <Space wrap style={{ width: '100%' }}>
                               <Input
@@ -963,6 +1114,14 @@ export default function SmartDnsPage() {
                                   dataIndex: 'rules_count',
                                   width: 110,
                                   render: (n: number) => (n ?? 0).toLocaleString(),
+                                },
+                                {
+                                  title: t('pages.smartDns.colUpdated'),
+                                  dataIndex: 'last_updated',
+                                  width: 150,
+                                  render: (v?: string) => (
+                                    <Text type="secondary">{formatIsoDate(v)}</Text>
+                                  ),
                                 },
                                 {
                                   title: t('pages.smartDns.colEnabled'),
@@ -1029,20 +1188,38 @@ export default function SmartDnsPage() {
                                         : 'green'
                                     }
                                   >
-                                    {String(testHostResult.reason ?? 'NotFilteredNotFound')}
+                                    {formatCheckHostReason(
+                                      String(testHostResult.reason ?? 'NotFilteredNotFound'),
+                                    )}
                                   </Tag>
                                   {(() => {
                                     const rulesArr = Array.isArray(testHostResult.rules)
-                                      ? (testHostResult.rules as { text?: string }[])
+                                      ? (testHostResult.rules as {
+                                          text?: string;
+                                          filter_list_id?: number;
+                                        }[])
                                       : [];
                                     const matchedRule =
                                       rulesArr[0]?.text ||
                                       (testHostResult.rule ? String(testHostResult.rule) : '');
-                                    return matchedRule ? (
-                                      <Text code style={{ marginInlineStart: 8 }}>
-                                        {matchedRule}
-                                      </Text>
-                                    ) : null;
+                                    const listId = rulesArr[0]?.filter_list_id;
+                                    const listName =
+                                      typeof listId === 'number'
+                                        ? filteringQuery.data?.filters?.find((f) => f.id === listId)
+                                            ?.name
+                                        : undefined;
+                                    return (
+                                      <>
+                                        {matchedRule && (
+                                          <Text code style={{ marginInlineStart: 8 }}>
+                                            {matchedRule}
+                                          </Text>
+                                        )}
+                                        {listName && (
+                                          <Tag style={{ marginInlineStart: 8 }}>{listName}</Tag>
+                                        )}
+                                      </>
+                                    );
                                   })()}
                                 </div>
                               )}
