@@ -1817,7 +1817,14 @@
       "tlsKeyPathLabel": "TLS Private Key Path",
       "saveEncryptionBtn": "Save Encryption Settings",
       "downloadAppleDoh": "Apple DoH Profile",
-      "downloadAppleDot": "Apple DoT Profile"
+      "downloadAppleDot": "Apple DoT Profile",
+      "kpiQueries7d": "Total DNS Queries (7d)",
+      "kpiQueries30d": "Total DNS Queries (30d)",
+      "chart7dTitle": "7-Day DNS Activity (Daily)",
+      "chart30dTitle": "30-Day DNS Activity (Daily)",
+      "cacheHitBadge": "Cache Hit",
+      "xrayLoopbackLabel": "Xray Core (VPN Clients)",
+      "mikrotikPort53Hint": "Smart DNS is listening on port {{port}}, while RouterOS /ip/dns/set uses port 53. Either change DNS Port to 53 in Settings, or redirect LAN DNS (53 → {{port}}) with this MikroTik DST-NAT rule:"
     },
     "nodes": {
       "addNode": "Add Node",

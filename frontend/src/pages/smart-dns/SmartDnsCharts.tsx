@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 const { Text } = Typography;
 
 interface SmartDnsChartsProps {
+  timeUnits?: string;
+  statsDays?: number;
   dnsQueries?: number[];
   blockedFiltering?: number[];
   numReplacedSafebrowsing?: number;
@@ -12,6 +14,8 @@ interface SmartDnsChartsProps {
 }
 
 export default function SmartDnsCharts({
+  timeUnits = 'hours',
+  statsDays = 1,
   dnsQueries = [],
   blockedFiltering = [],
   numReplacedSafebrowsing = 0,
@@ -23,14 +27,17 @@ export default function SmartDnsCharts({
   const len = Math.max(dnsQueries.length, blockedFiltering.length);
   if (len === 0) return null;
 
+  const isDays = timeUnits === 'days' || statsDays > 1;
+  const unitSuffix = isDays ? 'd' : 'h';
   const maxVal = Math.max(1, ...dnsQueries, ...blockedFiltering);
   const bars = Array.from({ length: len }, (_, i) => {
     const q = dnsQueries[i] ?? 0;
     const b = blockedFiltering[i] ?? 0;
-    const hoursAgo = len - 1 - i;
+    const ago = len - 1 - i;
     return {
       idx: i,
-      label: hoursAgo === 0 ? t('pages.smartDns.nowLabel') : `-${hoursAgo}h`,
+      label: ago === 0 ? t('pages.smartDns.nowLabel') : `-${ago}${unitSuffix}`,
+      isNow: ago === 0,
       queries: q,
       blocked: b,
       qPct: Math.max(q > 0 ? 4 : 0, Math.round((q / maxVal) * 100)),
@@ -38,29 +45,55 @@ export default function SmartDnsCharts({
     };
   });
 
+  const chartTitle =
+    statsDays === 30
+      ? t('pages.smartDns.chart30dTitle')
+      : statsDays === 7
+        ? t('pages.smartDns.chart7dTitle')
+        : t('pages.smartDns.chart24hTitle');
+
   return (
     <Card
       size="small"
-      title={t('pages.smartDns.chart24hTitle')}
+      title={chartTitle}
       extra={
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          <Tag color="blue">{t('pages.smartDns.legendQueries')}</Tag>
-          <Tag color="red">{t('pages.smartDns.legendBlocked')}</Tag>
-          {numReplacedSafebrowsing > 0 && (
-            <Tag color="volcano">
-              {t('pages.smartDns.safeBrowsingLabel')}: {numReplacedSafebrowsing.toLocaleString()}
-            </Tag>
-          )}
-          {numReplacedParental > 0 && (
-            <Tag color="magenta">
-              {t('pages.smartDns.parentalLabel')}: {numReplacedParental.toLocaleString()}
-            </Tag>
-          )}
-          {numReplacedSafesearch > 0 && (
-            <Tag color="purple">
-              {t('pages.smartDns.safeSearchLabel')}: {numReplacedSafesearch.toLocaleString()}
-            </Tag>
-          )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+          <Tag
+            style={{
+              background: 'rgba(59, 130, 246, 0.14)',
+              borderColor: '#3b82f6',
+              color: '#3b82f6',
+            }}
+          >
+            {t('pages.smartDns.legendQueries')}
+          </Tag>
+          <Tag
+            style={{
+              background: 'rgba(239, 68, 68, 0.14)',
+              borderColor: '#ef4444',
+              color: '#ef4444',
+            }}
+          >
+            {t('pages.smartDns.legendBlocked')}
+          </Tag>
+          <Tag color={numReplacedSafebrowsing > 0 ? 'volcano' : 'default'}>
+            {t('pages.smartDns.safeBrowsingLabel')}:{' '}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {numReplacedSafebrowsing.toLocaleString()}
+            </span>
+          </Tag>
+          <Tag color={numReplacedParental > 0 ? 'magenta' : 'default'}>
+            {t('pages.smartDns.parentalLabel')}:{' '}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {numReplacedParental.toLocaleString()}
+            </span>
+          </Tag>
+          <Tag color={numReplacedSafesearch > 0 ? 'purple' : 'default'}>
+            {t('pages.smartDns.safeSearchLabel')}:{' '}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              {numReplacedSafesearch.toLocaleString()}
+            </span>
+          </Tag>
         </div>
       }
     >
@@ -81,12 +114,26 @@ export default function SmartDnsCharts({
             key={bar.idx}
             title={
               <div>
-                <div>{bar.label}</div>
-                <div>
-                  {t('pages.smartDns.legendQueries')}: {bar.queries.toLocaleString()}
+                <div style={{ fontWeight: 600 }}>
+                  {bar.isNow ? (
+                    bar.label
+                  ) : (
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {bar.label}
+                    </span>
+                  )}
                 </div>
                 <div>
-                  {t('pages.smartDns.legendBlocked')}: {bar.blocked.toLocaleString()}
+                  {t('pages.smartDns.legendQueries')}:{' '}
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {bar.queries.toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  {t('pages.smartDns.legendBlocked')}:{' '}
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {bar.blocked.toLocaleString()}
+                  </span>
                 </div>
               </div>
             }
@@ -131,12 +178,18 @@ export default function SmartDnsCharts({
       <Row justify="space-between" style={{ marginTop: 4 }} dir="ltr">
         <Col>
           <Text type="secondary" style={{ fontSize: 11 }}>
-            -{len - 1}h
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              -{len - 1}
+              {unitSuffix}
+            </span>
           </Text>
         </Col>
         <Col>
           <Text type="secondary" style={{ fontSize: 11 }}>
-            -{Math.floor((len - 1) / 2)}h
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              -{Math.floor((len - 1) / 2)}
+              {unitSuffix}
+            </span>
           </Text>
         </Col>
         <Col>

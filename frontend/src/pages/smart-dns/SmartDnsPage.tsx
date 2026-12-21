@@ -100,6 +100,8 @@ interface SmartDnsStats {
   numReplacedParental?: number;
   avgProcessingTimeMs: number;
   blockedPct: number;
+  cacheHits?: number;
+  cacheHitPct?: number;
   dnsQueries?: number[];
   blockedFiltering?: number[];
   topQueriedDomains?: Record<string, number>[];
@@ -114,6 +116,7 @@ interface SmartDnsStatus {
   running: boolean;
   binaryAvailable: boolean;
   engineVersion?: string;
+  containerIp?: string;
   dnsPort: number;
   protectionEnabled: boolean;
   protectionPauseMs?: number;
@@ -216,6 +219,7 @@ export default function SmartDnsPage() {
   const queryClient = useQueryClient();
   const [messageApi, contextHolder] = message.useMessage();
   const [activeTab, setActiveTab] = useState('overview');
+  const [queryLogInitialSearch, setQueryLogInitialSearch] = useState('');
 
   // Activity filters
   const [activityClient, setActivityClient] = useState<string>('all');
@@ -691,10 +695,61 @@ export default function SmartDnsPage() {
   ];
 
   const detectedLanHost =
-    typeof window !== 'undefined' && /^\d{1,3}(\.\d{1,3}){3}$/.test(window.location.hostname)
+    status?.containerIp ||
+    (typeof window !== 'undefined' && /^\d{1,3}(\.\d{1,3}){3}$/.test(window.location.hostname)
       ? window.location.hostname
-      : '<CONTAINER_IP>';
+      : '<CONTAINER_IP>');
+  const activeDnsPort = status?.dnsPort ?? 5353;
   const mikrotikLanCmd = `/ip/dns/set servers=${detectedLanHost} allow-remote-requests=yes`;
+  const mikrotikNatCmd = `/ip/firewall/nat/add chain=dstnat protocol=udp dst-port=53 action=dst-nat to-addresses=${detectedLanHost} to-ports=${activeDnsPort} comment="Mikrozia Smart DNS"`;
+
+  const totalDnsQueries = status?.stats?.numDnsQueries ?? 0;
+  const statsDays = status?.settings.statsDays || 1;
+  const kpiQueriesTitle =
+    statsDays === 30
+      ? t('pages.smartDns.kpiQueries30d')
+      : statsDays === 7
+        ? t('pages.smartDns.kpiQueries7d')
+        : t('pages.smartDns.kpiQueries');
+
+  const jumpToQueryLog = (domain: string) => {
+    setQueryLogInitialSearch(domain);
+    setActiveTab('querylog');
+  };
+
+  const renderCountWithBar = (count: number, total: number, barColor: string) => {
+    const pct = total > 0 ? Math.min(100, (count * 100) / total) : 0;
+    return (
+      <div style={{ minWidth: 90 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, gap: 6 }}>
+          <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 600 }}>
+            {count.toLocaleString()}
+          </span>
+          <span dir="ltr" style={{ unicodeBidi: 'isolate', opacity: 0.65 }}>
+            {pct.toFixed(1)}%
+          </span>
+        </div>
+        <div
+          style={{
+            height: 4,
+            borderRadius: 2,
+            background: 'rgba(128,128,128,0.16)',
+            marginTop: 3,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: `${Math.max(count > 0 ? 3 : 0, pct)}%`,
+              height: '100%',
+              background: barColor,
+              borderRadius: 2,
+            }}
+          />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <ConfigProvider theme={antdThemeConfig}>
@@ -867,50 +922,73 @@ export default function SmartDnsPage() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                         <Row gutter={[12, 12]}>
                           <Col xs={12} md={6}>
-                            <Card size="small">
-                              <div style={{ opacity: 0.65, fontSize: 12 }}>
-                                {t('pages.smartDns.kpiQueries')}
-                              </div>
+                            <Card size="small" style={{ height: '100%' }}>
+                              <div style={{ opacity: 0.65, fontSize: 12 }}>{kpiQueriesTitle}</div>
                               <div style={{ fontSize: 24, fontWeight: 700 }}>
-                                {(status?.stats?.numDnsQueries ?? 0).toLocaleString()}
+                                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {totalDnsQueries.toLocaleString()}
+                                </span>
                               </div>
                             </Card>
                           </Col>
                           <Col xs={12} md={6}>
-                            <Card size="small">
+                            <Card size="small" style={{ height: '100%' }}>
                               <div style={{ opacity: 0.65, fontSize: 12 }}>
                                 {t('pages.smartDns.kpiBlocked')}
                               </div>
                               <div style={{ fontSize: 24, fontWeight: 700, color: '#ef4444' }}>
-                                {(status?.stats?.numBlockedFiltering ?? 0).toLocaleString()}{' '}
-                                <span style={{ fontSize: 13, opacity: 0.75 }}>
+                                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {(status?.stats?.numBlockedFiltering ?? 0).toLocaleString()}
+                                </span>{' '}
+                                <span
+                                  dir="ltr"
+                                  style={{ fontSize: 13, opacity: 0.75, unicodeBidi: 'isolate' }}
+                                >
                                   ({(status?.stats?.blockedPct ?? 0).toFixed(1)}%)
                                 </span>
                               </div>
                             </Card>
                           </Col>
                           <Col xs={12} md={6}>
-                            <Card size="small">
+                            <Card size="small" style={{ height: '100%' }}>
                               <div style={{ opacity: 0.65, fontSize: 12 }}>
                                 {t('pages.smartDns.kpiAvgSpeed')}
                               </div>
-                              <div
-                                style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}
-                                dir="ltr"
-                              >
-                                {(status?.stats?.avgProcessingTimeMs ?? 0).toFixed(1)} ms
+                              <div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>
+                                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {(status?.stats?.avgProcessingTimeMs ?? 0).toFixed(1)} ms
+                                </span>
                               </div>
                             </Card>
                           </Col>
                           <Col xs={12} md={6}>
-                            <Card size="small">
+                            <Card size="small" style={{ height: '100%' }}>
                               <div style={{ opacity: 0.65, fontSize: 12 }}>
                                 {t('pages.smartDns.kpiCache')}
                               </div>
-                              <div style={{ fontSize: 20, fontWeight: 700 }}>
-                                <span dir="ltr">{status?.settings.cacheSizeMb ?? 4} MB</span>{' '}
+                              <div
+                                style={{
+                                  fontSize: 24,
+                                  fontWeight: 700,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                  gap: 6,
+                                }}
+                              >
+                                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {status?.settings.cacheSizeMb ?? 4} MB
+                                </span>
+                                {(status?.stats?.cacheHitPct ?? 0) > 0 && (
+                                  <Tag color="cyan" style={{ marginInlineEnd: 0 }}>
+                                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                      {(status?.stats?.cacheHitPct ?? 0).toFixed(0)}%
+                                    </span>{' '}
+                                    {t('pages.smartDns.cacheHitBadge')}
+                                  </Tag>
+                                )}
                                 {status?.settings.optimisticCache && (
-                                  <Tag color="green" style={{ marginInlineStart: 4 }}>
+                                  <Tag color="green" style={{ marginInlineEnd: 0 }}>
                                     {t('pages.smartDns.optimisticBadge')}
                                   </Tag>
                                 )}
@@ -920,6 +998,8 @@ export default function SmartDnsPage() {
                         </Row>
 
                         <SmartDnsCharts
+                          timeUnits={status?.stats?.timeUnits}
+                          statsDays={statsDays}
                           dnsQueries={status?.stats?.dnsQueries}
                           blockedFiltering={status?.stats?.blockedFiltering}
                           numReplacedSafebrowsing={status?.stats?.numReplacedSafebrowsing}
@@ -929,7 +1009,11 @@ export default function SmartDnsPage() {
 
                         <Row gutter={[12, 12]}>
                           <Col xs={24} lg={12}>
-                            <Card size="small" title={t('pages.smartDns.topQueried')}>
+                            <Card
+                              size="small"
+                              style={{ height: '100%' }}
+                              title={t('pages.smartDns.topQueried')}
+                            >
                               <Table
                                 size="small"
                                 rowKey="name"
@@ -942,19 +1026,38 @@ export default function SmartDnsPage() {
                                   {
                                     title: t('pages.smartDns.colDomain'),
                                     dataIndex: 'name',
-                                    render: (v: string) => <Text code>{v}</Text>,
+                                    render: (v: string) => (
+                                      <Button
+                                        type="link"
+                                        size="small"
+                                        style={{ padding: 0, height: 'auto' }}
+                                        onClick={() => jumpToQueryLog(v)}
+                                      >
+                                        <Text code>
+                                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                            {v}
+                                          </span>
+                                        </Text>
+                                      </Button>
+                                    ),
                                   },
                                   {
                                     title: t('pages.smartDns.colHits'),
                                     dataIndex: 'count',
-                                    width: 90,
+                                    width: 140,
+                                    render: (c: number) =>
+                                      renderCountWithBar(c, totalDnsQueries, '#3b82f6'),
                                   },
                                 ]}
                               />
                             </Card>
                           </Col>
                           <Col xs={24} lg={12}>
-                            <Card size="small" title={t('pages.smartDns.topBlocked')}>
+                            <Card
+                              size="small"
+                              style={{ height: '100%' }}
+                              title={t('pages.smartDns.topBlocked')}
+                            >
                               <Table
                                 size="small"
                                 rowKey="name"
@@ -967,12 +1070,31 @@ export default function SmartDnsPage() {
                                   {
                                     title: t('pages.smartDns.colDomain'),
                                     dataIndex: 'name',
-                                    render: (v: string) => <Text code>{v}</Text>,
+                                    render: (v: string) => (
+                                      <Button
+                                        type="link"
+                                        size="small"
+                                        style={{ padding: 0, height: 'auto' }}
+                                        onClick={() => jumpToQueryLog(v)}
+                                      >
+                                        <Text code>
+                                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                            {v}
+                                          </span>
+                                        </Text>
+                                      </Button>
+                                    ),
                                   },
                                   {
                                     title: t('pages.smartDns.colHits'),
                                     dataIndex: 'count',
-                                    width: 90,
+                                    width: 140,
+                                    render: (c: number) =>
+                                      renderCountWithBar(
+                                        c,
+                                        status?.stats?.numBlockedFiltering ?? totalDnsQueries,
+                                        '#ef4444',
+                                      ),
                                   },
                                 ]}
                               />
@@ -982,7 +1104,11 @@ export default function SmartDnsPage() {
 
                         <Row gutter={[12, 12]}>
                           <Col xs={24} lg={12}>
-                            <Card size="small" title={t('pages.smartDns.topClientsTitle')}>
+                            <Card
+                              size="small"
+                              style={{ height: '100%' }}
+                              title={t('pages.smartDns.topClientsTitle')}
+                            >
                               <Table
                                 size="small"
                                 rowKey="name"
@@ -996,22 +1122,37 @@ export default function SmartDnsPage() {
                                     title: t('pages.smartDns.colClient'),
                                     dataIndex: 'name',
                                     render: (v: string) => (
-                                      <Text code dir="ltr">
-                                        {v}
-                                      </Text>
+                                      <Space size={6} wrap>
+                                        <Text code>
+                                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                            {v}
+                                          </span>
+                                        </Text>
+                                        {(v === '127.0.0.1' || v === '::1') && (
+                                          <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                                            {t('pages.smartDns.xrayLoopbackLabel')}
+                                          </Tag>
+                                        )}
+                                      </Space>
                                     ),
                                   },
                                   {
                                     title: t('pages.smartDns.colHits'),
                                     dataIndex: 'count',
-                                    width: 90,
+                                    width: 140,
+                                    render: (c: number) =>
+                                      renderCountWithBar(c, totalDnsQueries, '#10b981'),
                                   },
                                 ]}
                               />
                             </Card>
                           </Col>
                           <Col xs={24} lg={12}>
-                            <Card size="small" title={t('pages.smartDns.topUpstreamsTitle')}>
+                            <Card
+                              size="small"
+                              style={{ height: '100%' }}
+                              title={t('pages.smartDns.topUpstreamsTitle')}
+                            >
                               <Table
                                 size="small"
                                 rowKey="name"
@@ -1025,24 +1166,38 @@ export default function SmartDnsPage() {
                                     title: t('pages.smartDns.colUpstream'),
                                     dataIndex: 'name',
                                     render: (v: string) => (
-                                      <Text code dir="ltr">
-                                        {v}
+                                      <Text code>
+                                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                          {v}
+                                        </span>
                                       </Text>
                                     ),
                                   },
                                   {
                                     title: t('pages.smartDns.colHits'),
                                     dataIndex: 'count',
-                                    width: 80,
+                                    width: 110,
+                                    render: (c: number) => (
+                                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                        {c.toLocaleString()}
+                                      </span>
+                                    ),
                                   },
                                   {
                                     title: t('pages.smartDns.colLatency'),
                                     dataIndex: 'avgMs',
-                                    width: 90,
+                                    width: 95,
                                     render: (ms?: number) => (
-                                      <Text type="secondary" dir="ltr">
+                                      <span
+                                        dir="ltr"
+                                        style={{
+                                          unicodeBidi: 'isolate',
+                                          opacity: 0.75,
+                                          fontWeight: 500,
+                                        }}
+                                      >
                                         {typeof ms === 'number' ? `${ms.toFixed(1)} ms` : '—'}
-                                      </Text>
+                                      </span>
                                     ),
                                   },
                                 ]}
@@ -1052,17 +1207,30 @@ export default function SmartDnsPage() {
                         </Row>
 
                         <Card size="small" title={t('pages.smartDns.mikrotikLanTitle')}>
-                          <Space direction="vertical" style={{ width: '100%' }}>
+                          <Space direction="vertical" style={{ width: '100%' }} size={8}>
                             <Text type="secondary">{t('pages.smartDns.mikrotikLanDesc')}</Text>
+                            {activeDnsPort !== 53 && (
+                              <Alert
+                                type="info"
+                                showIcon
+                                message={t('pages.smartDns.mikrotikPort53Hint', {
+                                  port: activeDnsPort,
+                                })}
+                              />
+                            )}
                             <Space wrap>
-                              <Text code dir="ltr">
-                                {mikrotikLanCmd}
+                              <Text code>
+                                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                  {activeDnsPort === 53 ? mikrotikLanCmd : mikrotikNatCmd}
+                                </span>
                               </Text>
                               <Button
                                 size="small"
                                 icon={<CopyOutlined aria-hidden />}
                                 onClick={() => {
-                                  void navigator.clipboard.writeText(mikrotikLanCmd);
+                                  void navigator.clipboard.writeText(
+                                    activeDnsPort === 53 ? mikrotikLanCmd : mikrotikNatCmd,
+                                  );
                                   messageApi.success(t('pages.smartDns.copied'));
                                 }}
                               >
@@ -1087,6 +1255,8 @@ export default function SmartDnsPage() {
                         isFa={isFa}
                         isMobile={isMobile.isMobile}
                         mutatingRules={saveRulesMut.isPending}
+                        search={queryLogInitialSearch}
+                        onSearchChange={setQueryLogInitialSearch}
                         onQuickBlock={handleQuickBlockDomain}
                         onQuickUnblock={handleQuickUnblockDomain}
                         onClearLog={async () => {

@@ -1694,7 +1694,14 @@
       "tlsKeyPathLabel": "مسیر کلید خصوصی TLS",
       "saveEncryptionBtn": "ذخیره تنظیمات رمزنگاری",
       "downloadAppleDoh": "پروفایل DoH اپل",
-      "downloadAppleDot": "پروفایل DoT اپل"
+      "downloadAppleDot": "پروفایل DoT اپل",
+      "kpiQueries7d": "کل درخواست‌های DNS (۷ روز)",
+      "kpiQueries30d": "کل درخواست‌های DNS (۳۰ روز)",
+      "chart7dTitle": "نمودار ۷ روزه کوئری‌های DNS (روزانه)",
+      "chart30dTitle": "نمودار ۳۰ روزه کوئری‌های DNS (روزانه)",
+      "cacheHitBadge": "پاسخ از کش",
+      "xrayLoopbackLabel": "هسته Xray (کاربران VPN)",
+      "mikrotikPort53Hint": "سرویس DNS هوشمند روی پورت {{port}} فعال است، در حالی که دستور /ip/dns/set در میکروتیک فقط پورت ۵۳ را می‌شناسد. یا پورت را در تب تنظیمات روی ۵۳ بگذارید، یا با دستور DST-NAT زیر ترافیک پورت ۵۳ شبکه محلی را به پورت {{port}} هدایت کنید:"
     },
     "nodes": {
       "addNode": "افزودن نود",

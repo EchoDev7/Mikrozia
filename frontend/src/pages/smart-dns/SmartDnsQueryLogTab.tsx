@@ -39,6 +39,8 @@ interface SmartDnsQueryLogTabProps {
   isFa: boolean;
   isMobile: boolean;
   mutatingRules: boolean;
+  search: string;
+  onSearchChange: (val: string) => void;
   onQuickBlock: (domain: string) => Promise<void>;
   onQuickUnblock: (domain: string) => Promise<void>;
   onClearLog: () => Promise<void>;
@@ -49,12 +51,13 @@ export default function SmartDnsQueryLogTab({
   isFa,
   isMobile,
   mutatingRules,
+  search,
+  onSearchChange,
   onQuickBlock,
   onQuickUnblock,
   onClearLog,
 }: SmartDnsQueryLogTabProps) {
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [limit, setLimit] = useState(100);
 
@@ -236,7 +239,7 @@ export default function SmartDnsQueryLogTab({
             aria-label={t('pages.smartDns.queryLogSearchPlaceholder')}
             placeholder={t('pages.smartDns.queryLogSearchPlaceholder')}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => onSearchChange(e.target.value)}
             style={{ width: isMobile ? 160 : 230 }}
           />
           <Select

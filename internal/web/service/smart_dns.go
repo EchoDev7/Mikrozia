@@ -125,6 +125,7 @@ type SmartDnsStatus struct {
 	Running           bool             `json:"running"`
 	BinaryAvailable   bool             `json:"binaryAvailable"`
 	EngineVersion     string           `json:"engineVersion,omitempty"`
+	ContainerIP       string           `json:"containerIp,omitempty"`
 	DnsPort           int              `json:"dnsPort"`
 	ProtectionEnabled bool             `json:"protectionEnabled"`
 	ProtectionPauseMs int64            `json:"protectionPauseMs,omitempty"`
@@ -144,6 +145,8 @@ type SmartDnsStats struct {
 	NumReplacedParental   int64                `json:"numReplacedParental"`
 	AvgProcessingTimeMs   float64              `json:"avgProcessingTimeMs"`
 	BlockedPct            float64              `json:"blockedPct"`
+	CacheHits             int64                `json:"cacheHits"`
+	CacheHitPct           float64              `json:"cacheHitPct"`
 	DnsQueriesSeries      []int64              `json:"dnsQueries,omitempty"`
 	BlockedSeries         []int64              `json:"blockedFiltering,omitempty"`
 	SafebrowseSeries      []int64              `json:"replacedSafebrowsing,omitempty"`
@@ -979,6 +982,42 @@ func (s *SmartDnsService) syncXrayAccessLog(enable bool) error {
 	return nil
 }
 
+// detectContainerIPv4 returns the first non-loopback private/LAN IPv4 address
+// assigned to the container's veth interface (for accurate MikroTik DNS hints).
+func detectContainerIPv4() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	fallback := ""
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			ipNet, ok := a.(*net.IPNet)
+			if !ok || ipNet.IP == nil {
+				continue
+			}
+			v4 := ipNet.IP.To4()
+			if v4 == nil || v4.IsLoopback() || v4.IsLinkLocalUnicast() {
+				continue
+			}
+			if v4.IsPrivate() {
+				return v4.String()
+			}
+			if fallback == "" {
+				fallback = v4.String()
+			}
+		}
+	}
+	return fallback
+}
+
 // GetStatus returns full live engine status, stats, and settings.
 func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 	st := s.GetSettings()
@@ -992,6 +1031,7 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 		Enabled:         st.Enabled,
 		Running:         running,
 		BinaryAvailable: bin != "",
+		ContainerIP:     detectContainerIPv4(),
 		DnsPort:         st.DnsPort,
 		BindXrayDns:     st.BindXrayDns,
 		LastError:       lastErr,
@@ -1037,6 +1077,21 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 			if rs.NumDnsQueries > 0 {
 				pct = float64(rs.NumBlockedFiltering) * 100.0 / float64(rs.NumDnsQueries)
 			}
+			var upstreamTotal int64
+			for _, item := range rs.TopUpstreamsResponses {
+				for _, cnt := range item {
+					upstreamTotal += int64(cnt)
+				}
+			}
+			var cacheHits int64
+			var cacheHitPct float64
+			if rs.NumDnsQueries > 0 && upstreamTotal > 0 {
+				answered := rs.NumDnsQueries - rs.NumBlockedFiltering - rs.NumReplacedSafebrowse - rs.NumReplacedParental
+				if answered > upstreamTotal {
+					cacheHits = answered - upstreamTotal
+					cacheHitPct = float64(cacheHits) * 100.0 / float64(rs.NumDnsQueries)
+				}
+			}
 			res.Stats = &SmartDnsStats{
 				TimeUnits:             rs.TimeUnits,
 				NumDnsQueries:         rs.NumDnsQueries,
@@ -1046,6 +1101,8 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 				NumReplacedParental:   rs.NumReplacedParental,
 				AvgProcessingTimeMs:   rs.AvgProcessingTime * 1000.0,
 				BlockedPct:            pct,
+				CacheHits:             cacheHits,
+				CacheHitPct:           cacheHitPct,
 				DnsQueriesSeries:      rs.DnsQueries,
 				BlockedSeries:         rs.BlockedFiltering,
 				SafebrowseSeries:      rs.ReplacedSafebrowsing,
