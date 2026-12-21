@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.11.5-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.11.6-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.11.5-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.5-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.11.6-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.6-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
 - **Last reconciled date:** `2026-12-21`
-- **Active workstream:** Released **`v3.11.5-mikrozia`** — **Smart DNS Tab 3 (Client Activity) Audit Overhaul & Automatic Multi-Node Sync**: added automatic Master→RemoteNode RAM-only Xray access-log sync (`POST /panel/api/smart-dns/node-activity` in `node-sync` scope; turns OFF and restores `log.access` automatically across Master & nodes when Smart DNS is disabled), fixed `apps[].blockedHits` via `QueryWithBlocked`, tagged remote events with `node` + returned live `nodes[]` status strip, classified 15 connectivity/IP-check probes (`category: "probe"`), extracted `SmartDnsActivityTab.tsx` with KPIs, Node Feeds strip, Domain Summary vs. Live Timeline (`recent[]`), Hide Background Probes switch (default ON), Category filter, clickable app chips & client tags, BiDi-fixed chips & header `:port`, sortable columns, relative timestamps, Pause/Resume, CSV export, `Popconfirm` danger Clear, and click-to-Query-Log.
+- **Active workstream:** Released **`v3.11.6-mikrozia`** — **Smart DNS Tab 3 Accuracy Polish (Real Domains Only, X/Twitter over Cloudflare, Newest-First Sort & Exact Node Counts)**: enabled 2-minute TTL in `LearnIPDomain` for shared CDN/Cloudflare IPs so ECH/Cloudflare apps (`x.com`, `pbs.twimg.com`) resolve to their exact DNS domain instead of `"Cloudflare"`, removed all umbrella synthetic CIDR guesses (`meta.com`, `cloudflare.com`, `amazonaws.com`, `google.com`, `apple.com`, `microsoft.com`), classified `youtubei.googleapis.com` → `YouTube`, `starlinkcdn.com` → `probe`, `googletagmanager.com`/`sentry.io` → `ads`, sorted `domains[]` and Tab 3 table by `lastSeen` descending (newest visits always on Row 1 Page 1), fixed `nodes[].events` to reflect exact filtered counts across the full window, and scoped `Active Clients` KPI to `1` when filtering by a single client.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

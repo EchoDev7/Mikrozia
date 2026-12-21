@@ -13,7 +13,10 @@ import (
 func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	cases := map[string][2]string{
 		"rr3---sn-4g5e6ns7.googlevideo.com":            {"YouTube", "video"},
+		"youtubei.googleapis.com":                      {"YouTube", "video"},
 		"yt3.ggpht.com":                                {"YouTube", "video"},
+		"com-starlinkcdn-myip.svc.starlinkcdn.com":     {"Connectivity / IP Check", "probe"},
+		"www.googletagmanager.com":                     {"Ads & Trackers", "ads"},
 		"scontent.cdninstagram.com":                    {"Instagram", "social"},
 		"instagram-p42-shv-01-fra3.fbcdn.net":          {"Instagram", "social"},
 		"whatsapp-cdn-shv-01-fra3.fbcdn.net":           {"WhatsApp", "messaging"},
@@ -36,11 +39,17 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	}
 
 	store := NewDomainActivityStore()
-	// Seed Layer-1 Smart DNS IP -> Domain answer cache for a Meta IP.
+	// Seed Layer-1 Smart DNS IP -> Domain answer cache for a Meta IP and a Cloudflare X/Twitter IP.
 	store.LearnIPDomain("157.240.241.61", "i.instagram.com")
+	store.LearnIPDomain("172.66.0.227", "x.com")
 
-	// Shared CDN anycast IP (Fastly 151.101.3.6) must NOT be cached in LearnIPDomain.
-	store.LearnIPDomain("151.101.3.6", "amp-api-edge.apps.apple.com")
+	// Unlearned generic Meta/Cloudflare IPs must NOT invent synthetic "meta.com" / "cloudflare.com".
+	if d, _, _ := store.resolveRawIPHost("157.240.99.99"); d != "" {
+		t.Fatalf("unlearned Meta IP should not synthesize fake domain, got %q", d)
+	}
+	if d, a, _ := store.resolveRawIPHost("172.66.0.227"); d != "x.com" || a != "X (Twitter)" {
+		t.Fatalf("learned Cloudflare IP for X = (%q, %q), want (x.com, X (Twitter))", d, a)
+	}
 
 	tmpLog := filepath.Join(t.TempDir(), "xray-access.log")
 	logContent := strings.Join([]string{

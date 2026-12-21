@@ -18,6 +18,7 @@ const (
 	maxIPDomainCacheEntries = 4096
 	maxPTRCacheEntries      = 2048
 	ipDomainCacheTTL        = 30 * time.Minute
+	cdnIPDomainCacheTTL     = 2 * time.Minute
 	ptrCacheTTL             = 6 * time.Hour
 )
 
@@ -127,17 +128,22 @@ func NewDomainActivityStore() *DomainActivityStore {
 }
 
 // LearnIPDomain records an IP -> domain mapping learned from Smart DNS query
-// answers so subsequent raw-IP VPN connections (TUN / real-IP mode) recover
-// their exact domain name. Shared CDN anycast IPs (Cloudflare / Fastly) are
-// skipped to prevent cross-domain misattribution between unrelated sites.
+// answers so subsequent raw-IP VPN connections (TUN / real-IP / ECH mode, e.g.
+// X/Twitter over Cloudflare) recover their exact domain name. Shared CDN
+// anycast IPs use a short 2-minute TTL so immediate connections map accurately
+// without leaking to unrelated sites later.
 func (s *DomainActivityStore) LearnIPDomain(rawIP, rawDomain string) {
 	ip := net.ParseIP(strings.TrimSpace(rawIP))
-	if ip == nil || isPrivateOrSpecialIP(ip) || isSharedCDNAnycastIP(ip) {
+	if ip == nil || isPrivateOrSpecialIP(ip) {
 		return
 	}
 	domain := normalizeActivityDomain(rawDomain)
 	if domain == "" || isNoiseResolverDomain(domain) {
 		return
+	}
+	ttl := ipDomainCacheTTL
+	if isSharedCDNAnycastIP(ip) {
+		ttl = cdnIPDomainCacheTTL
 	}
 	key := ip.String()
 	now := time.Now().Unix()
@@ -154,7 +160,7 @@ func (s *DomainActivityStore) LearnIPDomain(rawIP, rawDomain string) {
 	}
 	s.ipToDomain[key] = ipDomainEntry{
 		domain:    domain,
-		expiresAt: now + int64(ipDomainCacheTTL.Seconds()),
+		expiresAt: now + int64(ttl.Seconds()),
 	}
 	s.mu.Unlock()
 }
@@ -457,6 +463,14 @@ func (s *DomainActivityStore) Query(enabled bool, emailFilter string, hours int,
 // applying Smart DNS blocked-domain status consistently across recent events,
 // domain summaries, and app blockedHits counters.
 func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string, hours int, limit int, blockedDomains map[string]bool) *DomainActivityResponse {
+	resp, _ := s.QueryWithDetails(enabled, emailFilter, hours, limit, blockedDomains)
+	return resp
+}
+
+// QueryWithDetails aggregates per-client visited sites and returns exact
+// per-node event counts (keyed by node name, with "" for local Master) across
+// the entire matching time/client window.
+func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string, hours int, limit int, blockedDomains map[string]bool) (*DomainActivityResponse, map[string]int) {
 	if hours <= 0 || hours > 24 {
 		hours = 24
 	}
@@ -472,6 +486,7 @@ func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string,
 	s.mu.RUnlock()
 
 	clientSet := make(map[string]struct{})
+	nodeCounts := make(map[string]int)
 	type appAcc struct {
 		app      string
 		category string
@@ -511,6 +526,7 @@ func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string,
 		if len(blockedDomains) > 0 && blockedDomains[ev.Domain] {
 			ev.Blocked = true
 		}
+		nodeCounts[ev.Node]++
 		total++
 		if len(recent) < limit {
 			recent = append(recent, ev)
@@ -626,6 +642,9 @@ func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string,
 		})
 	}
 	sort.Slice(domains, func(i, j int) bool {
+		if domains[i].LastSeen != domains[j].LastSeen {
+			return domains[i].LastSeen > domains[j].LastSeen
+		}
 		if domains[i].Hits != domains[j].Hits {
 			return domains[i].Hits > domains[j].Hits
 		}
@@ -643,7 +662,7 @@ func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string,
 		Apps:        apps,
 		Domains:     domains,
 		Recent:      recent,
-	}
+	}, nodeCounts
 }
 
 func normalizeActivityDomain(raw string) string {
@@ -681,6 +700,7 @@ var domainAppRules = []domainAppRule{
 	{"youtube.com", "YouTube", "video"},
 	{"youtu.be", "YouTube", "video"},
 	{"googlevideo.com", "YouTube", "video"},
+	{"youtubei.googleapis.com", "YouTube", "video"},
 	{"ytimg.com", "YouTube", "video"},
 	{"ggpht.com", "YouTube", "video"},
 	{"netflix.com", "Netflix", "video"},
@@ -772,9 +792,12 @@ var domainAppRules = []domainAppRule{
 	{"ifconfig.me", "Connectivity / IP Check", "probe"},
 	{"icanhazip.com", "Connectivity / IP Check", "probe"},
 	{"ipify.org", "Connectivity / IP Check", "probe"},
+	{"starlinkcdn.com", "Connectivity / IP Check", "probe"},
 	// Ads & Trackers
 	{"app-measurement.com", "Ads & Trackers", "ads"},
 	{"google-analytics.com", "Ads & Trackers", "ads"},
+	{"googletagmanager.com", "Ads & Trackers", "ads"},
+	{"sentry.io", "Ads & Trackers", "ads"},
 	{"doubleclick.net", "Ads & Trackers", "ads"},
 	{"googlesyndication.com", "Ads & Trackers", "ads"},
 	{"clarity.ms", "Ads & Trackers", "ads"},
@@ -855,7 +878,7 @@ func init() {
 	defs := []struct {
 		cidr, domain, app, cat string
 	}{
-		// Telegram dedicated ranges
+		// Telegram dedicated ranges (single-app)
 		{"91.108.4.0/22", "telegram.org", "Telegram", "messaging"},
 		{"91.108.8.0/22", "telegram.org", "Telegram", "messaging"},
 		{"91.108.12.0/22", "telegram.org", "Telegram", "messaging"},
@@ -864,31 +887,6 @@ func init() {
 		{"91.108.56.0/22", "telegram.org", "Telegram", "messaging"},
 		{"149.154.160.0/20", "telegram.org", "Telegram", "messaging"},
 		{"185.76.151.0/24", "telegram.org", "Telegram", "messaging"},
-		// Apple (owns entire 17.0.0.0/8)
-		{"17.0.0.0/8", "apple.com", "Apple", "system"},
-		// Meta (Instagram / WhatsApp / Facebook)
-		{"157.240.0.0/16", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"31.13.24.0/21", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"31.13.64.0/18", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"57.141.0.0/16", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"57.144.0.0/14", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"179.60.192.0/22", "meta.com", "Meta (IG / WA / FB)", "social"},
-		{"185.60.216.0/22", "meta.com", "Meta (IG / WA / FB)", "social"},
-		// Google / YouTube / FCM / Google DNS
-		{"8.8.8.8/32", "dns.google", "Google DNS", "web"},
-		{"8.8.4.4/32", "dns.google", "Google DNS", "web"},
-		{"142.250.0.0/15", "google.com", "Google", "web"},
-		{"172.217.0.0/16", "google.com", "Google", "web"},
-		{"216.58.192.0/19", "google.com", "Google", "web"},
-		{"74.125.0.0/16", "google.com", "Google", "web"},
-		{"192.179.0.0/16", "google.com", "Google", "web"},
-		// Cloudflare
-		{"1.1.1.1/32", "cloudflare.com", "Cloudflare", "cloud"},
-		{"1.0.0.1/32", "cloudflare.com", "Cloudflare", "cloud"},
-		{"104.16.0.0/12", "cloudflare.com", "Cloudflare", "cloud"},
-		{"172.64.0.0/13", "cloudflare.com", "Cloudflare", "cloud"},
-		{"162.158.0.0/15", "cloudflare.com", "Cloudflare", "cloud"},
-		{"188.114.96.0/20", "cloudflare.com", "Cloudflare", "cloud"},
 		// GitHub dedicated ranges
 		{"140.82.112.0/20", "github.com", "GitHub", "dev"},
 		{"185.199.108.0/22", "github.com", "GitHub", "dev"},
@@ -903,20 +901,10 @@ func init() {
 		{"45.57.0.0/17", "netflix.com", "Netflix", "video"},
 		{"198.38.96.0/19", "netflix.com", "Netflix", "video"},
 		{"198.45.48.0/20", "netflix.com", "Netflix", "video"},
-		// X (Twitter)
+		// X (Twitter) dedicated ranges
 		{"104.244.42.0/24", "x.com", "X (Twitter)", "social"},
 		{"199.16.156.0/22", "x.com", "X (Twitter)", "social"},
 		{"199.59.148.0/22", "x.com", "X (Twitter)", "social"},
-		// Microsoft
-		{"13.64.0.0/11", "microsoft.com", "Microsoft", "system"},
-		{"20.0.0.0/11", "microsoft.com", "Microsoft", "system"},
-		{"40.64.0.0/10", "microsoft.com", "Microsoft", "system"},
-		{"52.96.0.0/12", "microsoft.com", "Microsoft", "system"},
-		{"204.79.197.0/24", "microsoft.com", "Microsoft", "system"},
-		// Amazon / AWS
-		{"52.0.0.0/11", "amazonaws.com", "AWS", "cloud"},
-		{"54.64.0.0/11", "amazonaws.com", "AWS", "cloud"},
-		{"3.0.0.0/9", "amazonaws.com", "AWS", "cloud"},
 	}
 	platformCIDRRules = make([]cidrAppRule, 0, len(defs))
 	for _, d := range defs {

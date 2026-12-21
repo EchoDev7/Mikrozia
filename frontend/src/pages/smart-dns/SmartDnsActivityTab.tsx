@@ -361,7 +361,6 @@ export default function SmartDnsActivityTab({
       dataIndex: 'hits',
       key: 'hits',
       width: 90,
-      defaultSortOrder: 'descend',
       sorter: (a, b) => a.hits - b.hits,
       render: (n: number) => (
         <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 600 }}>
@@ -374,6 +373,7 @@ export default function SmartDnsActivityTab({
       dataIndex: 'lastSeen',
       key: 'lastSeen',
       width: 130,
+      defaultSortOrder: 'descend',
       sorter: (a, b) => a.lastSeen - b.lastSeen,
       render: (ts: number) => (
         <Tooltip title={formatExactTime(ts)}>
@@ -658,7 +658,12 @@ export default function SmartDnsActivityTab({
             </div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#3b82f6' }}>
               <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                {(data?.clients?.length ?? 0).toLocaleString()}
+                {(client !== 'all'
+                  ? filteredDomains.length > 0 || filteredRecent.length > 0
+                    ? 1
+                    : 0
+                  : (data?.clients?.length ?? 0)
+                ).toLocaleString()}
               </span>
             </div>
           </Card>

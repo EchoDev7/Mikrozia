@@ -1681,22 +1681,19 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 		}
 		// Step 3: Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
 		remoteNodes := s.pullRemoteNodeActivity(ctx, store, hours)
-		resp := store.QueryWithBlocked(st.ActivityMonitorEnabled, email, hours, 100, blockedDomains)
+		resp, nodeCounts := store.QueryWithDetails(st.ActivityMonitorEnabled, email, hours, 100, blockedDomains)
 		if resp != nil {
-			localCount := 0
-			for _, ev := range resp.Recent {
-				if ev.Node == "" {
-					localCount++
-				}
-			}
 			nodes := make([]DomainActivityNodeStatus, 0, 1+len(remoteNodes))
 			nodes = append(nodes, DomainActivityNodeStatus{
 				Name:   "Master",
 				Online: true,
-				Events: localCount,
+				Events: nodeCounts[""],
 				Local:  true,
 			})
-			nodes = append(nodes, remoteNodes...)
+			for _, rn := range remoteNodes {
+				rn.Events = nodeCounts[rn.Name]
+				nodes = append(nodes, rn)
+			}
 			resp.Nodes = nodes
 		}
 		return resp
