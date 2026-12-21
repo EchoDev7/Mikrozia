@@ -594,7 +594,11 @@ export default function SmartDnsPage() {
     },
   ];
 
-  const mikrotikLanCmd = `/ip/dns/set servers=<CONTAINER_IP> allow-remote-requests=yes`;
+  const detectedLanHost =
+    typeof window !== 'undefined' && /^\d{1,3}(\.\d{1,3}){3}$/.test(window.location.hostname)
+      ? window.location.hostname
+      : '<CONTAINER_IP>';
+  const mikrotikLanCmd = `/ip/dns/set servers=${detectedLanHost} allow-remote-requests=yes`;
 
   return (
     <ConfigProvider theme={antdThemeConfig}>
@@ -964,8 +968,10 @@ export default function SmartDnsPage() {
                                     }}
                                     onClick={() => setActivityAppFilter(selected ? '' : a.app)}
                                   >
-                                    <strong>{a.app}</strong> · {a.hits} ({a.uniqueClients}{' '}
-                                    {t('pages.smartDns.clientsUnit')})
+                                    <span dir="ltr">
+                                      <strong>{a.app}</strong> · {a.hits}
+                                    </span>{' '}
+                                    ({a.uniqueClients} {t('pages.smartDns.clientsUnit')})
                                   </Tag>
                                 );
                               })}
@@ -985,7 +991,7 @@ export default function SmartDnsPage() {
                               placeholder={t('pages.smartDns.activitySearchPlaceholder')}
                               value={activitySearch}
                               onChange={(e) => setActivitySearch(e.target.value)}
-                              style={{ width: isMobile ? 160 : 240 }}
+                              style={{ width: isMobile ? 180 : 280 }}
                             />
                           }
                         >
@@ -1163,6 +1169,7 @@ export default function SmartDnsPage() {
                             <Card size="small" title={t('pages.smartDns.hostTestTitle')}>
                               <Space.Compact style={{ width: '100%' }}>
                                 <Input
+                                  allowClear
                                   dir="ltr"
                                   aria-label={t('pages.smartDns.hostTestTitle')}
                                   placeholder="ads.google.com"
@@ -1495,7 +1502,7 @@ export default function SmartDnsPage() {
                             </div>
                             <Input.TextArea
                               dir="ltr"
-                              rows={4}
+                              rows={5}
                               aria-label={t('pages.smartDns.allowedClientsLabel')}
                               value={effectiveSettings.allowedClients.join('\n')}
                               onChange={(e) =>

@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"os"
@@ -14,7 +15,21 @@ import (
 const (
 	maxDomainActivityEvents = 4000
 	domainActivityMaxAge    = 24 * time.Hour
+	maxIPDomainCacheEntries = 4096
+	maxPTRCacheEntries      = 2048
+	ipDomainCacheTTL        = 30 * time.Minute
+	ptrCacheTTL             = 6 * time.Hour
 )
+
+type ipDomainEntry struct {
+	domain    string
+	expiresAt int64
+}
+
+type ptrCacheEntry struct {
+	host      string
+	expiresAt int64
+}
 
 // DomainActivityEvent records one visited domain/SNI attributed to a client
 // (from RAM-only Xray access log or Smart DNS query log). Stored strictly in
@@ -68,6 +83,10 @@ type DomainActivityStore struct {
 	mu          sync.RWMutex
 	events      []DomainActivityEvent
 	lastDedup   map[string]int64
+	ipToDomain  map[string]ipDomainEntry
+	ptrCache    map[string]ptrCacheEntry
+	ptrPending  map[string]struct{}
+	ptrSem      chan struct{}
 	xrayLogPath string
 	xrayLogOff  int64
 }
@@ -88,9 +107,130 @@ func DefaultDomainActivityStore() *DomainActivityStore {
 // NewDomainActivityStore creates an empty RAM-only domain activity store.
 func NewDomainActivityStore() *DomainActivityStore {
 	return &DomainActivityStore{
-		events:    make([]DomainActivityEvent, 0, 256),
-		lastDedup: make(map[string]int64, 256),
+		events:     make([]DomainActivityEvent, 0, 256),
+		lastDedup:  make(map[string]int64, 256),
+		ipToDomain: make(map[string]ipDomainEntry, 256),
+		ptrCache:   make(map[string]ptrCacheEntry, 256),
+		ptrPending: make(map[string]struct{}, 32),
+		ptrSem:     make(chan struct{}, 6),
 	}
+}
+
+// LearnIPDomain records an IP -> domain mapping learned from Smart DNS query
+// answers so subsequent raw-IP VPN connections (TUN / real-IP mode) recover
+// their exact domain name.
+func (s *DomainActivityStore) LearnIPDomain(rawIP, rawDomain string) {
+	ip := net.ParseIP(strings.TrimSpace(rawIP))
+	if ip == nil || isPrivateOrSpecialIP(ip) {
+		return
+	}
+	domain := normalizeActivityDomain(rawDomain)
+	if domain == "" {
+		return
+	}
+	key := ip.String()
+	now := time.Now().Unix()
+	s.mu.Lock()
+	if len(s.ipToDomain) >= maxIPDomainCacheEntries {
+		for k, v := range s.ipToDomain {
+			if v.expiresAt < now {
+				delete(s.ipToDomain, k)
+			}
+		}
+		if len(s.ipToDomain) >= maxIPDomainCacheEntries {
+			s.ipToDomain = make(map[string]ipDomainEntry, 256)
+		}
+	}
+	s.ipToDomain[key] = ipDomainEntry{
+		domain:    domain,
+		expiresAt: now + int64(ipDomainCacheTTL.Seconds()),
+	}
+	s.mu.Unlock()
+}
+
+// resolveRawIPHost maps a raw public destination IP to a domain/service using
+// 3 RAM-only layers: (1) Smart DNS answer cache, (2) async PTR reverse-DNS
+// cache, and (3) dedicated platform CIDR ranges (Telegram, Apple, Meta, Google,
+// Cloudflare, Steam, Netflix, etc.). Private/loopback IPs return "".
+func (s *DomainActivityStore) resolveRawIPHost(rawIP string) (domain string, app string, category string) {
+	ip := net.ParseIP(strings.TrimSpace(rawIP))
+	if ip == nil || isPrivateOrSpecialIP(ip) {
+		return "", "", ""
+	}
+	key := ip.String()
+	now := time.Now().Unix()
+
+	s.mu.RLock()
+	if ent, ok := s.ipToDomain[key]; ok && ent.expiresAt >= now {
+		s.mu.RUnlock()
+		a, c := ClassifyDomainApp(ent.domain)
+		return ent.domain, a, c
+	}
+	ptrEnt, hasPTR := s.ptrCache[key]
+	s.mu.RUnlock()
+
+	if hasPTR && ptrEnt.expiresAt >= now {
+		if ptrEnt.host != "" {
+			a, c := ClassifyDomainApp(ptrEnt.host)
+			return ptrEnt.host, a, c
+		}
+	} else {
+		s.triggerAsyncPTR(key)
+	}
+
+	if d, a, c := ClassifyIPService(ip); d != "" {
+		return d, a, c
+	}
+	return "", "", ""
+}
+
+func (s *DomainActivityStore) triggerAsyncPTR(ipKey string) {
+	s.mu.Lock()
+	if _, pending := s.ptrPending[ipKey]; pending {
+		s.mu.Unlock()
+		return
+	}
+	select {
+	case s.ptrSem <- struct{}{}:
+		s.ptrPending[ipKey] = struct{}{}
+	default:
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			delete(s.ptrPending, ipKey)
+			s.mu.Unlock()
+			<-s.ptrSem
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		names, err := net.DefaultResolver.LookupAddr(ctx, ipKey)
+		resolved := ""
+		if err == nil && len(names) > 0 {
+			resolved = normalizeActivityDomain(names[0])
+		}
+		now := time.Now().Unix()
+		s.mu.Lock()
+		if len(s.ptrCache) >= maxPTRCacheEntries {
+			for k, v := range s.ptrCache {
+				if v.expiresAt < now {
+					delete(s.ptrCache, k)
+				}
+			}
+			if len(s.ptrCache) >= maxPTRCacheEntries {
+				s.ptrCache = make(map[string]ptrCacheEntry, 256)
+			}
+		}
+		s.ptrCache[ipKey] = ptrCacheEntry{
+			host:      resolved,
+			expiresAt: now + int64(ptrCacheTTL.Seconds()),
+		}
+		s.mu.Unlock()
+	}()
 }
 
 // Clear wipes all in-memory activity events immediately.
@@ -206,7 +346,7 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 			continue
 		}
 		host := extractHostFromXrayAddr(entry.ToAddress)
-		if host == "" || isLikelyRawIP(host) {
+		if host == "" {
 			continue
 		}
 		clientIP := extractHostFromXrayAddr(entry.FromAddress)
@@ -216,6 +356,15 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 		}
 		blocked := strings.EqualFold(strings.TrimSpace(entry.Outbound), "blocked") ||
 			strings.EqualFold(strings.TrimSpace(entry.Outbound), "block")
+		if isLikelyRawIP(host) {
+			resolvedDom, _, _ := s.resolveRawIPHost(host)
+			if resolvedDom == "" {
+				continue
+			}
+			s.Record(email, clientIP, resolvedDom, "vpn", blocked, ts)
+			ingested++
+			continue
+		}
 		s.Record(email, clientIP, host, "vpn", blocked, ts)
 		ingested++
 	}
@@ -583,12 +732,14 @@ var domainAppRules = []domainAppRule{
 	{"samsungiotcloud.com", "Samsung", "system"},
 	{"samsungqbe.com", "Samsung", "system"},
 	{"google.com", "Google", "web"},
+	{"dns.google", "Google DNS", "web"},
 	{"googleapis.com", "Google", "web"},
 	{"gstatic.com", "Google", "web"},
 	{"googleusercontent.com", "Google", "web"},
 	{"gvt1.com", "Google", "web"},
 	{"gvt2.com", "Google", "web"},
 	{"1e100.net", "Google", "web"},
+	{"meta.com", "Meta (IG / WA / FB)", "social"},
 	{"microsoft.com", "Microsoft", "system"},
 	{"office.com", "Microsoft", "system"},
 	{"live.com", "Microsoft", "system"},
@@ -606,6 +757,15 @@ var domainAppRules = []domainAppRule{
 // name and category (e.g. "googlevideo.com" -> ("YouTube", "video")).
 func ClassifyDomainApp(domain string) (string, string) {
 	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
+	// Refine Meta CDN PTR hostnames (e.g. instagram-p42-shv-01-fra3.fbcdn.net).
+	if strings.HasSuffix(d, ".fbcdn.net") {
+		if strings.Contains(d, "instagram") || strings.HasPrefix(d, "ig-") {
+			return "Instagram", "social"
+		}
+		if strings.Contains(d, "whatsapp") || strings.HasPrefix(d, "wa-") {
+			return "WhatsApp", "messaging"
+		}
+	}
 	for _, r := range domainAppRules {
 		if d == r.suffix || strings.HasSuffix(d, "."+r.suffix) {
 			return r.app, r.category
@@ -617,4 +777,109 @@ func ClassifyDomainApp(domain string) (string, string) {
 		return parts[len(parts)-2] + "." + parts[len(parts)-1], "other"
 	}
 	return d, "other"
+}
+
+type cidrAppRule struct {
+	net      *net.IPNet
+	domain   string
+	app      string
+	category string
+}
+
+var platformCIDRRules []cidrAppRule
+
+func init() {
+	defs := []struct {
+		cidr, domain, app, cat string
+	}{
+		// Telegram dedicated ranges
+		{"91.108.4.0/22", "telegram.org", "Telegram", "messaging"},
+		{"91.108.8.0/22", "telegram.org", "Telegram", "messaging"},
+		{"91.108.12.0/22", "telegram.org", "Telegram", "messaging"},
+		{"91.108.16.0/22", "telegram.org", "Telegram", "messaging"},
+		{"91.108.20.0/22", "telegram.org", "Telegram", "messaging"},
+		{"91.108.56.0/22", "telegram.org", "Telegram", "messaging"},
+		{"149.154.160.0/20", "telegram.org", "Telegram", "messaging"},
+		{"185.76.151.0/24", "telegram.org", "Telegram", "messaging"},
+		// Apple (owns entire 17.0.0.0/8)
+		{"17.0.0.0/8", "apple.com", "Apple", "system"},
+		// Meta (Instagram / WhatsApp / Facebook)
+		{"157.240.0.0/16", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"31.13.24.0/21", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"31.13.64.0/18", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"57.141.0.0/16", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"57.144.0.0/14", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"179.60.192.0/22", "meta.com", "Meta (IG / WA / FB)", "social"},
+		{"185.60.216.0/22", "meta.com", "Meta (IG / WA / FB)", "social"},
+		// Google / YouTube / FCM / Google DNS
+		{"8.8.8.8/32", "dns.google", "Google DNS", "web"},
+		{"8.8.4.4/32", "dns.google", "Google DNS", "web"},
+		{"142.250.0.0/15", "google.com", "Google", "web"},
+		{"172.217.0.0/16", "google.com", "Google", "web"},
+		{"216.58.192.0/19", "google.com", "Google", "web"},
+		{"74.125.0.0/16", "google.com", "Google", "web"},
+		{"192.179.0.0/16", "google.com", "Google", "web"},
+		// Cloudflare
+		{"1.1.1.1/32", "cloudflare.com", "Cloudflare", "cloud"},
+		{"1.0.0.1/32", "cloudflare.com", "Cloudflare", "cloud"},
+		{"104.16.0.0/12", "cloudflare.com", "Cloudflare", "cloud"},
+		{"172.64.0.0/13", "cloudflare.com", "Cloudflare", "cloud"},
+		{"162.158.0.0/15", "cloudflare.com", "Cloudflare", "cloud"},
+		{"188.114.96.0/20", "cloudflare.com", "Cloudflare", "cloud"},
+		// Steam / Valve
+		{"155.133.224.0/19", "steampowered.com", "Steam", "gaming"},
+		{"162.254.192.0/21", "steampowered.com", "Steam", "gaming"},
+		{"205.196.6.0/24", "steampowered.com", "Steam", "gaming"},
+		{"208.64.200.0/22", "steampowered.com", "Steam", "gaming"},
+		// Netflix
+		{"23.246.0.0/18", "netflix.com", "Netflix", "video"},
+		{"37.77.184.0/21", "netflix.com", "Netflix", "video"},
+		{"45.57.0.0/17", "netflix.com", "Netflix", "video"},
+		{"198.38.96.0/19", "netflix.com", "Netflix", "video"},
+		{"198.45.48.0/20", "netflix.com", "Netflix", "video"},
+		// X (Twitter)
+		{"104.244.42.0/24", "x.com", "X (Twitter)", "social"},
+		{"199.16.156.0/22", "x.com", "X (Twitter)", "social"},
+		{"199.59.148.0/22", "x.com", "X (Twitter)", "social"},
+		// Microsoft
+		{"13.64.0.0/11", "microsoft.com", "Microsoft", "system"},
+		{"20.0.0.0/11", "microsoft.com", "Microsoft", "system"},
+		{"40.64.0.0/10", "microsoft.com", "Microsoft", "system"},
+		{"52.96.0.0/12", "microsoft.com", "Microsoft", "system"},
+		{"204.79.197.0/24", "microsoft.com", "Microsoft", "system"},
+		// Amazon / AWS
+		{"52.0.0.0/11", "amazonaws.com", "AWS", "cloud"},
+		{"54.64.0.0/11", "amazonaws.com", "AWS", "cloud"},
+		{"3.0.0.0/9", "amazonaws.com", "AWS", "cloud"},
+	}
+	platformCIDRRules = make([]cidrAppRule, 0, len(defs))
+	for _, d := range defs {
+		if _, n, err := net.ParseCIDR(d.cidr); err == nil {
+			platformCIDRRules = append(platformCIDRRules, cidrAppRule{
+				net:      n,
+				domain:   d.domain,
+				app:      d.app,
+				category: d.cat,
+			})
+		}
+	}
+}
+
+// ClassifyIPService maps dedicated major-platform IP ranges to a synthetic
+// domain and normalized app/category when a TUN client connects by raw IP.
+func ClassifyIPService(ip net.IP) (string, string, string) {
+	if ip == nil {
+		return "", "", ""
+	}
+	for _, r := range platformCIDRRules {
+		if r.net.Contains(ip) {
+			return r.domain, r.app, r.category
+		}
+	}
+	return "", "", ""
+}
+
+func isPrivateOrSpecialIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
 }

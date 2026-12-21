@@ -12,17 +12,19 @@ import (
 
 func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	cases := map[string][2]string{
-		"rr3---sn-4g5e6ns7.googlevideo.com": {"YouTube", "video"},
-		"yt3.ggpht.com":                     {"YouTube", "video"},
-		"scontent.cdninstagram.com":         {"Instagram", "social"},
-		"api.telegram.org":                  {"Telegram", "messaging"},
-		"aloha.viber.com":                   {"Viber", "messaging"},
-		"web.bale.ai":                       {"Bale", "messaging"},
-		"api.samsungcloud.com":              {"Samsung", "system"},
-		"app-measurement.com":               {"Ads & Trackers", "ads"},
-		"gs2.ww.prod.dl.playstation.net":    {"PlayStation", "gaming"},
-		"chatgpt.com":                       {"ChatGPT / OpenAI", "ai"},
-		"unknown-blog.example.org":          {"example.org", "other"},
+		"rr3---sn-4g5e6ns7.googlevideo.com":   {"YouTube", "video"},
+		"yt3.ggpht.com":                       {"YouTube", "video"},
+		"scontent.cdninstagram.com":           {"Instagram", "social"},
+		"instagram-p42-shv-01-fra3.fbcdn.net": {"Instagram", "social"},
+		"whatsapp-cdn-shv-01-fra3.fbcdn.net":  {"WhatsApp", "messaging"},
+		"api.telegram.org":                    {"Telegram", "messaging"},
+		"aloha.viber.com":                     {"Viber", "messaging"},
+		"web.bale.ai":                         {"Bale", "messaging"},
+		"api.samsungcloud.com":                {"Samsung", "system"},
+		"app-measurement.com":                 {"Ads & Trackers", "ads"},
+		"gs2.ww.prod.dl.playstation.net":      {"PlayStation", "gaming"},
+		"chatgpt.com":                         {"ChatGPT / OpenAI", "ai"},
+		"unknown-blog.example.org":            {"example.org", "other"},
 	}
 	for dom, want := range cases {
 		gotApp, gotCat := ClassifyDomainApp(dom)
@@ -32,19 +34,24 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	}
 
 	store := NewDomainActivityStore()
+	// Seed Layer-1 Smart DNS IP -> Domain answer cache for a Meta IP.
+	store.LearnIPDomain("157.240.241.61", "i.instagram.com")
+
 	tmpLog := filepath.Join(t.TempDir(), "xray-access.log")
 	logContent := strings.Join([]string{
 		"2026/12/21 00:10:01 from tcp:5.115.10.20:51234 accepted tcp:www.youtube.com:443 [in-443 -> direct] email: Majid",
 		"2026/12/21 00:10:03 from udp:5.115.10.20:51238 accepted //api.spotify.com:443 [in-443-udp -> direct] email: Majid",
+		"2026/12/21 00:10:04 from tcp:5.115.10.20:51239 accepted tcp:149.154.167.91:443 [in-443-udp -> direct] email: Majid",
+		"2026/12/21 00:10:04 from tcp:5.115.10.20:51240 accepted tcp:157.240.241.61:443 [in-443-udp -> direct] email: Majid",
 		"2026/12/21 00:10:05 from tcp:5.115.10.21:51235 accepted tcp:instagram.com:443 [in-443 -> direct] email: Baba",
-		"2026/12/21 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:1.1.1.1:443 [in-443 -> direct] email: Majid",
+		"2026/12/21 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:192.168.1.1:443 [in-443 -> direct] email: Majid",
 	}, "\n") + "\n"
 	if err := os.WriteFile(tmpLog, []byte(logContent), 0o600); err != nil {
 		t.Fatalf("write mock xray access log: %v", err)
 	}
 	n := store.IngestXrayAccessLog(tmpLog)
-	if n != 3 {
-		t.Fatalf("IngestXrayAccessLog = %d, want 3 (raw IP 1.1.1.1 must be skipped, //domain must be parsed)", n)
+	if n != 5 {
+		t.Fatalf("IngestXrayAccessLog = %d, want 5 (private IP 192.168.1.1 skipped; Telegram CIDR + learned Instagram IP resolved)", n)
 	}
 	// Re-ingesting without new lines must read 0 new events (offset tracking).
 	if n2 := store.IngestXrayAccessLog(tmpLog); n2 != 0 {
@@ -55,15 +62,15 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	store.Record("Majid", "5.115.10.20", "ads.youtube.com", "dns", true, time.Now().Unix())
 
 	all := store.Query(true, "all", 24, 50)
-	if len(all.Clients) != 2 || all.TotalEvents != 4 {
+	if len(all.Clients) != 2 || all.TotalEvents != 6 {
 		t.Fatalf("unexpected all query: clients=%v total=%d", all.Clients, all.TotalEvents)
 	}
 	majidOnly := store.Query(true, "Majid", 24, 50)
-	if majidOnly.TotalEvents != 3 {
-		t.Fatalf("expected 3 events for Majid, got %d", majidOnly.TotalEvents)
+	if majidOnly.TotalEvents != 5 {
+		t.Fatalf("expected 5 events for Majid, got %d", majidOnly.TotalEvents)
 	}
-	if len(majidOnly.Apps) != 2 || majidOnly.Apps[0].App != "YouTube" || majidOnly.Apps[0].BlockedHits != 1 {
-		t.Fatalf("expected YouTube + Spotify summary with 1 blocked hit for Majid, got %+v", majidOnly.Apps)
+	if len(majidOnly.Apps) != 4 || majidOnly.Apps[0].App != "YouTube" || majidOnly.Apps[0].BlockedHits != 1 {
+		t.Fatalf("expected YouTube + Spotify + Telegram + Instagram summary with 1 blocked hit for Majid, got %+v", majidOnly.Apps)
 	}
 
 	// Verify Steam domains are present in the PC Gaming Launchers preset.

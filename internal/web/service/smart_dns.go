@@ -1059,18 +1059,11 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 	store := DefaultDomainActivityStore()
 	blockedDomains := make(map[string]bool)
 	if st.ActivityMonitorEnabled {
-		if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
-			store.IngestXrayAccessLog(logPath)
-		} else {
-			store.IngestXrayAccessLog("/tmp/xray-access.log")
-		}
-		// Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
-		s.pullRemoteNodeActivity(ctx, store, hours)
 		// Map AmneziaWG peer tunnel IPs (AllowedIPs) -> username so WireGuard/AWG
 		// clients querying Smart DNS are attributed by name instead of raw IP.
 		awgIPToEmail := amneziawgPeerIPMap()
-		// Inspect recent DNS queries: skip loopback 127.0.0.1/::1 (already attributed
-		// by username via Xray access log) and record only real non-loopback LAN/AWG clients.
+		// Step 1: Inspect Smart DNS querylog FIRST so Layer-1 IP -> Domain
+		// answer mappings are populated before ingesting raw-IP Xray log lines.
 		if s.IsRunning() {
 			if raw, err := s.controlRequest(ctx, http.MethodGet, "/stats", nil); err == nil {
 				var stRes struct {
@@ -1095,10 +1088,19 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 						Question struct {
 							Name string `json:"name"`
 						} `json:"question"`
+						Answer []struct {
+							Type  string `json:"type"`
+							Value string `json:"value"`
+						} `json:"answer"`
 					} `json:"data"`
 				}
 				if json.Unmarshal(raw, &ql) == nil {
 					for _, item := range ql.Data {
+						for _, ans := range item.Answer {
+							if ans.Type == "A" || ans.Type == "AAAA" {
+								store.LearnIPDomain(ans.Value, item.Question.Name)
+							}
+						}
 						blocked := strings.HasPrefix(item.Reason, "Filtered")
 						normDom := normalizeActivityDomain(item.Question.Name)
 						if blocked && normDom != "" {
@@ -1118,6 +1120,14 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 				}
 			}
 		}
+		// Step 2: Ingest local Xray access log (now enriched with Layer 1/2/3 IP resolution).
+		if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
+			store.IngestXrayAccessLog(logPath)
+		} else {
+			store.IngestXrayAccessLog("/tmp/xray-access.log")
+		}
+		// Step 3: Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
+		s.pullRemoteNodeActivity(ctx, store, hours)
 	}
 	resp := store.Query(st.ActivityMonitorEnabled, email, hours, 100)
 	if len(blockedDomains) > 0 && resp != nil {
