@@ -2038,10 +2038,8 @@ export default function SmartDnsPage() {
                                   setDraftSettings({ ...effectiveSettings, queryLogHours: v })
                                 }
                                 options={[
-                                  { label: '6h', value: 6 },
                                   { label: '24h', value: 24 },
-                                  { label: '72h', value: 72 },
-                                  { label: '168h (7d)', value: 168 },
+                                  { label: '7d (168h)', value: 168 },
                                 ]}
                               />
                             </Col>

@@ -90,10 +90,10 @@ func DefaultSmartDnsSettings() SmartDnsSettings {
 		UpstreamMode:           "parallel",
 		UpstreamTimeout:        10,
 		CacheSizeMb:            smartDnsDefaultCacheMb,
-		CacheTtlMin:            60,
+		CacheTtlMin:            300,
 		CacheTtlMax:            86400,
 		OptimisticCache:        true,
-		DisableIpv6:            false,
+		DisableIpv6:            true,
 		DnssecEnabled:          false,
 		EdnsCsEnabled:          false,
 		EdnsCsUseCustom:        false,
@@ -297,7 +297,7 @@ func (s *SmartDnsService) GetSettings() SmartDnsSettings {
 	if len(st.AllowedClients) == 0 {
 		st.AllowedClients = def.AllowedClients
 	}
-	if st.QueryLogHours <= 0 || st.QueryLogHours > 168 {
+	if st.QueryLogHours != 24 && st.QueryLogHours != 168 {
 		st.QueryLogHours = def.QueryLogHours
 	}
 	return st
@@ -416,7 +416,7 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 		cleanAllowed = def.AllowedClients
 	}
 	in.AllowedClients = cleanAllowed
-	if in.QueryLogHours <= 0 || in.QueryLogHours > 168 {
+	if in.QueryLogHours != 24 && in.QueryLogHours != 168 {
 		in.QueryLogHours = def.QueryLogHours
 	}
 
@@ -566,6 +566,12 @@ func (s *SmartDnsService) Start() error {
 			s.lastError = err.Error()
 			s.mu.Unlock()
 			return err
+		}
+	} else if rawCfg, rErr := os.ReadFile(cfgPath); rErr == nil {
+		// Upgrade legacy 1000-entry RAM querylog buffer to 10000 entries for full 24h/7d visibility.
+		if strings.Contains(string(rawCfg), "size_memory: 1000\n") {
+			patched := strings.Replace(string(rawCfg), "size_memory: 1000\n", "size_memory: 10000\n", 1)
+			_ = os.WriteFile(cfgPath, []byte(patched), 0o600)
 		}
 	}
 
@@ -721,7 +727,7 @@ dns:
     - 8.8.8.8
   upstream_mode: %s
   cache_size: %d
-  cache_ttl_min: 60
+  cache_ttl_min: 300
   cache_ttl_max: 86400
   cache_optimistic: %t
   allowed_clients:
@@ -732,7 +738,7 @@ querylog:
   enabled: true
   file_enabled: false
   interval: %dh
-  size_memory: 1000
+  size_memory: 10000
 statistics:
   enabled: true
   interval: 24h
@@ -895,7 +901,7 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 			fmt.Sprintf("tcp+local://127.0.0.1:%d", dnsPort),
 			"localhost",
 		}
-		dnsObj["queryStrategy"] = "UseIP"
+		dnsObj["queryStrategy"] = "UseIPv4"
 		tpl["dns"] = dnsObj
 
 		if freedom := findFreedom(); freedom != nil {
@@ -911,10 +917,59 @@ func (s *SmartDnsService) syncXrayDns(enable bool, dnsPort int) error {
 					_ = s.settingService.saveSetting(smartDnsPrevFreedomStratKey, curStrat)
 				}
 			}
-			settingsObj["domainStrategy"] = "UseIP"
+			settingsObj["domainStrategy"] = "UseIPv4"
 			freedom["settings"] = settingsObj
 		}
+
+		// Automatically add a reversible QUIC (UDP/443) block rule so YouTube/Chrome/apps
+		// connect immediately over HTTP/2 TCP without a 1.5–3s QUIC fallback stall.
+		if routingObj, _ := tpl["routing"].(map[string]any); routingObj != nil {
+			rules, _ := routingObj["rules"].([]any)
+			hasQuicRule := false
+			for _, r := range rules {
+				rm, ok := r.(map[string]any)
+				if !ok {
+					continue
+				}
+				if tag, _ := rm["ruleTag"].(string); tag == "xui-quic-block" {
+					hasQuicRule = true
+					break
+				}
+				netStr, _ := rm["network"].(string)
+				portStr := fmt.Sprint(rm["port"])
+				if strings.EqualFold(netStr, "udp") && portStr == "443" {
+					hasQuicRule = true
+					break
+				}
+			}
+			if !hasQuicRule {
+				rules = append(rules, map[string]any{
+					"type":        "field",
+					"network":     "udp",
+					"port":        "443",
+					"outboundTag": "blocked",
+					"ruleTag":     "xui-quic-block",
+				})
+				routingObj["rules"] = rules
+				tpl["routing"] = routingObj
+			}
+		}
 	} else {
+		if routingObj, _ := tpl["routing"].(map[string]any); routingObj != nil {
+			if rules, ok := routingObj["rules"].([]any); ok {
+				kept := make([]any, 0, len(rules))
+				for _, r := range rules {
+					if rm, ok := r.(map[string]any); ok {
+						if tag, _ := rm["ruleTag"].(string); tag == "xui-quic-block" {
+							continue
+						}
+					}
+					kept = append(kept, r)
+				}
+				routingObj["rules"] = kept
+				tpl["routing"] = routingObj
+			}
+		}
 		if prev, err := s.settingService.getString(smartDnsPrevXrayDnsKey); err == nil && prev != "" {
 			var restored any
 			if json.Unmarshal([]byte(prev), &restored) == nil {
@@ -1738,7 +1793,7 @@ func (s *SmartDnsService) ExportNodeActivity(hours int) []DomainActivityEvent {
 	} else {
 		store.IngestXrayAccessLog("/tmp/xray-access.log")
 	}
-	return store.SnapshotEvents(hours, 300)
+	return store.SnapshotEvents(hours, 1000)
 }
 
 // SetNodeActivityMonitor enables or restores RAM-only Xray access logging on

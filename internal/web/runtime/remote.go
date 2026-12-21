@@ -438,8 +438,8 @@ func (r *Remote) ExportIspHealthEvents(ctx context.Context, hours, limit int) ([
 // FetchSmartDnsNodeActivity pulls RAM-only named domain/app activity events
 // from this remote node for Master aggregation.
 func (r *Remote) FetchSmartDnsNodeActivity(ctx context.Context, hours int) (json.RawMessage, error) {
-	if hours <= 0 || hours > 24 {
-		hours = 6
+	if hours <= 0 || hours > 168 {
+		hours = 24
 	}
 	env, err := r.do(ctx, http.MethodGet, fmt.Sprintf("panel/api/smart-dns/node-activity?hours=%d", hours), nil)
 	if err != nil {

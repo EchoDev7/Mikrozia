@@ -117,6 +117,7 @@ const CATEGORY_ORDER = [
   'system',
   'cloud',
   'finance',
+  'adult',
   'probe',
   'other',
 ] as const;
@@ -148,7 +149,7 @@ export default function SmartDnsActivityTab({
   const [search, setSearch] = useState('');
   const [appFilter, setAppFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [hideProbes, setHideProbes] = useState(true);
+  const [hideProbes, setHideProbes] = useState(false);
   const [pageSize, setPageSize] = useState(20);
   const [clearing, setClearing] = useState(false);
 
@@ -559,6 +560,7 @@ export default function SmartDnsActivityTab({
                 { label: '1h', value: 1 },
                 { label: '6h', value: 6 },
                 { label: '24h', value: 24 },
+                { label: '7d', value: 168 },
               ]}
             />
             <Button

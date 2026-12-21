@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	maxDomainActivityEvents = 4000
-	domainActivityMaxAge    = 24 * time.Hour
+	maxDomainActivityEvents = 25000
+	domainActivityMaxAge    = 7 * 24 * time.Hour
 	maxIPDomainCacheEntries = 4096
 	maxPTRCacheEntries      = 2048
 	ipDomainCacheTTL        = 30 * time.Minute
@@ -188,12 +188,11 @@ func (s *DomainActivityStore) resolveRawIPHost(rawIP string) (domain string, app
 
 	if hasPTR && ptrEnt.expiresAt >= now {
 		if ptrEnt.host != "" {
-			if isNoiseResolverDomain(ptrEnt.host) {
+			if isNoiseResolverDomain(ptrEnt.host) || isOpaquePTRHost(ptrEnt.host) {
 				return "", "", ""
 			}
-			cleanHost := cleanPTRHostname(ptrEnt.host)
-			a, c := ClassifyDomainApp(cleanHost)
-			return cleanHost, a, c
+			a, c := ClassifyDomainApp(ptrEnt.host)
+			return ptrEnt.host, a, c
 		}
 	} else {
 		s.triggerAsyncPTR(key)
@@ -434,11 +433,11 @@ func extractHostPortFromXrayAddr(raw string) (string, string) {
 
 // SnapshotEvents returns recent named events (for Master multi-node activity pull).
 func (s *DomainActivityStore) SnapshotEvents(hours int, limit int) []DomainActivityEvent {
-	if hours <= 0 || hours > 24 {
-		hours = 6
+	if hours <= 0 || hours > 168 {
+		hours = 24
 	}
-	if limit <= 0 || limit > 500 {
-		limit = 200
+	if limit <= 0 || limit > 1000 {
+		limit = 500
 	}
 	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
 	s.mu.RLock()
@@ -471,11 +470,11 @@ func (s *DomainActivityStore) QueryWithBlocked(enabled bool, emailFilter string,
 // per-node event counts (keyed by node name, with "" for local Master) across
 // the entire matching time/client window.
 func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string, hours int, limit int, blockedDomains map[string]bool) (*DomainActivityResponse, map[string]int) {
-	if hours <= 0 || hours > 24 {
+	if hours <= 0 || hours > 168 {
 		hours = 24
 	}
-	if limit <= 0 || limit > 200 {
-		limit = 80
+	if limit <= 0 || limit > 300 {
+		limit = 150
 	}
 	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
 	filterLow := strings.ToLower(strings.TrimSpace(emailFilter))
@@ -650,8 +649,8 @@ func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string,
 		}
 		return domains[i].Domain < domains[j].Domain
 	})
-	if len(domains) > 150 {
-		domains = domains[:150]
+	if len(domains) > 500 {
+		domains = domains[:500]
 	}
 
 	return &DomainActivityResponse{
@@ -710,7 +709,15 @@ var domainAppRules = []domainAppRule{
 	{"spotify.com", "Spotify", "music"},
 	{"scdn.co", "Spotify", "music"},
 	{"soundcloud.com", "SoundCloud", "music"},
+	{"sndcdn.com", "SoundCloud", "music"},
+	{"soundcloud.cloud", "SoundCloud", "music"},
 	{"disneyplus.com", "Disney+", "video"},
+	{"pornhub.com", "Pornhub", "adult"},
+	{"pornhub.org", "Pornhub", "adult"},
+	{"phncdn.com", "Pornhub", "adult"},
+	{"giphy.com", "GIPHY", "social"},
+	{"whoop.com", "WHOOP", "web"},
+	{"weather.com", "Weather", "web"},
 	// Social & Messaging
 	{"instagram.com", "Instagram", "social"},
 	{"cdninstagram.com", "Instagram", "social"},
@@ -724,9 +731,11 @@ var domainAppRules = []domainAppRule{
 	{"viber.com", "Viber", "messaging"},
 	{"bale.ai", "Bale", "messaging"},
 	{"ble.ir", "Bale", "messaging"},
+	{"bale.sh", "Bale", "messaging"},
 	{"eitaa.com", "Eitaa", "messaging"},
 	{"eitaa.ir", "Eitaa", "messaging"},
 	{"rubika.ir", "Rubika", "messaging"},
+	{"iranlms.ir", "Rubika / Shad", "messaging"},
 	{"signal.org", "Signal", "messaging"},
 	{"skype.com", "Skype", "messaging"},
 	{"skypeassets.com", "Skype", "messaging"},
@@ -737,6 +746,7 @@ var domainAppRules = []domainAppRule{
 	{"twitter.com", "X (Twitter)", "social"},
 	{"twimg.com", "X (Twitter)", "social"},
 	{"facebook.com", "Facebook", "social"},
+	{"facebook.net", "Facebook", "social"},
 	{"fbcdn.net", "Facebook", "social"},
 	{"fb.com", "Facebook", "social"},
 	{"messenger.com", "Facebook", "social"},
@@ -797,32 +807,102 @@ var domainAppRules = []domainAppRule{
 	{"app-measurement.com", "Ads & Trackers", "ads"},
 	{"google-analytics.com", "Ads & Trackers", "ads"},
 	{"googletagmanager.com", "Ads & Trackers", "ads"},
+	{"googleadservices.com", "Ads & Trackers", "ads"},
 	{"sentry.io", "Ads & Trackers", "ads"},
 	{"doubleclick.net", "Ads & Trackers", "ads"},
 	{"googlesyndication.com", "Ads & Trackers", "ads"},
 	{"clarity.ms", "Ads & Trackers", "ads"},
 	{"adsafeprotected.com", "Ads & Trackers", "ads"},
 	{"app-analytics-services.com", "Ads & Trackers", "ads"},
-	// Big Tech & Cloud
-	{"apple.com", "Apple", "system"},
+	{"app-ads-services.com", "Ads & Trackers", "ads"},
+	{"adswizz.com", "Ads & Trackers", "ads"},
+	{"prebid-server.com", "Ads & Trackers", "ads"},
+	{"applovin.com", "Ads & Trackers", "ads"},
+	{"applvn.com", "Ads & Trackers", "ads"},
+	{"segment.io", "Ads & Trackers", "ads"},
+	{"segment.com", "Ads & Trackers", "ads"},
+	{"statsig.com", "Ads & Trackers", "ads"},
+	{"statsigapi.net", "Ads & Trackers", "ads"},
+	{"datadome.co", "Ads & Trackers", "ads"},
+	{"moengage.com", "Ads & Trackers", "ads"},
+	{"snapkit.com", "Ads & Trackers", "ads"},
+	{"appsflyersdk.com", "Ads & Trackers", "ads"},
+	{"aditude.io", "Ads & Trackers", "ads"},
+	{"amazon-adsystem.com", "Ads & Trackers", "ads"},
+	{"scorecardresearch.com", "Ads & Trackers", "ads"},
+	{"adview.com", "Ads & Trackers", "ads"},
+	{"display.io", "Ads & Trackers", "ads"},
+	{"amplitude.com", "Ads & Trackers", "ads"},
+	{"adtng.com", "Ads & Trackers", "ads"},
+	{"trafficjunky.com", "Ads & Trackers", "ads"},
+	// Apple — specific sub-services before general apple.com
+	{"itunes.apple.com", "Apple App Store", "system"},
+	{"apps.apple.com", "Apple App Store", "system"},
+	{"mzstatic.com", "Apple App Store", "system"},
+	{"music.apple.com", "Apple Music", "music"},
+	{"maps.apple.com", "Apple Maps", "web"},
+	{"gs-loc.apple.com", "Apple Maps", "web"},
+	{"gsp-ssl.ls.apple.com", "Apple Maps", "web"},
+	{"ls.apple.com", "Apple Maps", "web"},
+	{"push.apple.com", "Apple Push (APNs)", "system"},
+	{"ocsp.apple.com", "Apple SSL / OCSP", "system"},
+	{"ocsp2.apple.com", "Apple SSL / OCSP", "system"},
+	{"certs.apple.com", "Apple SSL / OCSP", "system"},
+	{"mesu.apple.com", "Apple Updates", "system"},
+	{"gdmf.apple.com", "Apple Updates", "system"},
 	{"icloud.com", "Apple iCloud", "system"},
-	{"mzstatic.com", "Apple", "system"},
-	{"cdn-apple.com", "Apple", "system"},
-	{"aaplimg.com", "Apple", "system"},
-	{"apple-dns.net", "Apple", "system"},
+	{"icloud-content.com", "Apple iCloud", "system"},
+	{"cdn-apple.com", "Apple iCloud", "system"},
+	{"aaplimg.com", "Apple Services (iOS)", "system"},
+	{"apple-dns.net", "Apple Services (iOS)", "system"},
+	{"configuration.apple.com", "Apple Services (iOS)", "system"},
+	{"apple.com", "Apple Services (iOS)", "system"},
+	// Samsung, Xiaomi & Hardware OEMs
 	{"samsung.com", "Samsung", "system"},
-	{"samsungcloud.com", "Samsung", "system"},
-	{"samsungapps.com", "Samsung", "system"},
-	{"samsungpositioning.com", "Samsung", "system"},
-	{"samsungiotcloud.com", "Samsung", "system"},
-	{"samsungqbe.com", "Samsung", "system"},
-	{"google.com", "Google", "web"},
+	{"samsungcloud.com", "Samsung Cloud", "system"},
+	{"samsungapps.com", "Samsung Galaxy Store", "system"},
+	{"samsungpositioning.com", "Samsung Services", "system"},
+	{"samsungiotcloud.com", "Samsung SmartThings", "system"},
+	{"samsungqbe.com", "Samsung Services", "system"},
+	{"xiaomi.com", "Xiaomi", "system"},
+	{"mediatek.com", "MediaTek", "system"},
+	// Google — specific sub-services before general google.com
+	{"gemini.google.com", "Google Gemini", "ai"},
+	{"robinfrontend-pa.googleapis.com", "Google Gemini", "ai"},
+	{"generativelanguage.googleapis.com", "Google Gemini", "ai"},
+	{"play.google.com", "Google Play", "system"},
+	{"play.googleapis.com", "Google Play", "system"},
+	{"play-fe.googleapis.com", "Google Play", "system"},
+	{"maps.google.com", "Google Maps", "web"},
+	{"maps.googleapis.com", "Google Maps", "web"},
+	{"mobilemaps.googleapis.com", "Google Maps", "web"},
+	{"mail.google.com", "Gmail", "messaging"},
+	{"gmail.com", "Gmail", "messaging"},
+	{"drive.google.com", "Google Drive", "web"},
+	{"docs.google.com", "Google Docs", "web"},
+	{"translate.google.com", "Google Translate", "web"},
+	{"translate.googleapis.com", "Google Translate", "web"},
+	{"photos.google.com", "Google Photos", "web"},
+	{"mtalk.google.com", "Google Push / FCM", "system"},
+	{"fcm.googleapis.com", "Google Push / FCM", "system"},
+	{"notifications-pa.googleapis.com", "Google Push / FCM", "system"},
+	{"android.apis.google.com", "Google Push / FCM", "system"},
+	{"firebaseinstallations.googleapis.com", "Google Firebase", "system"},
+	{"firebaselogging.googleapis.com", "Google Firebase", "system"},
+	{"firebase.googleapis.com", "Google Firebase", "system"},
+	{"crashlytics.com", "Google Firebase", "system"},
+	{"accounts.google.com", "Google Account", "web"},
+	{"update.googleapis.com", "Google Chrome Update", "system"},
+	{"clientservices.googleapis.com", "Google Chrome", "system"},
+	{"clients4.google.com", "Google Chrome", "system"},
+	{"safebrowsing.googleapis.com", "Google Safe Browsing", "system"},
 	{"dns.google", "Google DNS", "web"},
-	{"googleapis.com", "Google", "web"},
-	{"gstatic.com", "Google", "web"},
-	{"googleusercontent.com", "Google", "web"},
-	{"gvt1.com", "Google", "web"},
-	{"gvt2.com", "Google", "web"},
+	{"google.com", "Google Search / Web", "web"},
+	{"googleapis.com", "Google APIs", "web"},
+	{"gstatic.com", "Google Static", "web"},
+	{"googleusercontent.com", "Google Content", "web"},
+	{"gvt1.com", "Google CDN", "web"},
+	{"gvt2.com", "Google CDN", "web"},
 	{"1e100.net", "Google", "web"},
 	{"meta.com", "Meta (IG / WA / FB)", "social"},
 	{"microsoft.com", "Microsoft", "system"},
@@ -967,12 +1047,22 @@ func isNoiseResolverDomain(domain string) bool {
 	return strings.HasSuffix(d, ".in-addr.arpa") || strings.HasSuffix(d, ".ip6.arpa")
 }
 
-func cleanPTRHostname(host string) string {
+func isOpaquePTRHost(host string) bool {
 	d := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	if strings.HasSuffix(d, ".1e100.net") {
-		return "google.com"
+	for _, suf := range []string{
+		".1e100.net",
+		".cloudfront.net",
+		".akamaitechnologies.com",
+		".akamaiedge.net",
+		".fastly.net",
+		".cdn77.com",
+		".reflected.net",
+	} {
+		if strings.HasSuffix(d, suf) {
+			return true
+		}
 	}
-	return d
+	return false
 }
 
 func isPrivateOrSpecialIP(ip net.IP) bool {
