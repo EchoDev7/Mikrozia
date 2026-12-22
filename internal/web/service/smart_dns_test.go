@@ -55,17 +55,18 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 		t.Fatalf("learned Cloudflare IP for X = (%q, %q), want (x.com, X (Twitter))", d, a)
 	}
 
+	today := time.Now().Format("2006/01/02")
 	tmpLog := filepath.Join(t.TempDir(), "xray-access.log")
 	logContent := strings.Join([]string{
-		"2026/12/21 00:10:01 from tcp:5.115.10.20:51234 accepted tcp:www.youtube.com:443 [in-443 -> direct] email: Majid",
-		"2026/12/21 00:10:03 from udp:5.115.10.20:51238 accepted //api.spotify.com:443 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:04 from tcp:5.115.10.20:51239 accepted tcp:149.154.167.91:443 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:04 from tcp:5.115.10.20:51240 accepted tcp:157.240.241.61:443 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:04 from tcp:5.115.10.20:51241 accepted tcp:1.1.1.1:853 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:04 from udp:5.115.10.20:51242 accepted udp:1.1.1.1:53 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:04 from tcp:5.115.10.20:51243 accepted tcp:one.one.one.one:443 [in-443-udp -> direct] email: Majid",
-		"2026/12/21 00:10:05 from tcp:5.115.10.21:51235 accepted tcp:instagram.com:443 [in-443 -> direct] email: Baba",
-		"2026/12/21 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:192.168.1.1:443 [in-443 -> direct] email: Majid",
+		today + " 00:10:01 from tcp:5.115.10.20:51234 accepted tcp:www.youtube.com:443 [in-443 -> direct] email: Majid",
+		today + " 00:10:03 from udp:5.115.10.20:51238 accepted //api.spotify.com:443 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from tcp:5.115.10.20:51239 accepted tcp:149.154.167.91:443 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from tcp:5.115.10.20:51240 accepted tcp:157.240.241.61:443 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from tcp:5.115.10.20:51241 accepted tcp:1.1.1.1:853 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from udp:5.115.10.20:51242 accepted udp:1.1.1.1:53 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from tcp:5.115.10.20:51243 accepted tcp:one.one.one.one:443 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:05 from tcp:5.115.10.21:51235 accepted tcp:instagram.com:443 [in-443 -> direct] email: Baba",
+		today + " 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:192.168.1.1:443 [in-443 -> direct] email: Majid",
 	}, "\n") + "\n"
 	if err := os.WriteFile(tmpLog, []byte(logContent), 0o600); err != nil {
 		t.Fatalf("write mock xray access log: %v", err)
@@ -235,5 +236,14 @@ func TestDomainActivityStore_RemoteNodeNoDuplicateOnRepeatedPull(t *testing.T) {
 	}
 	if nodeCounts["se-stockholm-1"] != 3 {
 		t.Fatalf("expected se-stockholm-1 nodeCount=3, got %d", nodeCounts["se-stockholm-1"])
+	}
+	// Verify chronological descending sort in recent[] even when mixed with newer/older local events.
+	store.Record("Majid", "46.164.104.240", "x.com", "vpn", false, now-25)
+	store.Record("Majid", "46.164.104.240", "github.com", "vpn", false, now-5)
+	res2, _ := store.QueryWithDetails(true, "Majid", 24, 100, nil)
+	for i := 1; i < len(res2.Recent); i++ {
+		if res2.Recent[i-1].Timestamp < res2.Recent[i].Timestamp {
+			t.Fatalf("recent[] not sorted descending at index %d: %d < %d", i, res2.Recent[i-1].Timestamp, res2.Recent[i].Timestamp)
+		}
 	}
 }

@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.11.9-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.11.10-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.11.9-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.9-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.11.10-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.10-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
 - **Last reconciled date:** `2026-12-21`
-- **Active workstream:** Released **`v3.11.9-mikrozia`** — **ISP Health (`سلامت اپراتورها`) Live Audit Polish (7 Fixes)**: added `client_hwids` fallback for matrix `appsByISP` (restoring `V2Box` on TCI/Rightel), filtered datacenter-only provinces out of the `All Provinces` dropdown when `Hide Datacenter / VPS` is enabled, raised `MostStable` client-app sample floor to `>= 30`, refined `udp_whitelist_block` critical alerts (requiring `>= 2` failing UDP inbounds or a single genuinely blocked UDP inbound with `>= 50%` unreplied) + added `detectedAt` alert timestamps, fixed Cell Detail RTL header arrow & `port/proto` BiDi + localized Persian provinces + added `Timestamp` columns to Cell Detail & User Lookup event tables, labeled `AmneziaWG` security as `NOISE/AWG` instead of `NONE` in Smart Blueprints, and updated ISP Profiles modal badge to `enabled / total` with `aria-label` on Edit.
+- **Active workstream:** Released **`v3.11.10-mikrozia`** — **Smart DNS Remote-Node `LearnIPDomain`, Continuous 24h/7d Background Collector & Chronological Live Timeline**: wired `ingestLocalActivity` (Smart DNS `/querylog` `LearnIPDomain` + Xray access log) into remote-node `ExportNodeActivity` so remote nodes (`se-stockholm-1`) resolve raw-IP/Cloudflare flows to exact domains instead of PTR fallbacks, added a lightweight 30s background activity collector loop (zero work when `ActivityMonitorEnabled` is OFF) for continuous 24h/7d retention even when no browser is open, strictly sorted `recent[]` descending by `timestamp` for Tab 3 Live Timeline, scaled DNS engine `size_memory` to `25000` when `queryLogHours >= 168` (`7d`), and made `TestDomainActivityStore_ClassifyIngestAndQuery` date-independent.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

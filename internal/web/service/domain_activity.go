@@ -527,7 +527,7 @@ func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string,
 	}
 	byApp := make(map[string]*appAcc)
 	byDom := make(map[string]*domAcc)
-	recent := make([]DomainActivityEvent, 0, limit)
+	matchedRecent := make([]DomainActivityEvent, 0, min(len(snapshot), limit*2))
 	total := 0
 
 	for i := len(snapshot) - 1; i >= 0; i-- {
@@ -548,9 +548,7 @@ func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string,
 		}
 		nodeCounts[ev.Node]++
 		total++
-		if len(recent) < limit {
-			recent = append(recent, ev)
-		}
+		matchedRecent = append(matchedRecent, ev)
 
 		who := ev.ClientEmail
 		if who == "" {
@@ -674,6 +672,19 @@ func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string,
 		domains = domains[:500]
 	}
 
+	sort.Slice(matchedRecent, func(i, j int) bool {
+		if matchedRecent[i].Timestamp != matchedRecent[j].Timestamp {
+			return matchedRecent[i].Timestamp > matchedRecent[j].Timestamp
+		}
+		if matchedRecent[i].Domain != matchedRecent[j].Domain {
+			return matchedRecent[i].Domain < matchedRecent[j].Domain
+		}
+		return matchedRecent[i].ClientEmail < matchedRecent[j].ClientEmail
+	})
+	if len(matchedRecent) > limit {
+		matchedRecent = matchedRecent[:limit]
+	}
+
 	return &DomainActivityResponse{
 		Enabled:     enabled,
 		Hours:       hours,
@@ -681,7 +692,7 @@ func (s *DomainActivityStore) QueryWithDetails(enabled bool, emailFilter string,
 		Clients:     clients,
 		Apps:        apps,
 		Domains:     domains,
-		Recent:      recent,
+		Recent:      matchedRecent,
 	}, nodeCounts
 }
 

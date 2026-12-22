@@ -200,14 +200,15 @@ type SmartDnsBlocklistPreset struct {
 // SmartDnsService supervises the bundled white-labeled DNS engine process
 // (loopback-only control API on 127.0.0.1) and bridges Mikrozia's native API.
 type SmartDnsService struct {
-	mu             sync.Mutex
-	cmd            *exec.Cmd
-	running        bool
-	ctrlPort       int
-	ctrlPassword   string
-	lastError      string
-	httpClient     *http.Client
-	settingService SettingService
+	mu               sync.Mutex
+	cmd              *exec.Cmd
+	running          bool
+	ctrlPort         int
+	ctrlPassword     string
+	lastError        string
+	httpClient       *http.Client
+	settingService   SettingService
+	activityLoopOnce sync.Once
 }
 
 var (
@@ -457,6 +458,9 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 		}
 		go s.syncRemoteNodesActivityMonitor(in.ActivityMonitorEnabled)
 	}
+	if in.ActivityMonitorEnabled {
+		s.ensureActivityCollectorLoop()
+	}
 	return in, nil
 }
 
@@ -512,6 +516,7 @@ func (s *SmartDnsService) StartIfEnabled() {
 		if err := s.syncXrayAccessLog(true); err != nil {
 			logger.Warning("[SmartDNS] startup syncXrayAccessLog failed:", err)
 		}
+		s.ensureActivityCollectorLoop()
 	}
 	if !st.Enabled {
 		return
@@ -568,9 +573,19 @@ func (s *SmartDnsService) Start() error {
 			return err
 		}
 	} else if rawCfg, rErr := os.ReadFile(cfgPath); rErr == nil {
-		// Upgrade legacy 1000-entry RAM querylog buffer to 10000 entries for full 24h/7d visibility.
-		if strings.Contains(string(rawCfg), "size_memory: 1000\n") {
-			patched := strings.Replace(string(rawCfg), "size_memory: 1000\n", "size_memory: 10000\n", 1)
+		// Upgrade legacy 1000-entry RAM querylog buffer to 10000 (24h) or 25000 (7d) entries.
+		wantMem := "size_memory: 10000\n"
+		if st.QueryLogHours >= 168 {
+			wantMem = "size_memory: 25000\n"
+		}
+		sCfg := string(rawCfg)
+		patched := sCfg
+		if strings.Contains(patched, "size_memory: 1000\n") {
+			patched = strings.Replace(patched, "size_memory: 1000\n", wantMem, 1)
+		} else if st.QueryLogHours >= 168 && strings.Contains(patched, "size_memory: 10000\n") {
+			patched = strings.Replace(patched, "size_memory: 10000\n", wantMem, 1)
+		}
+		if patched != sCfg {
 			_ = os.WriteFile(cfgPath, []byte(patched), 0o600)
 		}
 	}
@@ -1657,22 +1672,34 @@ func (s *SmartDnsService) ClearQueryLog(ctx context.Context) error {
 	return err
 }
 
-// GetClientActivity returns per-client visited sites and normalized apps from
-// the RAM-only ring buffer (ingesting fresh Xray access log lines if enabled).
-// Loopback (127.0.0.1 / ::1) DNS queries from Xray itself are NEVER recorded as
-// anonymous "127.0.0.1" rows; instead their blocked status enriches real named
-// client events, and only non-loopback LAN/Smart-DNS clients are recorded directly.
-func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, hours int) *DomainActivityResponse {
-	st := s.GetSettings()
-	store := DefaultDomainActivityStore()
-	blockedDomains := make(map[string]bool)
-	if st.ActivityMonitorEnabled {
-		// Map AmneziaWG peer tunnel IPs (AllowedIPs) -> username so WireGuard/AWG
-		// clients querying Smart DNS are attributed by name instead of raw IP.
-		awgIPToEmail := amneziawgPeerIPMap()
-		// Step 1: Inspect Smart DNS querylog FIRST so Layer-1 IP -> Domain
-		// answer mappings are populated before ingesting raw-IP Xray log lines.
-		if s.IsRunning() {
+// ensureActivityCollectorLoop runs a lightweight 30s background ingestion tick
+// so both Master and remote nodes continuously capture Smart DNS LearnIPDomain
+// answers + Xray access log entries for the full 24h/7d retention window even
+// when no admin browser is open. Does zero work when ActivityMonitorEnabled is OFF.
+func (s *SmartDnsService) ensureActivityCollectorLoop() {
+	s.activityLoopOnce.Do(func() {
+		go func() {
+			ticker := time.NewTicker(30 * time.Second)
+			defer ticker.Stop()
+			for range ticker.C {
+				st := s.GetSettings()
+				if !st.ActivityMonitorEnabled {
+					continue
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+				s.ingestLocalActivity(ctx, DefaultDomainActivityStore(), nil)
+				cancel()
+			}
+		}()
+	})
+}
+
+// ingestLocalActivity seeds Layer-1 IP->Domain mappings from this node's own
+// Smart DNS /querylog FIRST, then incrementally ingests local Xray access logs.
+func (s *SmartDnsService) ingestLocalActivity(ctx context.Context, store *DomainActivityStore, blockedDomains map[string]bool) {
+	awgIPToEmail := amneziawgPeerIPMap()
+	if s.IsRunning() {
+		if blockedDomains != nil {
 			if raw, err := s.controlRequest(ctx, http.MethodGet, "/stats", nil); err == nil {
 				var stRes struct {
 					TopBlockedDomains []map[string]int `json:"top_blocked_domains"`
@@ -1687,54 +1714,68 @@ func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, h
 					}
 				}
 			}
-			if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=1000", nil); err == nil {
-				var ql struct {
-					Data []struct {
-						Time     string `json:"time"`
-						Client   string `json:"client"`
-						Reason   string `json:"reason"`
-						Question struct {
-							Name string `json:"name"`
-						} `json:"question"`
-						Answer []struct {
-							Type  string `json:"type"`
-							Value string `json:"value"`
-						} `json:"answer"`
-					} `json:"data"`
-				}
-				if json.Unmarshal(raw, &ql) == nil {
-					for _, item := range ql.Data {
-						for _, ans := range item.Answer {
-							if ans.Type == "A" || ans.Type == "AAAA" {
-								store.LearnIPDomain(ans.Value, item.Question.Name)
-							}
+		}
+		if raw, err := s.controlRequest(ctx, http.MethodGet, "/querylog?limit=1000", nil); err == nil {
+			var ql struct {
+				Data []struct {
+					Time     string `json:"time"`
+					Client   string `json:"client"`
+					Reason   string `json:"reason"`
+					Question struct {
+						Name string `json:"name"`
+					} `json:"question"`
+					Answer []struct {
+						Type  string `json:"type"`
+						Value string `json:"value"`
+					} `json:"answer"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(raw, &ql) == nil {
+				for _, item := range ql.Data {
+					for _, ans := range item.Answer {
+						if ans.Type == "A" || ans.Type == "AAAA" {
+							store.LearnIPDomain(ans.Value, item.Question.Name)
 						}
-						blocked := strings.HasPrefix(item.Reason, "Filtered")
-						normDom := normalizeActivityDomain(item.Question.Name)
-						if blocked && normDom != "" {
-							blockedDomains[normDom] = true
-						}
-						ip := strings.TrimSpace(item.Client)
-						if ip == "" || ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
-							continue
-						}
-						ts := time.Now().Unix()
-						if parsed, pErr := time.Parse(time.RFC3339Nano, item.Time); pErr == nil {
-							ts = parsed.Unix()
-						}
-						mappedEmail := awgIPToEmail[ip]
-						store.Record(mappedEmail, ip, item.Question.Name, "dns", blocked, ts)
 					}
+					blocked := strings.HasPrefix(item.Reason, "Filtered")
+					normDom := normalizeActivityDomain(item.Question.Name)
+					if blocked && normDom != "" && blockedDomains != nil {
+						blockedDomains[normDom] = true
+					}
+					ip := strings.TrimSpace(item.Client)
+					if ip == "" || ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
+						continue
+					}
+					ts := time.Now().Unix()
+					if parsed, pErr := time.Parse(time.RFC3339Nano, item.Time); pErr == nil {
+						ts = parsed.Unix()
+					}
+					mappedEmail := awgIPToEmail[ip]
+					store.Record(mappedEmail, ip, item.Question.Name, "dns", blocked, ts)
 				}
 			}
 		}
-		// Step 2: Ingest local Xray access log (now enriched with Layer 1/2/3 IP resolution).
-		if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
-			store.IngestXrayAccessLog(logPath)
-		} else {
-			store.IngestXrayAccessLog("/tmp/xray-access.log")
-		}
-		// Step 3: Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
+	}
+	if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
+		store.IngestXrayAccessLog(logPath)
+	} else {
+		store.IngestXrayAccessLog("/tmp/xray-access.log")
+	}
+}
+
+// GetClientActivity returns per-client visited sites and normalized apps from
+// the RAM-only ring buffer (ingesting fresh Xray access log lines if enabled).
+// Loopback (127.0.0.1 / ::1) DNS queries from Xray itself are NEVER recorded as
+// anonymous "127.0.0.1" rows; instead their blocked status enriches real named
+// client events, and only non-loopback LAN/Smart-DNS clients are recorded directly.
+func (s *SmartDnsService) GetClientActivity(ctx context.Context, email string, hours int) *DomainActivityResponse {
+	st := s.GetSettings()
+	store := DefaultDomainActivityStore()
+	blockedDomains := make(map[string]bool)
+	if st.ActivityMonitorEnabled {
+		s.ensureActivityCollectorLoop()
+		s.ingestLocalActivity(ctx, store, blockedDomains)
+		// Pull RAM-only named client activity from online remote nodes (e.g. Sweden node).
 		remoteNodes := s.pullRemoteNodeActivity(ctx, store, hours)
 		resp, nodeCounts := store.QueryWithDetails(st.ActivityMonitorEnabled, email, hours, 100, blockedDomains)
 		if resp != nil {
@@ -1785,14 +1826,12 @@ func amneziawgPeerIPMap() map[string]string {
 }
 
 // ExportNodeActivity returns local named domain activity events for Master
-// multi-node aggregation (called via node-sync scope).
-func (s *SmartDnsService) ExportNodeActivity(hours int) []DomainActivityEvent {
+// multi-node aggregation (called via node-sync scope), seeding LearnIPDomain
+// from this node's Smart DNS querylog first so raw-IP flows resolve accurately.
+func (s *SmartDnsService) ExportNodeActivity(ctx context.Context, hours int) []DomainActivityEvent {
 	store := DefaultDomainActivityStore()
-	if logPath, err := xray.GetAccessLogPath(); err == nil && strings.TrimSpace(logPath) != "" && logPath != "none" {
-		store.IngestXrayAccessLog(logPath)
-	} else {
-		store.IngestXrayAccessLog("/tmp/xray-access.log")
-	}
+	s.ensureActivityCollectorLoop()
+	s.ingestLocalActivity(ctx, store, nil)
 	return store.SnapshotEvents(hours, 1000)
 }
 

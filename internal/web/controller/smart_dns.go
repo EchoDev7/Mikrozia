@@ -432,7 +432,7 @@ func (a *SmartDnsController) clearActivity(c *gin.Context) {
 
 func (a *SmartDnsController) exportNodeActivity(c *gin.Context) {
 	hours, _ := strconv.Atoi(c.DefaultQuery("hours", "6"))
-	jsonObj(c, a.svc.ExportNodeActivity(hours), nil)
+	jsonObj(c, a.svc.ExportNodeActivity(c.Request.Context(), hours), nil)
 }
 
 func (a *SmartDnsController) syncNodeActivity(c *gin.Context) {
