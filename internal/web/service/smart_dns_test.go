@@ -99,7 +99,7 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 	// Verify Steam domains are present in the PC Gaming Launchers preset.
 	foundSteam := false
 	for _, p := range GetSmartDnsPresets() {
-		if p.ID == "gaming" {
+		if p.ID == "steam" {
 			for _, d := range p.Domains {
 				if d == "*.steampowered.com" {
 					foundSteam = true
@@ -109,7 +109,7 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 		}
 	}
 	if !foundSteam {
-		t.Fatalf("expected *.steampowered.com in gaming Smart DNS preset")
+		t.Fatalf("expected *.steampowered.com in steam Smart DNS preset")
 	}
 }
 

@@ -54,6 +54,9 @@ import SmartDnsEncryptionCard from './SmartDnsEncryptionCard';
 import SmartDnsLanClientsCard from './SmartDnsLanClientsCard';
 import SmartDnsProtectionSection from './SmartDnsProtectionSection';
 import SmartDnsQueryLogTab from './SmartDnsQueryLogTab';
+import SmartDnsDeviceGuidesCard from './SmartDnsDeviceGuidesCard';
+import SmartDnsDynamicAuthCard from './SmartDnsDynamicAuthCard';
+import SmartDnsSniProxyCard, { type SniProxyStatus } from './SmartDnsSniProxyCard';
 
 const { Text } = Typography;
 
@@ -92,6 +95,12 @@ interface SmartDnsSettings {
   activityMonitorEnabled: boolean;
   queryLogHours: number;
   statsDays: number;
+  sniProxyEnabled?: boolean;
+  sniProxyMode?: 'auto' | 'direct' | 'shared_443';
+  sniProxyHttpPort?: number;
+  sniProxyHttpsPort?: number;
+  sniProxyFallbackAddr?: string;
+  sniProxyPublicIp?: string;
 }
 
 interface SmartDnsStats {
@@ -126,6 +135,7 @@ interface SmartDnsStatus {
   bindXrayDns: boolean;
   lastError?: string;
   stats?: SmartDnsStats;
+  sniProxy?: SniProxyStatus;
   settings: SmartDnsSettings;
 }
 
@@ -443,6 +453,22 @@ export default function SmartDnsPage() {
     },
     onSuccess: (added) => {
       messageApi.success(t('pages.smartDns.presetApplied', { count: added }));
+      invalidateAll();
+    },
+    onError: (err: Error) => messageApi.error(err.message),
+  });
+
+  const removePresetMut = useMutation({
+    mutationFn: async (presetId: string) => {
+      const res = await postJson<{ removed: number }>(
+        '/panel/api/smart-dns/rewrites/preset/remove',
+        { presetId },
+      );
+      if (!res.success) throw new Error(res.msg || 'Failed');
+      return res.obj?.removed ?? 0;
+    },
+    onSuccess: (removed) => {
+      messageApi.success(t('pages.smartDns.presetRemoved', { count: removed }));
       invalidateAll();
     },
     onError: (err: Error) => messageApi.error(err.message),
@@ -1634,6 +1660,38 @@ export default function SmartDnsPage() {
                           </Col>
                         </Row>
 
+                        {effectiveSettings && (
+                          <SmartDnsSniProxyCard
+                            smartDnsRunning={status?.running ?? false}
+                            containerIp={status?.containerIp}
+                            dnsPort={effectiveSettings.dnsPort || 5353}
+                            settings={{
+                              sniProxyEnabled: effectiveSettings.sniProxyEnabled ?? false,
+                              sniProxyMode: effectiveSettings.sniProxyMode ?? 'auto',
+                              sniProxyHttpPort: effectiveSettings.sniProxyHttpPort ?? 80,
+                              sniProxyHttpsPort: effectiveSettings.sniProxyHttpsPort ?? 443,
+                              sniProxyFallbackAddr: effectiveSettings.sniProxyFallbackAddr ?? '',
+                              sniProxyPublicIp: effectiveSettings.sniProxyPublicIp ?? '',
+                            }}
+                            sniProxy={status?.sniProxy}
+                            saving={saveSettingsMut.isPending}
+                            onSave={(patch) =>
+                              saveSettingsMut.mutate({
+                                ...effectiveSettings,
+                                ...patch,
+                              })
+                            }
+                          />
+                        )}
+
+                        <SmartDnsDynamicAuthCard enabled={status?.enabled ?? false} />
+
+                        <SmartDnsDeviceGuidesCard
+                          dnsIp={
+                            effectiveSettings?.sniProxyPublicIp?.trim() || presetTargetIp.trim()
+                          }
+                        />
+
                         <Card
                           size="small"
                           title={t('pages.smartDns.rewritesTitle')}
@@ -1694,6 +1752,7 @@ export default function SmartDnsPage() {
                                   >
                                     <Button
                                       size="small"
+                                      type={applied ? 'default' : 'dashed'}
                                       icon={
                                         applied ? (
                                           <CheckCircleOutlined
@@ -1702,17 +1761,27 @@ export default function SmartDnsPage() {
                                           />
                                         ) : undefined
                                       }
-                                      disabled={!status?.running || !presetTargetIp.trim()}
-                                      loading={applyPresetMut.isPending}
-                                      onClick={() =>
-                                        applyPresetMut.mutate({
-                                          presetId: p.id,
-                                          targetIp: presetTargetIp.trim(),
-                                        })
+                                      disabled={
+                                        !status?.running || (!applied && !presetTargetIp.trim())
                                       }
+                                      loading={
+                                        applyPresetMut.isPending || removePresetMut.isPending
+                                      }
+                                      onClick={() => {
+                                        if (applied) {
+                                          removePresetMut.mutate(p.id);
+                                        } else {
+                                          applyPresetMut.mutate({
+                                            presetId: p.id,
+                                            targetIp: presetTargetIp.trim(),
+                                          });
+                                        }
+                                      }}
                                     >
                                       {isFa ? p.nameFa : p.nameEn}
-                                      {applied ? ` (${t('pages.smartDns.addedBadge')})` : ''}
+                                      {applied
+                                        ? ` (${t('pages.smartDns.addedBadge')})`
+                                        : ` (${p.domains.length})`}
                                     </Button>
                                   </Tooltip>
                                 );

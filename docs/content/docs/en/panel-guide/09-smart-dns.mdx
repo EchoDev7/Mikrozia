@@ -38,3 +38,15 @@ description: Complete guide to Mikrozia Smart DNS — 24h charts, Live Query Log
 - **Anti-DDoS `Allowed Clients` Allowlist:** Enforced by default (`127.0.0.1`, `::1`, RFC 1918 private LAN ranges) so your MikroTik CHR/router can never be abused as an Open DNS Resolver.
 - **MikroTik LAN Clients (Persistent Devices):** Assign friendly names (e.g. Living Room TV, PS5) and custom per-device filtering/parental policies to LAN IPs or MACs.
 - **Deterministic Engine Updates:** The underlying DNS engine binary is pinned by version (`DNS_ENGINE_VERSION`) and SHA-256 checksums (`DNS_ENGINE_SOURCES`) at Docker build time and runs with `--no-check-update`.
+
+## Gaming & Smart DNS SNI Proxy (Ports 80 / 443)
+
+When using DNS Rewrites for gaming consoles (PS5, Xbox, Nintendo Switch), Smart TVs, or regional streaming without installing a VPN app, enable the built-in **SNI Proxy** inside **Smart DNS → Filtering & Rewrites**:
+
+- **Dual-Mode Port 443 (`Auto`):**
+  - **Direct mode (`:443` / `:80`):** Automatically used when no local TCP/443 inbound exists (UDP/443 protocols such as Hysteria2 continue running alongside without conflict).
+  - **Shared 443 Demux (`:4443` → `127.0.0.1:443`):** Automatically used when a local TCP/443 inbound (such as VLESS-REALITY) exists — rewritten domains from allowed clients are relayed transparently to their upstream without TLS decryption, while all other TLS handshakes pass untouched to the local inbound.
+- **Zero Open-Proxy Abuse & SSRF Guard:** Only connections matching **both** `AllowedClients` and an active DNS Rewrite domain are proxied, using external DNS upstreams so the proxy never loops back to private or self IPs.
+- **Live Domain Tester & RouterOS NAT Snippet:** Test any domain for rewrite match + live upstream TCP/443 latency and copy the exact operator-owned RouterOS NAT snippet for Console `UDP/53` and SNI Proxy `80/443`.
+- **Dynamic Client IP Authorization (Magic Links & DDNS):** Create 1-click `Activate My IP` Magic Links (`/dns-auth/<token>`) for dynamic residential/mobile ISPs or attach DDNS hostnames (e.g. MikroTik Cloud `*.sn.mynetname.net`, refreshed every 5 minutes) — automatically syncing both DNS `UDP/53` and SNI Proxy `80/443` allowlists and revoking rotated-out IPs immediately.
+- **Curated Service Packs & Device Setup Guides:** Toggle 11 categorized packs ON or OFF in 1 click (PS4/PS5, Xbox/Minecraft, Nintendo Switch, Steam, Epic/EA/Riot/Anti-Cheat, Activision/Demonware/Battle.net/Rockstar/Ubisoft/2K, Mobile & Global Online Gaming, Discord, AI Assistants, Developer/Cloud, Smart TV/Streaming) and follow the built-in copyable setup guides for PS5, Xbox, Switch, Windows/macOS, Smart TV, and Home MikroTik routers.

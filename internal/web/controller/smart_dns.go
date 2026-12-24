@@ -1,9 +1,12 @@
 package controller
 
 import (
+	"html"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/echodev7/mikrozia/v3/internal/web/service"
 
@@ -63,6 +66,18 @@ func (a *SmartDnsController) initRouter(g *gin.RouterGroup) {
 	g.POST("/rewrites/update", a.updateRewrite)
 	g.POST("/rewrites/delete", a.deleteRewrite)
 	g.POST("/rewrites/preset", a.applyPreset)
+	g.POST("/rewrites/preset/remove", a.removePreset)
+
+	g.GET("/sni-proxy/status", a.getSniProxyStatus)
+	g.POST("/sni-proxy/test", a.testSniProxyDomain)
+
+	g.GET("/dynamic-auth", a.getDynamicAuth)
+	g.POST("/dynamic-auth/tokens", a.createAuthToken)
+	g.POST("/dynamic-auth/tokens/toggle", a.toggleAuthToken)
+	g.POST("/dynamic-auth/tokens/delete", a.deleteAuthToken)
+	g.POST("/dynamic-auth/ddns", a.addDdnsEntry)
+	g.POST("/dynamic-auth/ddns/delete", a.deleteDdnsEntry)
+	g.POST("/dynamic-auth/ddns/refresh", a.refreshDdnsEntries)
 
 	g.GET("/tls", a.getTls)
 	g.POST("/tls", a.configureTls)
@@ -407,6 +422,18 @@ func (a *SmartDnsController) applyPreset(c *gin.Context) {
 	jsonObj(c, map[string]any{"added": added}, err)
 }
 
+func (a *SmartDnsController) removePreset(c *gin.Context) {
+	var req struct {
+		PresetID string `json:"presetId"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.PresetID) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "presetId is required")
+		return
+	}
+	removed, err := a.svc.RemovePreset(c.Request.Context(), req.PresetID)
+	jsonObj(c, map[string]any{"removed": removed}, err)
+}
+
 func (a *SmartDnsController) getQueryLog(c *gin.Context) {
 	search := c.Query("search")
 	status := c.Query("status")
@@ -444,4 +471,130 @@ func (a *SmartDnsController) syncNodeActivity(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, "Node activity monitor synced", a.svc.SetNodeActivityMonitor(req.Enabled))
+}
+
+func (a *SmartDnsController) getSniProxyStatus(c *gin.Context) {
+	jsonObj(c, a.svc.GetSniProxyStatus(), nil)
+}
+
+func (a *SmartDnsController) testSniProxyDomain(c *gin.Context) {
+	var req struct {
+		Domain string `json:"domain"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.Domain) == "" {
+		pureJsonMsg(c, http.StatusBadRequest, false, "domain is required")
+		return
+	}
+	jsonObj(c, a.svc.TestSniProxyDomain(c.Request.Context(), req.Domain), nil)
+}
+
+func (a *SmartDnsController) getDynamicAuth(c *gin.Context) {
+	jsonObj(c, a.svc.GetDynamicAuth(), nil)
+}
+
+func (a *SmartDnsController) createAuthToken(c *gin.Context) {
+	var req struct {
+		Label      string `json:"label"`
+		ExpireDays int    `json:"expireDays"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	tok, err := a.svc.CreateAuthToken(req.Label, req.ExpireDays)
+	jsonObj(c, tok, err)
+}
+
+func (a *SmartDnsController) toggleAuthToken(c *gin.Context) {
+	var req struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "Auth token updated", a.svc.ToggleAuthToken(c.Request.Context(), req.ID, req.Enabled))
+}
+
+func (a *SmartDnsController) deleteAuthToken(c *gin.Context) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "Auth token deleted", a.svc.DeleteAuthToken(c.Request.Context(), req.ID))
+}
+
+func (a *SmartDnsController) addDdnsEntry(c *gin.Context) {
+	var req struct {
+		Label    string `json:"label"`
+		Hostname string `json:"hostname"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	entry, err := a.svc.AddDdnsEntry(c.Request.Context(), req.Label, req.Hostname)
+	jsonObj(c, entry, err)
+}
+
+func (a *SmartDnsController) deleteDdnsEntry(c *gin.Context) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		pureJsonMsg(c, http.StatusBadRequest, false, err.Error())
+		return
+	}
+	jsonMsg(c, "DDNS entry deleted", a.svc.DeleteDdnsEntry(c.Request.Context(), req.ID))
+}
+
+func (a *SmartDnsController) refreshDdnsEntries(c *gin.Context) {
+	changed, err := a.svc.RefreshAllDdns(c.Request.Context())
+	jsonObj(c, map[string]int{"changed": changed}, err)
+}
+
+// ServeSmartDnsMagicActivate handles the public, unauthenticated 1-click "Activate My IP"
+// Magic Link (GET/POST <basePath>/dns-auth/:token). Invalid or disabled tokens return 404.
+func ServeSmartDnsMagicActivate(c *gin.Context) {
+	token := strings.TrimSpace(c.Param("token"))
+	clientIP := strings.TrimSpace(c.ClientIP())
+	res, err := service.DefaultSmartDnsService().ActivateMagicToken(c.Request.Context(), token, clientIP)
+	if err != nil {
+		if strings.Contains(c.GetHeader("Accept"), "application/json") || c.Request.Method == http.MethodPost {
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "msg": "Invalid or expired activation link"})
+			return
+		}
+		c.Data(http.StatusNotFound, "text/html; charset=utf-8", []byte(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart DNS Activation</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:28px;max-width:420px;width:100%;text-align:center}h1{font-size:20px;margin:0 0 8px;color:#f87171}p{color:#94a3b8;font-size:14px;margin:0}</style></head><body><div class="card"><h1>Link Invalid or Expired</h1><p>This Smart DNS activation link is no longer valid. Please ask your administrator for a new link.</p></div></body></html>`))
+		return
+	}
+
+	if strings.Contains(c.GetHeader("Accept"), "application/json") || c.Request.Method == http.MethodPost {
+		c.JSON(http.StatusOK, gin.H{"success": true, "obj": res})
+		return
+	}
+
+	dnsHint := strings.TrimSpace(res.DnsServerHint)
+	if dnsHint == "" {
+		hostOnly := strings.Split(c.Request.Host, ":")[0]
+		if ip := net.ParseIP(hostOnly); ip != nil {
+			dnsHint = ip.String()
+		} else if ips, lErr := net.LookupIP(hostOnly); lErr == nil {
+			for _, ip := range ips {
+				if v4 := ip.To4(); v4 != nil {
+					dnsHint = v4.String()
+					break
+				}
+			}
+		}
+		if dnsHint == "" {
+			dnsHint = hostOnly
+		}
+	}
+	ts := time.Unix(res.ActivatedAt, 0).UTC().Format("2006-01-02 15:04:05 UTC")
+	page := `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smart DNS Activated</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:28px;max-width:440px;width:100%;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,.35)}.badge{display:inline-block;background:#064e3b;color:#34d399;padding:6px 14px;border-radius:999px;font-weight:700;font-size:13px;margin-bottom:14px}h1{font-size:20px;margin:0 0 8px}p{color:#94a3b8;font-size:13px;margin:0 0 18px}.box{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:12px;text-align:left;direction:ltr}.row{display:flex;justify-content:space-between;font-size:13px;padding:4px 0}.k{color:#94a3b8}.v{font-family:ui-monospace,monospace;color:#38bdf8;font-weight:600}.sub{font-size:12px;color:#64748b;margin-top:8px}</style></head><body><div class="card"><div class="badge">✓ IP Activated / فعال شد</div><h1>` + html.EscapeString(res.Label) + `</h1><p>آی‌پی اینترنت شما با موفقیت برای DNS گیمینگ و ضدتحریم فعال شد.<br>Your network IP is now authorized for Smart DNS &amp; Gaming Consoles.</p><div class="box"><div class="row"><span class="k">Authorized IP</span><span class="v">` + html.EscapeString(res.ActivatedIP) + `</span></div><div class="row"><span class="k">Primary DNS</span><span class="v">` + html.EscapeString(dnsHint) + `</span></div><div class="row"><span class="k">Updated</span><span class="v">` + html.EscapeString(ts) + `</span></div></div><div class="sub">PS5 / Xbox / Smart TV: Set Primary DNS to ` + html.EscapeString(dnsHint) + `</div></div></body></html>`
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(page))
 }

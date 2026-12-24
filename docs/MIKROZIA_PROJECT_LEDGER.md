@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.11.11-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.12.0-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.11.11-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.11.11-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.12.0-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.12.0-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
 - **Last reconciled date:** `2026-12-24`
-- **Active workstream:** Released **`v3.11.11-mikrozia`** — **Smart DNS Activity Accuracy Fix (Exclude QUIC `UDP/443 -> blocked` Speed-Optimization Drops)**: updated `IngestXrayAccessLog` in `internal/web/service/domain_activity.go` to skip Xray's `UDP/443 -> blocked` QUIC speed-optimization drops (when clients transparently fall back to `TCP/443` HTTPS) so healthy websites and apps (`www.google.com`, `gemini.google.com`, `Instagram`, `api.whatsapp.net`, `gateway.icloud.com`) are never falsely tagged as `"blocked": true` or inflate Tab 3 blocked percentages; added regression coverage in `TestDomainActivityStore_ClassifyIngestAndQuery`.
+- **Active workstream:** Released **`v3.12.0-mikrozia`** — **Pro Gaming & Anti-Sanction Smart DNS Suite (Phases 1–3)**: (1) pure-Go zero-TLS-termination SNI Proxy (`sni_proxy.go` + `sni_proxy_test.go`) with dual-mode port 443 (`direct` `:443/:80` & `shared_443` `:4443` → `127.0.0.1:443` Demux), strict double-allowlist + external-DNS SSRF guard, live domain tester & RouterOS NAT snippet (with `place-before=0` in `shared_443` mode); (2) 1-click "Activate My IP" Magic Links (`GET/POST /dns-auth/:token` with IPv4 console hint) + 5-min DDNS auto-sync (`smart_dns_auth.go` + `smart_dns_auth_test.go` + `smart_dns_magic_test.go`) merged into `EffectiveAllowedClients` for both DNS and SNI Proxy; (3) 11 curated Console/Gaming/Anti-Cheat/Discord/AI/Dev/Streaming Service Packs with 1-click ON/OFF (`POST /rewrites/preset/remove`) + `SmartDnsDeviceGuidesCard.tsx` (PS5/Xbox/Switch/PC/Smart TV/Home MikroTik) + bilingual `en-US`/`fa-IR` i18n & `09-smart-dns.mdx` docs.
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

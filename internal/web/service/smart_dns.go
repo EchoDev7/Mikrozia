@@ -76,6 +76,12 @@ type SmartDnsSettings struct {
 	ActivityMonitorEnabled bool     `json:"activityMonitorEnabled"`
 	QueryLogHours          int      `json:"queryLogHours"`
 	StatsDays              int      `json:"statsDays"`
+	SniProxyEnabled        bool     `json:"sniProxyEnabled"`
+	SniProxyMode           string   `json:"sniProxyMode"` // "auto", "direct", "shared_443"
+	SniProxyHttpPort       int      `json:"sniProxyHttpPort"`
+	SniProxyHttpsPort      int      `json:"sniProxyHttpsPort"`
+	SniProxyFallbackAddr   string   `json:"sniProxyFallbackAddr"`
+	SniProxyPublicIp       string   `json:"sniProxyPublicIp"`
 }
 
 // DefaultSmartDnsSettings returns safe, MikroTik-friendly defaults (OFF by default).
@@ -118,6 +124,12 @@ func DefaultSmartDnsSettings() SmartDnsSettings {
 		ActivityMonitorEnabled: false,
 		QueryLogHours:          24,
 		StatsDays:              1,
+		SniProxyEnabled:        false,
+		SniProxyMode:           "auto",
+		SniProxyHttpPort:       sniProxyDefaultHTTPPort,
+		SniProxyHttpsPort:      sniProxyDefaultHTTPSPort,
+		SniProxyFallbackAddr:   "",
+		SniProxyPublicIp:       "",
 	}
 }
 
@@ -134,6 +146,7 @@ type SmartDnsStatus struct {
 	BindXrayDns       bool             `json:"bindXrayDns"`
 	LastError         string           `json:"lastError,omitempty"`
 	Stats             *SmartDnsStats   `json:"stats,omitempty"`
+	SniProxy          *SniProxyStatus  `json:"sniProxy,omitempty"`
 	Settings          SmartDnsSettings `json:"settings"`
 }
 
@@ -181,12 +194,13 @@ type SmartDnsProtectionModules struct {
 
 // SmartDnsPreset defines a 1-click Gaming / Anti-Sanction / Streaming DNS Rewrite bundle.
 type SmartDnsPreset struct {
-	ID      string   `json:"id"`
-	NameEn  string   `json:"nameEn"`
-	NameFa  string   `json:"nameFa"`
-	DescEn  string   `json:"descEn"`
-	DescFa  string   `json:"descFa"`
-	Domains []string `json:"domains"`
+	ID       string   `json:"id"`
+	Category string   `json:"category"` // "console", "gaming", "ai_dev", "streaming"
+	NameEn   string   `json:"nameEn"`
+	NameFa   string   `json:"nameFa"`
+	DescEn   string   `json:"descEn"`
+	DescFa   string   `json:"descFa"`
+	Domains  []string `json:"domains"`
 }
 
 // SmartDnsBlocklistPreset defines a curated lightweight AdBlock/Security list.
@@ -209,6 +223,18 @@ type SmartDnsService struct {
 	httpClient       *http.Client
 	settingService   SettingService
 	activityLoopOnce sync.Once
+	ddnsLoopOnce     sync.Once
+	sniProxyOnce     sync.Once
+	sniProxy         *SniProxyService
+}
+
+func (s *SmartDnsService) getSniProxy() *SniProxyService {
+	s.sniProxyOnce.Do(func() {
+		if s.sniProxy == nil {
+			s.sniProxy = NewSniProxyService()
+		}
+	})
+	return s.sniProxy
 }
 
 var (
@@ -300,6 +326,17 @@ func (s *SmartDnsService) GetSettings() SmartDnsSettings {
 	}
 	if st.QueryLogHours != 24 && st.QueryLogHours != 168 {
 		st.QueryLogHours = def.QueryLogHours
+	}
+	switch st.SniProxyMode {
+	case "auto", "direct", "shared_443":
+	default:
+		st.SniProxyMode = def.SniProxyMode
+	}
+	if st.SniProxyHttpPort < 0 || st.SniProxyHttpPort > 65535 {
+		st.SniProxyHttpPort = def.SniProxyHttpPort
+	}
+	if st.SniProxyHttpsPort <= 0 || st.SniProxyHttpsPort > 65535 {
+		st.SniProxyHttpsPort = def.SniProxyHttpsPort
 	}
 	return st
 }
@@ -420,12 +457,26 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 	if in.QueryLogHours != 24 && in.QueryLogHours != 168 {
 		in.QueryLogHours = def.QueryLogHours
 	}
+	switch in.SniProxyMode {
+	case "auto", "direct", "shared_443":
+	default:
+		in.SniProxyMode = def.SniProxyMode
+	}
+	if in.SniProxyHttpPort < 0 || in.SniProxyHttpPort > 65535 {
+		in.SniProxyHttpPort = def.SniProxyHttpPort
+	}
+	if in.SniProxyHttpsPort <= 0 || in.SniProxyHttpsPort > 65535 {
+		in.SniProxyHttpsPort = def.SniProxyHttpsPort
+	}
+	in.SniProxyFallbackAddr = strings.TrimSpace(in.SniProxyFallbackAddr)
+	in.SniProxyPublicIp = strings.TrimSpace(in.SniProxyPublicIp)
 
 	prev := s.GetSettings()
 	// When Smart DNS is explicitly turned OFF on Master, also disable activity
-	// monitoring so zero residual Xray access-log config remains on Master or nodes.
+	// monitoring and SNI Proxy so zero residual runtime listeners remain.
 	if prev.Enabled && !in.Enabled {
 		in.ActivityMonitorEnabled = false
+		in.SniProxyEnabled = false
 	}
 	b, err := json.Marshal(in)
 	if err != nil {
@@ -461,6 +512,7 @@ func (s *SmartDnsService) SaveSettings(in SmartDnsSettings) (SmartDnsSettings, e
 	if in.ActivityMonitorEnabled {
 		s.ensureActivityCollectorLoop()
 	}
+	s.reconcileSniProxy(in)
 	return in, nil
 }
 
@@ -529,6 +581,10 @@ func (s *SmartDnsService) StartIfEnabled() {
 		if err := s.syncXrayDns(true, st.DnsPort); err != nil {
 			logger.Warning("[SmartDNS] startup syncXrayDns failed:", err)
 		}
+	}
+	s.reconcileSniProxy(st)
+	if dyn := s.GetDynamicAuth(); len(dyn.DdnsEntries) > 0 {
+		s.ensureDdnsRefreshLoop()
 	}
 }
 
@@ -648,6 +704,7 @@ func (s *SmartDnsService) Start() error {
 		if dErr == nil {
 			_ = conn.Close()
 			_ = s.syncLiveConfig(st)
+			s.reconcileSniProxy(st)
 			break
 		}
 		time.Sleep(150 * time.Millisecond)
@@ -693,6 +750,7 @@ func (s *SmartDnsService) Stop() {
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
+	s.getSniProxy().Stop()
 }
 
 // Restart restarts the DNS engine process.
@@ -849,7 +907,7 @@ func (s *SmartDnsService) syncLiveConfig(st SmartDnsSettings) error {
 	}
 	_, err1 := s.controlRequest(ctx, http.MethodPost, "/dns_config", dnsPayload)
 	_, err2 := s.controlRequest(ctx, http.MethodPost, "/access/set", map[string]any{
-		"allowed_clients":    st.AllowedClients,
+		"allowed_clients":    s.EffectiveAllowedClients(st),
 		"disallowed_clients": st.DisallowedClients,
 		"blocked_hosts":      st.BlockedHosts,
 	})
@@ -1116,6 +1174,8 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 	lastErr := s.lastError
 	s.mu.Unlock()
 
+	conflict := DetectLocalTCPPortConflict(st.SniProxyHttpsPort)
+	sniStatus := s.getSniProxy().Status(st, conflict)
 	res := &SmartDnsStatus{
 		Enabled:         st.Enabled,
 		Running:         running,
@@ -1124,6 +1184,7 @@ func (s *SmartDnsService) GetStatus(ctx context.Context) *SmartDnsStatus {
 		DnsPort:         st.DnsPort,
 		BindXrayDns:     st.BindXrayDns,
 		LastError:       lastErr,
+		SniProxy:        &sniStatus,
 		Settings:        st,
 	}
 	if !running {
@@ -1596,6 +1657,9 @@ func (s *SmartDnsService) AddRewrite(ctx context.Context, domain, answer string)
 		"domain": strings.TrimSpace(domain),
 		"answer": strings.TrimSpace(answer),
 	})
+	if err == nil {
+		s.SyncSniProxyPolicy(ctx)
+	}
 	return err
 }
 
@@ -1604,6 +1668,9 @@ func (s *SmartDnsService) DeleteRewrite(ctx context.Context, domain, answer stri
 		"domain": strings.TrimSpace(domain),
 		"answer": strings.TrimSpace(answer),
 	})
+	if err == nil {
+		s.SyncSniProxyPolicy(ctx)
+	}
 	return err
 }
 
@@ -1612,7 +1679,96 @@ func (s *SmartDnsService) UpdateRewrite(ctx context.Context, target, update map[
 		"target": target,
 		"update": update,
 	})
+	if err == nil {
+		s.SyncSniProxyPolicy(ctx)
+	}
 	return err
+}
+
+// GetSniProxyStatus returns the live SNI Proxy state and port-443 conflict detection.
+func (s *SmartDnsService) GetSniProxyStatus() SniProxyStatus {
+	st := s.GetSettings()
+	conflict := DetectLocalTCPPortConflict(st.SniProxyHttpsPort)
+	return s.getSniProxy().Status(st, conflict)
+}
+
+// SyncSniProxyPolicy refreshes the SNI Proxy's allowed client CIDRs and active rewrite domains.
+func (s *SmartDnsService) SyncSniProxyPolicy(ctx context.Context) {
+	st := s.GetSettings()
+	var domains []string
+	if s.IsRunning() {
+		if raw, err := s.controlRequest(ctx, http.MethodGet, "/rewrite/list", nil); err == nil {
+			var rules []struct {
+				Domain  string `json:"domain"`
+				Answer  string `json:"answer"`
+				Enabled *bool  `json:"enabled"`
+			}
+			if json.Unmarshal(raw, &rules) == nil {
+				for _, r := range rules {
+					if r.Enabled != nil && !*r.Enabled {
+						continue
+					}
+					if d := strings.TrimSpace(r.Domain); d != "" {
+						domains = append(domains, d)
+					}
+				}
+			}
+		}
+	}
+	var extraSelf []string
+	if st.SniProxyPublicIp != "" {
+		extraSelf = append(extraSelf, st.SniProxyPublicIp)
+	}
+	upstreams := append([]string(nil), st.Upstreams...)
+	upstreams = append(upstreams, st.BootstrapDns...)
+	upstreams = append(upstreams, st.FallbackDns...)
+	s.getSniProxy().UpdatePolicy(s.EffectiveAllowedClients(st), domains, upstreams, extraSelf)
+}
+
+// reconcileSniProxy starts, restarts, or stops the SNI Proxy based on SmartDnsSettings.
+func (s *SmartDnsService) reconcileSniProxy(st SmartDnsSettings) {
+	proxy := s.getSniProxy()
+	if !st.Enabled || !st.SniProxyEnabled {
+		proxy.Stop()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	s.SyncSniProxyPolicy(ctx)
+	cancel()
+	conflict := DetectLocalTCPPortConflict(st.SniProxyHttpsPort)
+	if err := proxy.Start(st, conflict); err != nil {
+		logger.Warning("[SmartDNS] SNI Proxy start failed:", err)
+	}
+}
+
+// TestSniProxyDomain checks whether domain matches an active Smart DNS Rewrite rule and
+// verifies live external DNS resolution + TCP/443 upstream reachability.
+func (s *SmartDnsService) TestSniProxyDomain(ctx context.Context, domain string) SniProxyTestResult {
+	s.SyncSniProxyPolicy(ctx)
+	norm := normalizeProxyHost(domain)
+	answer := ""
+	if s.IsRunning() {
+		if raw, err := s.controlRequest(ctx, http.MethodGet, "/rewrite/list", nil); err == nil {
+			var rules []struct {
+				Domain  string `json:"domain"`
+				Answer  string `json:"answer"`
+				Enabled *bool  `json:"enabled"`
+			}
+			if json.Unmarshal(raw, &rules) == nil {
+				for _, r := range rules {
+					if r.Enabled != nil && !*r.Enabled {
+						continue
+					}
+					rd := normalizeProxyHost(r.Domain)
+					if rd == norm || (strings.HasPrefix(rd, "*.") && (norm == rd[2:] || strings.HasSuffix(norm, rd[1:]))) {
+						answer = strings.TrimSpace(r.Answer)
+						break
+					}
+				}
+			}
+		}
+	}
+	return s.getSniProxy().TestDomain(ctx, norm, answer)
 }
 
 // ApplyPreset adds all domains in a 1-click Smart DNS preset pointing to targetIP.
@@ -1639,6 +1795,45 @@ func (s *SmartDnsService) ApplyPreset(ctx context.Context, presetID, targetIP st
 		}
 	}
 	return added, nil
+}
+
+// RemovePreset removes all active rewrite rules belonging to presetID and refreshes SNI Proxy policy.
+func (s *SmartDnsService) RemovePreset(ctx context.Context, presetID string) (int, error) {
+	var preset *SmartDnsPreset
+	for _, p := range GetSmartDnsPresets() {
+		if p.ID == presetID {
+			cp := p
+			preset = &cp
+			break
+		}
+	}
+	if preset == nil {
+		return 0, fmt.Errorf("unknown preset: %s", presetID)
+	}
+	domainSet := make(map[string]struct{}, len(preset.Domains))
+	for _, d := range preset.Domains {
+		domainSet[strings.ToLower(strings.TrimSpace(d))] = struct{}{}
+	}
+	raw, err := s.controlRequest(ctx, http.MethodGet, "/rewrite/list", nil)
+	if err != nil {
+		return 0, err
+	}
+	var rules []struct {
+		Domain string `json:"domain"`
+		Answer string `json:"answer"`
+	}
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, r := range rules {
+		if _, ok := domainSet[strings.ToLower(strings.TrimSpace(r.Domain))]; ok {
+			if dErr := s.DeleteRewrite(ctx, r.Domain, r.Answer); dErr == nil {
+				removed++
+			}
+		}
+	}
+	return removed, nil
 }
 
 // GetQueryLog retrieves recent DNS queries with optional search & response_status filter.
@@ -1914,56 +2109,215 @@ func (s *SmartDnsService) pullRemoteNodeActivity(ctx context.Context, store *Dom
 	return out
 }
 
-// GetSmartDnsPresets returns curated 1-click Gaming/AI/Streaming Smart DNS presets.
+// GetSmartDnsPresets returns curated 1-click Console/Gaming/AI/Dev/Streaming Smart DNS packs.
 func GetSmartDnsPresets() []SmartDnsPreset {
 	return []SmartDnsPreset{
 		{
-			ID:      "ps5",
-			NameEn:  "PlayStation / PSN (PS4 & PS5)",
-			NameFa:  "پلی\u200cاستیشن / PSN (PS4 و PS5)",
-			DescEn:  "Routes PlayStation Network login, store, and game download domains.",
-			DescFa:  "مسیردهی دامنه\u200cهای لاگین، استور و دانلود بازی PlayStation Network.",
-			Domains: []string{"*.playstation.net", "*.playstation.com", "*.sonyentertainmentnetwork.com"},
+			ID:       "ps5",
+			Category: "console",
+			NameEn:   "PlayStation / PSN (PS4 & PS5)",
+			NameFa:   "پلی‌استیشن / PSN (PS4 و PS5)",
+			DescEn:   "Routes PlayStation Network login, store, party, and firmware/download domains.",
+			DescFa:   "مسیردهی دامنه‌های لاگین، استور، پارتی و دانلود بازی PlayStation Network.",
+			Domains: []string{
+				"*.playstation.net",
+				"*.playstation.com",
+				"*.playstation.org",
+				"*.sonyentertainmentnetwork.com",
+				"*.sie.sony.com",
+				"*.gaikai.com",
+			},
 		},
 		{
-			ID:      "xbox",
-			NameEn:  "Xbox Live",
-			NameFa:  "ایکس\u200cباکس لایو (Xbox Live)",
-			DescEn:  "Routes Xbox Live authentication and multiplayer matchmaking domains.",
-			DescFa:  "مسیردهی دامنه\u200cهای احراز هویت و آنلاین بازی Xbox Live.",
-			Domains: []string{"*.xboxlive.com", "*.xbox.com", "login.live.com"},
+			ID:       "xbox",
+			Category: "console",
+			NameEn:   "Xbox Live, Game Pass & Minecraft",
+			NameFa:   "ایکس‌باکس لایو، گیم‌پس و ماینکرفت",
+			DescEn:   "Routes Xbox Live authentication, Game Pass store, Forza/Halo, and Minecraft/Mojang sign-in.",
+			DescFa:   "مسیردهی احراز هویت Xbox Live، گیم‌پس، فورتزا/هیلو و ماینکرفت.",
+			Domains: []string{
+				"*.xboxlive.com",
+				"*.xbox.com",
+				"*.xboxservices.com",
+				"*.xboxab.com",
+				"*.xboxgamepass.com",
+				"login.live.com",
+				"account.live.com",
+				"*.msgamestudios.com",
+				"*.forzamotorsport.net",
+				"*.halowaypoint.com",
+				"*.minecraft.net",
+				"*.minecraftservices.com",
+				"*.mojang.com",
+			},
 		},
 		{
-			ID:     "gaming",
-			NameEn: "PC Gaming Launchers (Steam / Epic / EA / Battle.net)",
-			NameFa: "لانچرهای بازی (Steam / Epic / EA / Battle.net)",
-			DescEn: "Routes popular PC gaming store and anti-cheat/login domains.",
-			DescFa: "مسیردهی دامنه\u200cهای لانچرهای محبوب بازی کامپیوتری.",
+			ID:       "nintendo",
+			Category: "console",
+			NameEn:   "Nintendo Switch / eShop",
+			NameFa:   "نینتندو سوییچ / eShop",
+			DescEn:   "Routes Nintendo Switch account sign-in, eShop store, and online services.",
+			DescFa:   "مسیردهی دامنه‌های اکانت، فروشگاه eShop و سرویس‌های آنلاین نینتندو سوییچ.",
+			Domains: []string{
+				"*.nintendo.net",
+				"*.nintendo.com",
+				"*.nintendowifi.net",
+				"*.nintendo.co.jp",
+			},
+		},
+		{
+			ID:       "steam",
+			Category: "gaming",
+			NameEn:   "Steam (Store & Community)",
+			NameFa:   "استیم (استور، کامیونیتی و لاگین)",
+			DescEn:   "Routes Steam Store, Community, Login, and CDN metadata domains.",
+			DescFa:   "مسیردهی دامنه‌های فروشگاه، کامیونیتی و ورود به حساب Steam.",
 			Domains: []string{
 				"*.steampowered.com",
 				"*.steamcommunity.com",
 				"*.steamstatic.com",
-				"*.battle.net",
-				"*.epicgames.com",
-				"*.ea.com",
-				"*.riotgames.com",
+				"*.steamcontent.com",
 			},
 		},
 		{
-			ID:      "ai",
-			NameEn:  "AI & Developer Tools (OpenAI / Claude / Docker)",
-			NameFa:  "هوش مصنوعی و برنامه\u200cنویسی (OpenAI / Claude / Docker)",
-			DescEn:  "Routes ChatGPT, Claude, and container registry domains.",
-			DescFa:  "مسیردهی دامنه\u200cهای ChatGPT، Claude و ریجستری داکر.",
-			Domains: []string{"*.openai.com", "*.chatgpt.com", "*.claude.ai", "*.anthropic.com", "registry-1.docker.io"},
+			ID:       "epic_ea_riot",
+			Category: "gaming",
+			NameEn:   "Epic / Fortnite / EA / Riot & Anti-Cheat",
+			NameFa:   "اپیک، فورتنایت، EA، رایت و آنتی‌چیت‌ها",
+			DescEn:   "Routes Epic Games / EOS, Fortnite, Rocket League, EA / FC, Riot / Valorant, Easy Anti-Cheat, and BattlEye.",
+			DescFa:   "مسیردهی Epic، فورتنایت، راکت لیگ، EA / FC، ولورانت و آنتی‌چیت‌های Easy Anti-Cheat و BattlEye.",
+			Domains: []string{
+				"*.epicgames.com",
+				"*.epicgames.dev",
+				"*.unrealengine.com",
+				"*.easy.ac",
+				"*.battleye.com",
+				"*.psyonix.com",
+				"*.ea.com",
+				"*.origin.com",
+				"*.riotgames.com",
+				"*.riotcdn.net",
+				"*.pvp.net",
+				"*.playvalorant.com",
+				"*.leagueoflegends.com",
+			},
 		},
 		{
-			ID:      "streaming",
-			NameEn:  "Smart TV & Streaming (Spotify / Twitch / Netflix)",
-			NameFa:  "تلویزیون هوشمند و استریم (Spotify / Twitch / Netflix)",
-			DescEn:  "Routes streaming media domains for Smart TVs without VPN apps.",
-			DescFa:  "مسیردهی دامنه\u200cهای استریم برای تلویزیون هوشمند بدون نیاز به اپلیکیشن VPN.",
-			Domains: []string{"*.spotify.com", "*.twitch.tv", "*.netflix.com"},
+			ID:       "activision_ubisoft_rockstar",
+			Category: "gaming",
+			NameEn:   "Call of Duty / Battle.net / Rockstar / Ubisoft / 2K",
+			NameFa:   "کال‌آودیوتی / Battle.net / راک‌استار / یوبیسافت / 2K",
+			DescEn:   "Routes Activision / Demonware (CoD/Warzone), Battle.net, Rockstar (GTA), Ubisoft, 2K, and Destiny 2 (Bungie).",
+			DescFa:   "مسیردهی اکتیویژن و Demonware (وارزون)، Battle.net، راک‌استار، یوبیسافت، 2K و Destiny 2.",
+			Domains: []string{
+				"*.battle.net",
+				"*.blizzard.com",
+				"*.activision.com",
+				"*.callofduty.com",
+				"*.demonware.net",
+				"*.rockstargames.com",
+				"*.rsg.sc",
+				"*.take2games.com",
+				"*.2k.com",
+				"*.ubisoft.com",
+				"*.ubi.com",
+				"*.bungie.net",
+			},
+		},
+		{
+			ID:       "mobile_gaming",
+			Category: "gaming",
+			NameEn:   "Mobile & Global Online (Supercell / PUBG / Genshin / War Thunder)",
+			NameFa:   "بازی‌های موبایل و آنلاین (سوپرسل / پابجی / گنشین / War Thunder)",
+			DescEn:   "Routes Supercell, PUBG Mobile, Roblox, HoYoverse (Genshin/Honkai), Wargaming, and Gaijin (War Thunder).",
+			DescFa:   "مسیردهی سوپرسل، پابجی، روبلاکس، گنشین ایمپکت (HoYoverse)، World of Tanks و War Thunder.",
+			Domains: []string{
+				"*.supercell.com",
+				"*.supercellid.com",
+				"*.pubgmobile.com",
+				"*.krafton.com",
+				"*.roblox.com",
+				"*.rbxcdn.com",
+				"*.hoyoverse.com",
+				"*.hoyolab.com",
+				"*.mihoyo.com",
+				"*.wargaming.net",
+				"*.gaijin.net",
+				"*.warthunder.com",
+			},
+		},
+		{
+			ID:       "discord",
+			Category: "gaming",
+			NameEn:   "Discord (Chat & Gaming Voice)",
+			NameFa:   "دیسکورد (چت و ویس گیمینگ)",
+			DescEn:   "Routes Discord login, web/desktop API, invites, and media domains.",
+			DescFa:   "مسیردهی دامنه‌های ورود، API، لینک دعوت و مدیای دیسکورد.",
+			Domains: []string{
+				"*.discord.com",
+				"*.discordapp.com",
+				"*.discord.gg",
+				"*.discordapp.net",
+				"*.discord.media",
+			},
+		},
+		{
+			ID:       "ai",
+			Category: "ai_dev",
+			NameEn:   "AI Assistants (ChatGPT / Claude / Gemini / Cursor)",
+			NameFa:   "هوش مصنوعی (ChatGPT / Claude / Gemini / Cursor)",
+			DescEn:   "Routes OpenAI ChatGPT, Anthropic Claude, Google Gemini, Cursor, and Perplexity.",
+			DescFa:   "مسیردهی دامنه‌های ChatGPT، کلود، جمنای، Cursor و Perplexity.",
+			Domains: []string{
+				"*.openai.com",
+				"*.chatgpt.com",
+				"*.oaistatic.com",
+				"*.oaiusercontent.com",
+				"*.claude.ai",
+				"*.anthropic.com",
+				"gemini.google.com",
+				"generativelanguage.googleapis.com",
+				"*.cursor.sh",
+				"*.cursor.com",
+				"*.perplexity.ai",
+			},
+		},
+		{
+			ID:       "dev_cloud",
+			Category: "ai_dev",
+			NameEn:   "Developer & Cloud (Docker / Android / JetBrains / NVIDIA)",
+			NameFa:   "برنامه‌نویسی و کلود (Docker / Android / JetBrains / NVIDIA)",
+			DescEn:   "Routes Docker Hub, GitHub Container Registry, Android Studio, Firebase, JetBrains, NVIDIA, and npm.",
+			DescFa:   "مسیردهی ریجستری داکر، گیت‌هاب، اندروید استودیو، فایربیس، JetBrains و NVIDIA.",
+			Domains: []string{
+				"registry-1.docker.io",
+				"auth.docker.io",
+				"production.cloudflare.docker.com",
+				"*.ghcr.io",
+				"dl.google.com",
+				"developer.android.com",
+				"*.firebaseio.com",
+				"*.jetbrains.com",
+				"*.nvidia.com",
+				"*.npmjs.org",
+			},
+		},
+		{
+			ID:       "streaming",
+			Category: "streaming",
+			NameEn:   "Smart TV & Streaming (Spotify / Twitch / Netflix / SoundCloud)",
+			NameFa:   "تلویزیون هوشمند و استریم (Spotify / Twitch / Netflix / SoundCloud)",
+			DescEn:   "Routes streaming media domains for Smart TVs and consoles without VPN apps.",
+			DescFa:   "مسیردهی دامنه‌های استریم برای تلویزیون هوشمند و کنسول‌ها بدون نیاز به اپلیکیشن VPN.",
+			Domains: []string{
+				"*.spotify.com",
+				"*.scdn.co",
+				"*.twitch.tv",
+				"*.ttvnw.net",
+				"*.netflix.com",
+				"*.nflxso.net",
+				"*.soundcloud.com",
+			},
 		},
 	}
 }

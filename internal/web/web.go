@@ -280,6 +280,8 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	g.GET("/pwa-register.js", controller.ServePWARegister)
 	g.GET("/service-worker.js", controller.ServePWAServiceWorker)
 	g.GET("/icons/:name", controller.ServePWAIcon)
+	g.GET("/dns-auth/:token", controller.ServeSmartDnsMagicActivate)
+	g.POST("/dns-auth/:token", controller.ServeSmartDnsMagicActivate)
 
 	s.index = controller.NewIndexController(g)
 	s.panel = controller.NewXUIController(g)
