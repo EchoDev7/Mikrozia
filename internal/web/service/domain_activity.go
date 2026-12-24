@@ -408,6 +408,14 @@ func (s *DomainActivityStore) IngestXrayAccessLog(logPath string) int {
 		}
 		blocked := strings.EqualFold(strings.TrimSpace(entry.Outbound), "blocked") ||
 			strings.EqualFold(strings.TrimSpace(entry.Outbound), "block")
+		// Skip Xray's QUIC (UDP/443 -> blocked) speed-optimization drops so healthy
+		// HTTPS sites (Google, Instagram, WhatsApp, Gemini) that immediately fall
+		// back to TCP/443 are never falsely flagged as "Blocked" in Client Activity.
+		isUDP := strings.HasPrefix(strings.ToLower(strings.TrimSpace(entry.ToAddress)), "udp:") ||
+			strings.HasPrefix(strings.ToLower(strings.TrimSpace(entry.FromAddress)), "udp:")
+		if blocked && port == "443" && isUDP {
+			continue
+		}
 		if isLikelyRawIP(host) {
 			resolvedDom, _, _ := s.resolveRawIPHost(host)
 			if resolvedDom == "" {

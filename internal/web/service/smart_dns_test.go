@@ -65,6 +65,7 @@ func TestDomainActivityStore_ClassifyIngestAndQuery(t *testing.T) {
 		today + " 00:10:04 from tcp:5.115.10.20:51241 accepted tcp:1.1.1.1:853 [in-443-udp -> direct] email: Majid",
 		today + " 00:10:04 from udp:5.115.10.20:51242 accepted udp:1.1.1.1:53 [in-443-udp -> direct] email: Majid",
 		today + " 00:10:04 from tcp:5.115.10.20:51243 accepted tcp:one.one.one.one:443 [in-443-udp -> direct] email: Majid",
+		today + " 00:10:04 from udp:5.115.10.20:51244 accepted udp:www.google.com:443 [in-443 -> blocked] email: Majid",
 		today + " 00:10:05 from tcp:5.115.10.21:51235 accepted tcp:instagram.com:443 [in-443 -> direct] email: Baba",
 		today + " 00:10:06 from tcp:5.115.10.20:51236 accepted tcp:192.168.1.1:443 [in-443 -> direct] email: Majid",
 	}, "\n") + "\n"
