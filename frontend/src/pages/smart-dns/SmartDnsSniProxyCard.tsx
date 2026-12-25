@@ -394,6 +394,7 @@ export default function SmartDnsSniProxyCard({
             style={{
               margin: 0,
               fontSize: 11,
+              textAlign: 'left',
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-all',
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',

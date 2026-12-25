@@ -229,8 +229,9 @@ func (p *SniProxyService) Start(st SmartDnsSettings, conflict *SniProxyConflict)
 		}
 	}
 
+	var lc net.ListenConfig
 	httpsAddr := fmt.Sprintf("0.0.0.0:%d", actualHttpsPort)
-	httpsLn, err := net.Listen("tcp", httpsAddr)
+	httpsLn, err := lc.Listen(context.Background(), "tcp", httpsAddr)
 	if err != nil {
 		p.mu.Lock()
 		p.running = false
@@ -245,7 +246,7 @@ func (p *SniProxyService) Start(st SmartDnsSettings, conflict *SniProxyConflict)
 	httpAddr := ""
 	if httpPort > 0 {
 		httpAddr = fmt.Sprintf("0.0.0.0:%d", httpPort)
-		ln, hErr := net.Listen("tcp", httpAddr)
+		ln, hErr := lc.Listen(context.Background(), "tcp", httpAddr)
 		if hErr != nil {
 			// HTTP/80 is optional; keep HTTPS/443 running if port 80 is busy.
 			logger.Warningf("[SNIProxy] HTTP listener on %s unavailable (continuing with HTTPS only): %v", httpAddr, hErr)

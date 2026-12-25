@@ -3428,6 +3428,56 @@ export const sections: readonly Section[] = [
         summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
       },
       {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/preset/remove',
+        summary: 'Remove all rewrite rules belonging to a Smart DNS service pack.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/sni-proxy/status',
+        summary: 'Get Gaming & Anti-Sanction SNI Proxy status and port-443 conflict state.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/sni-proxy/test',
+        summary: 'Test a domain against active rewrites and live upstream TCP/443 reachability.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/dynamic-auth',
+        summary: 'List 1-click Magic Link tokens and auto-synced DDNS entries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens',
+        summary: 'Create a 1-click "Activate My IP" Magic Link token.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens/toggle',
+        summary: 'Enable or disable a Magic Link token and resync allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens/delete',
+        summary: 'Delete a Magic Link token and revoke its authorized IP.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns',
+        summary: 'Add an auto-resolved DDNS hostname to dynamic client authorization.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns/delete',
+        summary: 'Delete a DDNS hostname and update allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns/refresh',
+        summary: 'Immediately re-resolve all enabled DDNS hostnames.',
+      },
+      {
         method: 'GET',
         path: '/panel/api/smart-dns/tls',
         summary: 'Get DoH/DoT/DoQ DNS encryption status.',
@@ -3647,6 +3697,56 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/smart-dns/rewrites/preset',
         summary: 'Apply a 1-click Gaming/AI/Streaming Smart DNS rewrite preset.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/rewrites/preset/remove',
+        summary: 'Remove all rewrite rules belonging to a Smart DNS service pack.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/sni-proxy/status',
+        summary: 'Get Gaming & Anti-Sanction SNI Proxy status and port-443 conflict state.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/sni-proxy/test',
+        summary: 'Test a domain against active rewrites and live upstream TCP/443 reachability.',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/smart-dns/dynamic-auth',
+        summary: 'List 1-click Magic Link tokens and auto-synced DDNS entries.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens',
+        summary: 'Create a 1-click "Activate My IP" Magic Link token.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens/toggle',
+        summary: 'Enable or disable a Magic Link token and resync allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/tokens/delete',
+        summary: 'Delete a Magic Link token and revoke its authorized IP.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns',
+        summary: 'Add an auto-resolved DDNS hostname to dynamic client authorization.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns/delete',
+        summary: 'Delete a DDNS hostname and update allowlists.',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/smart-dns/dynamic-auth/ddns/refresh',
+        summary: 'Immediately re-resolve all enabled DDNS hostnames.',
       },
       {
         method: 'GET',

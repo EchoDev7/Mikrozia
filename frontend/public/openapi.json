@@ -20279,6 +20279,306 @@
         }
       }
     },
+    "/panel/api/smart-dns/rewrites/preset/remove": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Remove all rewrite rules belonging to a Smart DNS service pack.",
+        "operationId": "post_panel_api_smart_dns_rewrites_preset_remove",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/sni-proxy/status": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Get Gaming & Anti-Sanction SNI Proxy status and port-443 conflict state.",
+        "operationId": "get_panel_api_smart_dns_sni_proxy_status",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/sni-proxy/test": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Test a domain against active rewrites and live upstream TCP/443 reachability.",
+        "operationId": "post_panel_api_smart_dns_sni_proxy_test",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth": {
+      "get": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "List 1-click Magic Link tokens and auto-synced DDNS entries.",
+        "operationId": "get_panel_api_smart_dns_dynamic_auth",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/tokens": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Create a 1-click \"Activate My IP\" Magic Link token.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_tokens",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/tokens/toggle": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Enable or disable a Magic Link token and resync allowlists.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_tokens_toggle",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/tokens/delete": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Delete a Magic Link token and revoke its authorized IP.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_tokens_delete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/ddns": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Add an auto-resolved DDNS hostname to dynamic client authorization.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_ddns",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/ddns/delete": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Delete a DDNS hostname and update allowlists.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_ddns_delete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/smart-dns/dynamic-auth/ddns/refresh": {
+      "post": {
+        "tags": [
+          "Smart DNS"
+        ],
+        "summary": "Immediately re-resolve all enabled DDNS hostnames.",
+        "operationId": "post_panel_api_smart_dns_dynamic_auth_ddns_refresh",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/smart-dns/tls": {
       "get": {
         "tags": [

@@ -1,6 +1,8 @@
 import { Button, Card, Space, Tabs, Tag, Typography, message } from 'antd';
 import { CopyOutlined, DesktopOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { HttpUtil } from '@/utils';
 
 const { Text } = Typography;
 
@@ -13,8 +15,19 @@ export default function SmartDnsDeviceGuidesCard({ dnsIp }: Props) {
   const isFa = i18n.language.startsWith('fa');
   const [messageApi, contextHolder] = message.useMessage();
 
+  const serverIpQuery = useQuery({
+    queryKey: ['smart-dns-server-public-ipv4'],
+    enabled: !dnsIp?.trim(),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const res = await HttpUtil.get<{ publicIP?: { ipv4?: string } }>('/panel/api/server/status');
+      return res.obj?.publicIP?.ipv4?.trim() || '';
+    },
+  });
+
   const effectiveIp =
     dnsIp?.trim() ||
+    serverIpQuery.data ||
     (typeof window !== 'undefined' ? window.location.hostname : '') ||
     '<YOUR_SERVER_IP>';
 
@@ -185,7 +198,7 @@ export default function SmartDnsDeviceGuidesCard({ dnsIp }: Props) {
       }
     >
       {contextHolder}
-      <Tabs size="small" items={items} />
+      <Tabs size="small" tabBarGutter={20} items={items} />
     </Card>
   );
 }

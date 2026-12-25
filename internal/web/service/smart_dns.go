@@ -327,6 +327,9 @@ func (s *SmartDnsService) GetSettings() SmartDnsSettings {
 	if st.QueryLogHours != 24 && st.QueryLogHours != 168 {
 		st.QueryLogHours = def.QueryLogHours
 	}
+	if st.SniProxyMode == "" && st.SniProxyHttpPort == 0 {
+		st.SniProxyHttpPort = def.SniProxyHttpPort
+	}
 	switch st.SniProxyMode {
 	case "auto", "direct", "shared_443":
 	default:
@@ -2116,9 +2119,9 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "ps5",
 			Category: "console",
 			NameEn:   "PlayStation / PSN (PS4 & PS5)",
-			NameFa:   "پلی‌استیشن / PSN (PS4 و PS5)",
+			NameFa:   "پلی\u200cاستیشن / PSN (PS4 و PS5)",
 			DescEn:   "Routes PlayStation Network login, store, party, and firmware/download domains.",
-			DescFa:   "مسیردهی دامنه‌های لاگین، استور، پارتی و دانلود بازی PlayStation Network.",
+			DescFa:   "مسیردهی دامنه\u200cهای لاگین، استور، پارتی و دانلود بازی PlayStation Network.",
 			Domains: []string{
 				"*.playstation.net",
 				"*.playstation.com",
@@ -2132,9 +2135,9 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "xbox",
 			Category: "console",
 			NameEn:   "Xbox Live, Game Pass & Minecraft",
-			NameFa:   "ایکس‌باکس لایو، گیم‌پس و ماینکرفت",
+			NameFa:   "ایکس\u200cباکس لایو، گیم\u200cپس و ماینکرفت",
 			DescEn:   "Routes Xbox Live authentication, Game Pass store, Forza/Halo, and Minecraft/Mojang sign-in.",
-			DescFa:   "مسیردهی احراز هویت Xbox Live، گیم‌پس، فورتزا/هیلو و ماینکرفت.",
+			DescFa:   "مسیردهی احراز هویت Xbox Live، گیم\u200cپس، فورتزا/هیلو و ماینکرفت.",
 			Domains: []string{
 				"*.xboxlive.com",
 				"*.xbox.com",
@@ -2157,7 +2160,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:   "Nintendo Switch / eShop",
 			NameFa:   "نینتندو سوییچ / eShop",
 			DescEn:   "Routes Nintendo Switch account sign-in, eShop store, and online services.",
-			DescFa:   "مسیردهی دامنه‌های اکانت، فروشگاه eShop و سرویس‌های آنلاین نینتندو سوییچ.",
+			DescFa:   "مسیردهی دامنه\u200cهای اکانت، فروشگاه eShop و سرویس\u200cهای آنلاین نینتندو سوییچ.",
 			Domains: []string{
 				"*.nintendo.net",
 				"*.nintendo.com",
@@ -2171,7 +2174,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:   "Steam (Store & Community)",
 			NameFa:   "استیم (استور، کامیونیتی و لاگین)",
 			DescEn:   "Routes Steam Store, Community, Login, and CDN metadata domains.",
-			DescFa:   "مسیردهی دامنه‌های فروشگاه، کامیونیتی و ورود به حساب Steam.",
+			DescFa:   "مسیردهی دامنه\u200cهای فروشگاه، کامیونیتی و ورود به حساب Steam.",
 			Domains: []string{
 				"*.steampowered.com",
 				"*.steamcommunity.com",
@@ -2183,9 +2186,9 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "epic_ea_riot",
 			Category: "gaming",
 			NameEn:   "Epic / Fortnite / EA / Riot & Anti-Cheat",
-			NameFa:   "اپیک، فورتنایت، EA، رایت و آنتی‌چیت‌ها",
+			NameFa:   "اپیک، فورتنایت، EA، رایت و آنتی\u200cچیت\u200cها",
 			DescEn:   "Routes Epic Games / EOS, Fortnite, Rocket League, EA / FC, Riot / Valorant, Easy Anti-Cheat, and BattlEye.",
-			DescFa:   "مسیردهی Epic، فورتنایت، راکت لیگ، EA / FC، ولورانت و آنتی‌چیت‌های Easy Anti-Cheat و BattlEye.",
+			DescFa:   "مسیردهی Epic، فورتنایت، راکت لیگ، EA / FC، ولورانت و آنتی\u200cچیت\u200cهای Easy Anti-Cheat و BattlEye.",
 			Domains: []string{
 				"*.epicgames.com",
 				"*.epicgames.dev",
@@ -2206,9 +2209,9 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "activision_ubisoft_rockstar",
 			Category: "gaming",
 			NameEn:   "Call of Duty / Battle.net / Rockstar / Ubisoft / 2K",
-			NameFa:   "کال‌آودیوتی / Battle.net / راک‌استار / یوبیسافت / 2K",
+			NameFa:   "کال\u200cآودیوتی / Battle.net / راک\u200cاستار / یوبیسافت / 2K",
 			DescEn:   "Routes Activision / Demonware (CoD/Warzone), Battle.net, Rockstar (GTA), Ubisoft, 2K, and Destiny 2 (Bungie).",
-			DescFa:   "مسیردهی اکتیویژن و Demonware (وارزون)، Battle.net، راک‌استار، یوبیسافت، 2K و Destiny 2.",
+			DescFa:   "مسیردهی اکتیویژن و Demonware (وارزون)، Battle.net، راک\u200cاستار، یوبیسافت، 2K و Destiny 2.",
 			Domains: []string{
 				"*.battle.net",
 				"*.blizzard.com",
@@ -2228,7 +2231,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "mobile_gaming",
 			Category: "gaming",
 			NameEn:   "Mobile & Global Online (Supercell / PUBG / Genshin / War Thunder)",
-			NameFa:   "بازی‌های موبایل و آنلاین (سوپرسل / پابجی / گنشین / War Thunder)",
+			NameFa:   "بازی\u200cهای موبایل و آنلاین (سوپرسل / پابجی / گنشین / War Thunder)",
 			DescEn:   "Routes Supercell, PUBG Mobile, Roblox, HoYoverse (Genshin/Honkai), Wargaming, and Gaijin (War Thunder).",
 			DescFa:   "مسیردهی سوپرسل، پابجی، روبلاکس، گنشین ایمپکت (HoYoverse)، World of Tanks و War Thunder.",
 			Domains: []string{
@@ -2252,7 +2255,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:   "Discord (Chat & Gaming Voice)",
 			NameFa:   "دیسکورد (چت و ویس گیمینگ)",
 			DescEn:   "Routes Discord login, web/desktop API, invites, and media domains.",
-			DescFa:   "مسیردهی دامنه‌های ورود، API، لینک دعوت و مدیای دیسکورد.",
+			DescFa:   "مسیردهی دامنه\u200cهای ورود، API، لینک دعوت و مدیای دیسکورد.",
 			Domains: []string{
 				"*.discord.com",
 				"*.discordapp.com",
@@ -2267,7 +2270,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:   "AI Assistants (ChatGPT / Claude / Gemini / Cursor)",
 			NameFa:   "هوش مصنوعی (ChatGPT / Claude / Gemini / Cursor)",
 			DescEn:   "Routes OpenAI ChatGPT, Anthropic Claude, Google Gemini, Cursor, and Perplexity.",
-			DescFa:   "مسیردهی دامنه‌های ChatGPT، کلود، جمنای، Cursor و Perplexity.",
+			DescFa:   "مسیردهی دامنه\u200cهای ChatGPT، کلود، جمنای، Cursor و Perplexity.",
 			Domains: []string{
 				"*.openai.com",
 				"*.chatgpt.com",
@@ -2286,9 +2289,9 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			ID:       "dev_cloud",
 			Category: "ai_dev",
 			NameEn:   "Developer & Cloud (Docker / Android / JetBrains / NVIDIA)",
-			NameFa:   "برنامه‌نویسی و کلود (Docker / Android / JetBrains / NVIDIA)",
+			NameFa:   "برنامه\u200cنویسی و کلود (Docker / Android / JetBrains / NVIDIA)",
 			DescEn:   "Routes Docker Hub, GitHub Container Registry, Android Studio, Firebase, JetBrains, NVIDIA, and npm.",
-			DescFa:   "مسیردهی ریجستری داکر، گیت‌هاب، اندروید استودیو، فایربیس، JetBrains و NVIDIA.",
+			DescFa:   "مسیردهی ریجستری داکر، گیت\u200cهاب، اندروید استودیو، فایربیس، JetBrains و NVIDIA.",
 			Domains: []string{
 				"registry-1.docker.io",
 				"auth.docker.io",
@@ -2308,7 +2311,7 @@ func GetSmartDnsPresets() []SmartDnsPreset {
 			NameEn:   "Smart TV & Streaming (Spotify / Twitch / Netflix / SoundCloud)",
 			NameFa:   "تلویزیون هوشمند و استریم (Spotify / Twitch / Netflix / SoundCloud)",
 			DescEn:   "Routes streaming media domains for Smart TVs and consoles without VPN apps.",
-			DescFa:   "مسیردهی دامنه‌های استریم برای تلویزیون هوشمند و کنسول‌ها بدون نیاز به اپلیکیشن VPN.",
+			DescFa:   "مسیردهی دامنه\u200cهای استریم برای تلویزیون هوشمند و کنسول\u200cها بدون نیاز به اپلیکیشن VPN.",
 			Domains: []string{
 				"*.spotify.com",
 				"*.scdn.co",

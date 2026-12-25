@@ -66,9 +66,7 @@ type SmartDnsActivateResult struct {
 	DnsServerHint string `json:"dnsServerHint,omitempty"`
 }
 
-var (
-	dynamicAuthMu sync.Mutex
-)
+var dynamicAuthMu sync.Mutex
 
 func generateRandomHex(nBytes int) (string, error) {
 	b := make([]byte, nBytes)
