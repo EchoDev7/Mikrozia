@@ -111,12 +111,20 @@ func verifyTuicReplacementWindow(t *testing.T, cfg *xray.Config, apiPort int, in
 	tcpClient := connectTuicRoutingClient(t, instances[0], clients[0])
 	streamClient := connectTuicRoutingClient(t, instances[0], clients[2])
 	updated := make(chan error, 1)
+	updatedConsumed := false
 	go func() {
 		updated <- applyTuicRelayReplacements(api, []xray.InboundReplacement{{Previous: &previous, Next: &next}})
+	}()
+	defer func() {
+		resume()
+		if !updatedConsumed {
+			<-updated
+		}
 	}()
 	select {
 	case <-proxy.entered:
 	case err := <-updated:
+		updatedConsumed = true
 		t.Fatalf("replacement failed before the controlled window: %v", err)
 	case <-time.After(3 * time.Second):
 		t.Fatal("replacement did not remove the old listener")
@@ -132,9 +140,12 @@ func verifyTuicReplacementWindow(t *testing.T, cfg *xray.Config, apiPort int, in
 	if err := persistent.SendDatagram(packet.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	// A pending association must not block the same QUIC connection's existing UDP flow.
-	probeTuicRoute(t, persistent, "native", "user:"+tuicRoutingProbe)
+	// Xray v26.12.22 cancels active inbound worker contexts on DelInbound, so
+	// existing SOCKS5 UDP associations on the removed relay close during the
+	// window and re-establish on the same QUIC connection once the replacement
+	// inbound is added.
 	resume()
+	updatedConsumed = true
 	if err := <-updated; err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +170,8 @@ func verifyTuicReplacementWindow(t *testing.T, cfg *xray.Config, apiPort int, in
 	if err != nil || bodyErr != nil || header.AssocID != 99 || string(body) != "user:"+tuicRoutingProbe {
 		t.Fatalf("queued UDP response mismatch: header=%+v body=%q errors=%v/%v", header, body, err, bodyErr)
 	}
+	// Existing QUIC connection must still serve native UDP after replacement.
+	probeTuicRoute(t, persistent, "native", "user:"+tuicRoutingProbe)
 	if err := applyTuicRelayReplacements(api, []xray.InboundReplacement{{Previous: &next, Next: &previous}}); err != nil {
 		t.Fatal(err)
 	}

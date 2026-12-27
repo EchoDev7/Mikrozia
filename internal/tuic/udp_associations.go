@@ -94,9 +94,13 @@ func (r *udpAssociationRegistry) ensureRelay(ctx context.Context, assocID uint16
 		return nil, false, errUdpAssociationClosed
 	}
 	if association.relay != nil {
-		association.lastActive = time.Now()
-		r.mu.Unlock()
-		return association, false, nil
+		if !association.relay.relay.closed.Load() {
+			association.lastActive = time.Now()
+			r.mu.Unlock()
+			return association, false, nil
+		}
+		association.stopResponsesLocked()
+		association.relay = nil
 	}
 	r.mu.Unlock()
 
@@ -109,7 +113,7 @@ func (r *udpAssociationRegistry) ensureRelay(ctx context.Context, assocID uint16
 		user.udpRelays.Add(-1)
 		return nil, false, err
 	}
-	socksSession.onClose = func() { user.udpRelays.Add(-1) }
+	socksSession.SetOnClose(func() { user.udpRelays.Add(-1) })
 
 	r.mu.Lock()
 	defer r.mu.Unlock()

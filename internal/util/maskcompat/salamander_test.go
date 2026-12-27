@@ -30,7 +30,7 @@ func coreListensSalamander(t *testing.T, password string) bool {
 	if err != nil {
 		t.Fatalf("memory stream: %v", err)
 	}
-	conn, err := mss.FinalMask.ListenUDP(context.Background(), &xnet.UDPAddr{IP: []byte{127, 0, 0, 1}})
+	conn, err := mss.ListenUDP(context.Background(), &xnet.UDPAddr{IP: []byte{127, 0, 0, 1}})
 	if err != nil {
 		return false
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/util/common"
 	"github.com/echodev7/mikrozia/v3/internal/util/link"
 	"github.com/echodev7/mikrozia/v3/internal/util/netsafe"
+	"github.com/echodev7/mikrozia/v3/internal/util/outboundcompat"
 	"github.com/echodev7/mikrozia/v3/internal/xray"
 )
 
@@ -507,6 +508,7 @@ func (s *OutboundSubscriptionService) fetchOutbounds(sub *model.OutboundSubscrip
 			continue
 		}
 		forceUserspaceWireguard(map[string]any(ob))
+		outboundcompat.Upgrade(map[string]any(ob))
 		if _, rejected := filterOutboundsRejectedByCore(fmt.Sprintf("outbound sub %d", sub.Id), []any{map[string]any(ob)}); len(rejected) > 0 {
 			dropped = append(dropped, rejected...)
 			continue
@@ -736,6 +738,7 @@ func (s *OutboundSubscriptionService) activeOutboundsSplit() (prepend []any, app
 		for _, ob := range arr {
 			forceUserspaceWireguard(ob)
 		}
+		outboundcompat.UpgradeAll(arr, outboundcompat.Upgrade)
 		arr, _ = filterOutboundsRejectedByCore(fmt.Sprintf("outbound sub %d", sub.Id), arr)
 		if sub.Prepend {
 			prepend = append(prepend, arr...)

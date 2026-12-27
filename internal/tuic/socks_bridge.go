@@ -180,8 +180,24 @@ type SocksUDPSession struct {
 	targetEP net.Addr
 	user     string
 	closed   atomic.Bool
+	closeMu  sync.Mutex
 	// onClose runs once when the session closes, releasing its place in a budget.
 	onClose func()
+}
+
+// SetOnClose registers a callback that runs once when the session closes (or
+// immediately if the session has already closed).
+func (s *SocksUDPSession) SetOnClose(fn func()) {
+	s.closeMu.Lock()
+	if s.closed.Load() {
+		s.closeMu.Unlock()
+		if fn != nil {
+			fn()
+		}
+		return
+	}
+	s.onClose = fn
+	s.closeMu.Unlock()
 }
 
 // DialUDP establishes a SOCKS5 UDP ASSOCIATE tunnel to Xray.
@@ -218,12 +234,22 @@ func (r *SocksRelay) DialUDP(ctx context.Context, user string) (*SocksUDPSession
 		return nil, err
 	}
 
-	return &SocksUDPSession{
+	session := &SocksUDPSession{
 		ctrl:     ctrl,
 		udpConn:  udpConn,
 		targetEP: udpConn.RemoteAddr(),
 		user:     user,
-	}, nil
+	}
+	// RFC 1928 §7: a SOCKS5 UDP association terminates when its TCP control
+	// connection terminates (e.g. when Xray v26.12.22 cancels the inbound worker
+	// context during hot-replacement). Closing the session unblocks Receive and
+	// lets TUIC transparently re-establish the association on the new relay.
+	go func() {
+		var buf [1]byte
+		_, _ = ctrl.Read(buf[:])
+		_ = session.Close()
+	}()
+	return session, nil
 }
 
 // Send sends a UDP payload to target via the SOCKS5 UDP ASSOCIATE relay.
@@ -311,11 +337,16 @@ func (s *SocksUDPSession) Receive(buf []byte) (*Address, []byte, error) {
 
 // Close closes the SOCKS5 UDP session.
 func (s *SocksUDPSession) Close() error {
+	s.closeMu.Lock()
 	if s.closed.Swap(true) {
+		s.closeMu.Unlock()
 		return nil
 	}
-	if s.onClose != nil {
-		s.onClose()
+	onClose := s.onClose
+	s.onClose = nil
+	s.closeMu.Unlock()
+	if onClose != nil {
+		onClose()
 	}
 	_ = s.udpConn.Close()
 	return s.ctrl.Close()

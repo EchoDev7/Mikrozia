@@ -54,11 +54,16 @@
     },
     {
       "tag": "block",
-      "protocol": "blackhole",
+      "protocol": "freedom",
       "settings": {
-        "response": {
-          "type": "http"
-        }
+        "firewall": [
+          {
+            "action": "block",
+            "reply": {
+              "type": "http"
+            }
+          }
+        ]
       }
     }
   ],
