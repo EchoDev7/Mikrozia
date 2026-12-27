@@ -14,17 +14,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/quic-go/quic-go"
-	_ "github.com/xtls/xray-core/app/commander"
-	_ "github.com/xtls/xray-core/app/dispatcher"
-	_ "github.com/xtls/xray-core/app/proxyman/inbound"
-	_ "github.com/xtls/xray-core/app/proxyman/outbound"
+	"github.com/xtls/xray-core/app/stats"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/infra/conf"
-	_ "github.com/xtls/xray-core/proxy/blackhole"
-	_ "github.com/xtls/xray-core/proxy/dokodemo"
-	_ "github.com/xtls/xray-core/proxy/freedom"
-	_ "github.com/xtls/xray-core/proxy/socks"
 
 	"github.com/echodev7/mikrozia/v3/internal/database"
 	"github.com/echodev7/mikrozia/v3/internal/database/model"
@@ -140,7 +132,7 @@ func TestTuicUserRoutingDoesNotDoubleCountTraffic(t *testing.T) {
 	if err := publishTuicRelayReadiness(cfg); err != nil {
 		t.Fatal(err)
 	}
-	counters := x.GetFeature(stats.ManagerType()).(stats.Manager)
+	counters := x.Stats
 	instances, err := (&InboundService{}).DesiredTuicInstances()
 	if err != nil || len(instances) != 1 {
 		t.Fatalf("desired TUIC instances = %v, error %v", instances, err)
@@ -329,7 +321,7 @@ func startTuicRouteMarker(t *testing.T, marker string) string {
 	return listener.Addr().String()
 }
 
-func verifyTuicHotUserUpdates(t *testing.T, initial *xray.Config, apiPort int, inbound *model.Inbound, server *tuic.Server, clients []model.Client, counters stats.Manager) {
+func verifyTuicHotUserUpdates(t *testing.T, initial *xray.Config, apiPort int, inbound *model.Inbound, server *tuic.Server, clients []model.Client, counters *stats.Instance) {
 	t.Helper()
 	svc := &XrayService{}
 	if err := (&SettingService{}).SetRestartXrayOnClientDisable(true); err != nil {

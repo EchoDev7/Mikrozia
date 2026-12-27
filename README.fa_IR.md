@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/EchoDev7/Mikrozia/stargazers"><img src="https://img.shields.io/github/stars/EchoDev7/Mikrozia?style=for-the-badge&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/docker/pulls/echodev7/mikrozia?style=for-the-badge&logo=docker&color=2496ED" alt="Docker Pulls" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v3.12.2--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v3.12.2-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v3.20.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v3.20.0-mikrozia" /></a>
   <a href="https://echodev7.github.io/Mikrozia/fa/"><img src="https://img.shields.io/badge/مستندات-راهنمای%20فارسی-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="مستندات فارسی" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="کانال تلگرام" /></a>
@@ -71,13 +71,13 @@
   <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="معماری Mikrozia روی MikroTik RouterOS" width="840" />
 </p>
 
-| بخش | امکانات کلیدی در `v3.12.2-mikrozia` |
+| بخش | امکانات کلیدی در `v3.20.0-mikrozia` |
 | --- | --- |
 | **Mikrozia Insight (سلامت اپراتورها)** | ماتریس زنده اپراتور × اینباند، روند ۶ساعته (`▲`/`▼`)، جست‌وجوی کاربر، استان‌های ایران، طراح هوشمند کانفیگ، رادار پروب، مرتب‌سازی تک‌کلیکی ساب و قرنطینه خودکار. |
 | **پایش بومی RouterOS** | کارت‌های ۲×۳ (`CPU`، `RAM`، `Clients`، `Top Inbounds`، `Storage`، `SSL`)، نمودار زنده ۶۰ ثانیه‌ای `veth` از `/interface/monitor-traffic` و نوار سلامت روتر. |
 | **NAT خودکار و عیب‌یابی** | همگام‌سازی اختیاری فقط برای رول‌های `mikrozia:managed:*` به‌همراه شمارنده ترافیک میکروتیک و عیب‌یابی پیش از پرواز دیسک، `Conntrack`، `VETH` و تداخل پورت. |
 | **گواهی‌ساز داخلی ACME** | صدور یک‌کلیکی `HTTP-01` (با مدیریت موقت پورت ۸۰) و تمدید خودکار `Cloudflare DNS-01` روی مانت `/root/cert` با تفکیک دامنه پنل و اشتراک. |
-| **پروتکل‌های ضد فیلترینگ** | `Xray-core v26.11.9`، `VLESS` (`ML-KEM-768`)، `XHTTP` (`XMUX`)، `REALITY` (+ `Auto-Failover` و اسکنر)، `Hysteria2`، `TUIC v5`، `AmneziaWG` و `MTProto`. |
+| **پروتکل‌های ضد فیلترینگ** | `Xray-core v26.12.22`، `VLESS` (`ML-KEM-768`)، `XHTTP` (`XMUX`)، `REALITY` (+ `Auto-Failover` و اسکنر)، `Hysteria2`، `TUIC v5`، `AmneziaWG` و `MTProto`. |
 | **آپدیت بدون SSH و هوش مصنوعی** | آپدیت مستقیم از تب `Updates`، سرور داخلی **MCP** (`/panel/api/mcp`)، محدودیت و مسدودسازی **HWID**، چندنودی `mTLS` و ربات‌های تلگرام و دیسکورد. |
 
 > **مالکیت شبکه:** به‌صورت پیش‌فرض، Mikrozia هیچ رول فایروال، NAT، پورت‌فوروارد، masquerade، مسیریابی یا کنترل دسترسی در RouterOS ایجاد یا تغییر نمی‌دهد. Managed RouterOS NAT و مدیریت موقت پورت 80 برای ACME کاملاً اختیاری بوده و صرفاً محدود به رول‌های برچسب‌دار Mikrozia هستند.
@@ -87,7 +87,7 @@
 ## نسخهٔ فعلی
 
 ```text
-echodev7/mikrozia:v3.12.2-mikrozia
+echodev7/mikrozia:v3.20.0-mikrozia
 ```
 
 ایمیج‌های چندمعماری منتشرشده (ساخته، اجرا و تست‌شده در CI):
@@ -156,7 +156,7 @@ Always pin a versioned tag in production instead of `latest`. (در محیط ع�
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v3.12.2-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v3.12.2-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v3.20.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v3.20.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 پس از پایان استخراج (extraction)، کانتینر را استارت کنید:

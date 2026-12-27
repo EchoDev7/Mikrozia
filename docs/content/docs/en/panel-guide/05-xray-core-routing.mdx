@@ -1,6 +1,6 @@
 ---
 title: Outbounds, Routing & Xray Configs
-description: Complete guide to Outbounds, Routing, and the 4 Xray Configs submenus (Basics, Balancers, DNS, Advanced) in Mikrozia v3.12.2-mikrozia with security and routing best practices.
+description: Complete guide to Outbounds, Routing, and the 4 Xray Configs submenus (Basics, Balancers, DNS, Advanced) in Mikrozia v3.20.0-mikrozia with security and routing best practices.
 icon: GitBranch
 ---
 
@@ -47,7 +47,7 @@ The **`Protocol`** dropdown offers 14 options: `freedom`, `blackhole`, `dns`, `v
 | **`Mux`** *(expandable)* | Outbound multiplexing (`Concurrency = 8`, `xudp concurrency = 16`, `xudp UDP 443 = reject`). | Enable only if the remote server expects `Mux` (never combine with `Vision`). |
 
 <Callout type="warn">
-  **`Xray-core v26.11.9` Security Rule:** Modern `Xray` rejects **unencrypted `VLESS` or `Trojan` outbounds** (without `TLS`, `REALITY`, or `VLESS Encryption`) targeting non-`RFC1918` private ranges such as `100.64.0.0/10` (`CGNAT`) or `198.18.0.0/15` at startup.
+  **`Xray-core v26.12.22` Security Rule:** Modern `Xray` rejects **unencrypted `VLESS` or `Trojan` outbounds** (without `TLS`, `REALITY`, or `VLESS Encryption`) targeting non-`RFC1918` private ranges such as `100.64.0.0/10` (`CGNAT`) or `198.18.0.0/15` at startup.
 </Callout>
 
 <OutboundGenerator />

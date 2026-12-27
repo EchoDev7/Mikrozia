@@ -21,7 +21,7 @@ In this architecture, the components work together as follows:
 1. **MikroTik RouterOS Router (Host and Network Layer):**
    The host router manages container execution, the `VETH` virtual interface, and full ownership of network policies (`Firewall`, `NAT`, `Routing`). By default, Mikrozia never modifies any firewall or NAT rule on the router; only if you explicitly enable the optional **Managed RouterOS NAT** feature does it synchronize its own tagged rules.
 2. **Mikrozia Container (Immutable Image):**
-   All runtime software — including the **Go + React web panel**, **`Xray-core v26.11.9`**, **`amneziawg-go`** engine, **`mtg-multi v1.17.0`** sidecar, **`acme.sh`** client, and **`GeoIP / GeoSite`** databases — is pinned at image build time with `SHA-256` checksum verification. Nothing is modified or downloaded at runtime; to update, simply replace the container with the new image.
+   All runtime software — including the **Go + React web panel**, **`Xray-core v26.12.22`**, **`amneziawg-go`** engine, **`mtg-multi v1.17.0`** sidecar, **`acme.sh`** client, and **`GeoIP / GeoSite`** databases — is pinned at image build time with `SHA-256` checksum verification. Nothing is modified or downloaded at runtime; to update, simply replace the container with the new image.
 3. **Two Persistent Mounts (`/etc/x-ui` and `/root/cert`):**
    The entire client database, panel settings, traffic history, and `SSL` certificates are stored on the router's persistent storage so that not a single byte of data is lost during image replacement, upgrades, or rollbacks.
 

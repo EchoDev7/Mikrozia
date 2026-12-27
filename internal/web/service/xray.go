@@ -19,6 +19,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/tuic"
 	"github.com/echodev7/mikrozia/v3/internal/util/json_util"
 	"github.com/echodev7/mikrozia/v3/internal/util/maskcompat"
+	"github.com/echodev7/mikrozia/v3/internal/util/outboundcompat"
 	"github.com/echodev7/mikrozia/v3/internal/xray"
 
 	"go.uber.org/atomic"
@@ -196,6 +197,11 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	xrayConfig.API = ensureAPIServices(xrayConfig.API)
 	xrayConfig.Policy = ensureStatsPolicy(xrayConfig.Policy)
 	xrayConfig.RouterConfig = stripDisabledRules(xrayConfig.RouterConfig)
+	// Upgrade legacy outbounds (vnext/servers -> flat, mux -> settings.multiplex,
+	// XHTTP brutal -> bbr) automatically for Xray-core v26.12.22 compatibility.
+	if upgraded, changed := outboundcompat.UpgradeList(xrayConfig.OutboundConfigs, outboundcompat.Upgrade); changed {
+		xrayConfig.OutboundConfigs = json_util.RawMessage(upgraded)
+	}
 	// A pasted or restored template can carry pre-#6258 XHTTP keys, a pre-26.10.10 xdns mask or a
 	// pre-26.9.9 quicParams.udpHop, which the core ignores, or a udphop not last, which it cannot dial.
 	xrayConfig.OutboundConfigs = healOutboundStreams(xrayConfig.OutboundConfigs,

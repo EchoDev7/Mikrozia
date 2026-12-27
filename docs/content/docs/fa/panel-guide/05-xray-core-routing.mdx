@@ -1,6 +1,6 @@
 ---
 title: خروجی‌ها - مسیریابی - پیکربندی xray
-description: آموزش کامل منوهای Outbounds، Routing و ۴ زیرمنوی Xray Configs (Basics، Balancers، DNS، Advanced) در پنل Mikrozia v3.12.2-mikrozia همراه با بهترین قوانین ضد فیلترینگ و امنیت برای ایران.
+description: آموزش کامل منوهای Outbounds، Routing و ۴ زیرمنوی Xray Configs (Basics، Balancers، DNS، Advanced) در پنل Mikrozia v3.20.0-mikrozia همراه با بهترین قوانین ضد فیلترینگ و امنیت برای ایران.
 icon: GitBranch
 ---
 
@@ -47,7 +47,7 @@ icon: GitBranch
 | **`Mux`** *(کلید بازشونده)* | مالتی‌پلکس خروجی (`Concurrency = 8`، `xudp concurrency = 16`، `xudp UDP 443 = reject`). | فقط اگر سرور مقصد `Mux` می‌خواهد روشن کنید (با `Vision` هم‌زمان روشن نکنید). |
 
 <Callout type="warn">
-  **قانون امنیتی `Xray-core v26.11.9`:** هسته `Xray` جدید، خروجی‌های **رمزنشده‌ی `VLESS` یا `Trojan`** (بدون `TLS`، `REALITY` یا `VLESS Encryption`) را که آدرس آن‌ها در رنج‌های خصوصی غیر-`RFC1918` مثل `100.64.0.0/10` (`CGNAT`) یا `198.18.0.0/15` باشد، در شروع به کار **رد می‌کند**.
+  **قانون امنیتی `Xray-core v26.12.22`:** هسته `Xray` جدید، خروجی‌های **رمزنشده‌ی `VLESS` یا `Trojan`** (بدون `TLS`، `REALITY` یا `VLESS Encryption`) را که آدرس آن‌ها در رنج‌های خصوصی غیر-`RFC1918` مثل `100.64.0.0/10` (`CGNAT`) یا `198.18.0.0/15` باشد، در شروع به کار **رد می‌کند**.
 </Callout>
 
 <OutboundGenerator />

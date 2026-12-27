@@ -22,6 +22,7 @@ import (
 	"github.com/echodev7/mikrozia/v3/internal/config"
 	"github.com/echodev7/mikrozia/v3/internal/logger"
 	"github.com/echodev7/mikrozia/v3/internal/util/common"
+	"github.com/echodev7/mikrozia/v3/internal/util/outboundcompat"
 	wgutil "github.com/echodev7/mikrozia/v3/internal/util/wireguard"
 
 	"github.com/xtls/xray-core/app/proxyman"
@@ -187,6 +188,9 @@ func buildAddInboundRequest(inbound []byte) (*command.AddInboundRequest, error) 
 		logger.Debug("Failed to build inbound Detur:", err)
 		return nil, err
 	}
+	if config, err = inboundWithStream(config, useCommonProtocolNames); err != nil {
+		return nil, err
+	}
 	request := &command.AddInboundRequest{Inbound: config}
 	if size := proto.Size(request); size > maxAPIRequestBytes {
 		return nil, fmt.Errorf("%w: inbound %q takes %d bytes of the %d the core reads", ErrAPIRequestTooLarge, conf.Tag, size, maxAPIRequestBytes)
@@ -216,6 +220,11 @@ func (x *XrayAPI) AddInbound(inbound []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), handlerRPCTimeout)
 	defer cancel()
 	_, err = client.AddInbound(ctx, request)
+	if isUnknownTransportMessage(err) {
+		if older, editErr := inboundWithStream(request.Inbound, useTCPConfigMessage); editErr == nil {
+			_, err = client.AddInbound(ctx, &command.AddInboundRequest{Inbound: older})
+		}
+	}
 
 	return err
 }
@@ -402,6 +411,13 @@ func (x *XrayAPI) AddOutbound(outbound []byte) error {
 
 	ensureXrayAssetLocation()
 
+	var rawObj map[string]any
+	if json.Unmarshal(outbound, &rawObj) == nil && outboundcompat.Upgrade(rawObj) {
+		if upgraded, mErr := json.Marshal(rawObj); mErr == nil {
+			outbound = upgraded
+		}
+	}
+
 	conf := new(conf.OutboundDetourConfig)
 	if err := json.Unmarshal(outbound, conf); err != nil {
 		logger.Debug("Failed to unmarshal outbound:", err)
@@ -416,11 +432,19 @@ func (x *XrayAPI) AddOutbound(outbound []byte) error {
 		logger.Debug("Failed to build outbound detour:", err)
 		return err
 	}
+	if config, err = outboundWithStream(config, useCommonProtocolNames); err != nil {
+		return err
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	_, err = client.AddOutbound(ctx, &command.AddOutboundRequest{Outbound: config})
+	if isUnknownTransportMessage(err) {
+		if older, editErr := outboundWithStream(config, useTCPConfigMessage); editErr == nil {
+			_, err = client.AddOutbound(ctx, &command.AddOutboundRequest{Outbound: older})
+		}
+	}
 	return err
 }
 

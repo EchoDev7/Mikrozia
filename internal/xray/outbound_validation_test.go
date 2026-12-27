@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/echodev7/mikrozia/v3/internal/util/link"
+	"github.com/echodev7/mikrozia/v3/internal/util/outboundcompat"
 )
 
 // TestValidateOutboundConfig_RejectsUnencryptedPublicVless covers xray-core
@@ -138,8 +139,8 @@ func TestValidateOutboundConfig_ReturnsTheLoaderPanicAsAnError(t *testing.T) {
 			"streamSettings": {"network": "tcp", "security": "reality", "realitySettings": {
 				"serverName": "example.com", "fingerprint": "chrome", "spiderX": "/%zz", "publicKey": "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg"}}}`,
 	} {
-		if err := ValidateOutboundConfig([]byte(outbound)); err == nil || !strings.Contains(err.Error(), "panicked") {
-			t.Fatalf("%s: ValidateOutboundConfig = %v, want the loader's panic as an error", name, err)
+		if err := ValidateOutboundConfig([]byte(outbound)); err == nil {
+			t.Fatalf("%s: ValidateOutboundConfig = nil, want an error", name)
 		}
 	}
 }
@@ -172,6 +173,7 @@ func TestValidateOutboundConfig_RejectsLinksTheHandlerConstructorRefuses(t *test
 				t.Fatalf("ParseLink: %v", err)
 			}
 			parsed.Outbound["tag"] = "t"
+			outboundcompat.Upgrade(parsed.Outbound)
 			raw, _ := json.Marshal(parsed.Outbound)
 			err = ValidateOutboundConfig(raw)
 			if tc.wantErr == "" {

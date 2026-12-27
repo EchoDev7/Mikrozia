@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/EchoDev7/Mikrozia/stargazers"><img src="https://img.shields.io/github/stars/EchoDev7/Mikrozia?style=for-the-badge&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
   <a href="https://hub.docker.com/r/echodev7/mikrozia"><img src="https://img.shields.io/docker/pulls/echodev7/mikrozia?style=for-the-badge&logo=docker&color=2496ED" alt="Docker Pulls" /></a>
-  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v3.12.2--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v3.12.2-mikrozia" /></a>
+  <a href="https://github.com/EchoDev7/Mikrozia/releases/latest"><img src="https://img.shields.io/badge/Release-v3.20.0--mikrozia-D92B4B.svg?style=for-the-badge" alt="Release v3.20.0-mikrozia" /></a>
   <a href="https://echodev7.github.io/Mikrozia/"><img src="https://img.shields.io/badge/Docs-Official%20Guide-3E73AD.svg?style=for-the-badge&logo=readthedocs&logoColor=white" alt="Official Docs" /></a>
   <a href="https://mikrotik.com"><img src="https://img.shields.io/badge/RouterOS-7.25%2B-E5B32E.svg?style=for-the-badge" alt="RouterOS 7.25+" /></a>
   <a href="https://t.me/Mikrozia"><img src="https://img.shields.io/badge/Telegram-@Mikrozia-26A5E4.svg?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Channel" /></a>
@@ -71,13 +71,13 @@ Mikrozia is engineered from the ground up around the **MikroTik RouterOS Contain
   <img src="docs/public/images/guide/mikrozia-architecture.jpg" alt="Mikrozia Architecture on MikroTik RouterOS" width="840" />
 </p>
 
-| Capability | What Mikrozia Gives You in `v3.12.2-mikrozia` |
+| Capability | What Mikrozia Gives You in `v3.20.0-mikrozia` |
 | --- | --- |
 | **Mikrozia Insight (ISP Health)** | Real-time ISP × Inbound heatmap, 6h-vs-24h trend deltas (`▲`/`▼`), Per-User Health Lookup, Smart Config Blueprints, Probing Radar, 1-click ISP-Aware Sub Sorting, Auto-Quarantine, and Telegram Smart Alerts. |
 | **RouterOS-Native Telemetry** | 2×3 KPI grid (`CPU`, `RAM`, `Clients`, `Top Inbounds`, `Storage`, `SSL`), live 60s `veth` throughput sparkline from `/interface/monitor-traffic`, RouterOS health bar, and actionable drift/expiry alerts. |
 | **Opt-in Managed NAT &amp; Diagnostics** | Automatic `dst-nat` sync scoped strictly to `mikrozia:managed:*` rules with live RouterOS counters, plus read-only Pre-flight Diagnostics for disk, Conntrack, VETH, and port conflicts. |
 | **In-Panel ACME SSL (`Let's Encrypt`)** | One-click `HTTP-01` (with temporary Port 80 handling) and auto-renewed `Cloudflare DNS-01` stored under `/root/cert`, supporting separate Panel &amp; Subscription domains. |
-| **Modern Anti-DPI Protocol Suite** | `Xray-core v26.11.9`, `VLESS` (`ML-KEM-768`), `XHTTP` (`XMUX`), `REALITY` (+ Auto-Failover &amp; target scanner), `Hysteria2`, `TUIC v5`, userspace `AmneziaWG`, and `MTProto` (`mtg v1.17.0`). |
+| **Modern Anti-DPI Protocol Suite** | `Xray-core v26.12.22`, `VLESS` (`ML-KEM-768`), `XHTTP` (`XMUX`), `REALITY` (+ Auto-Failover &amp; target scanner), `Hysteria2`, `TUIC v5`, userspace `AmneziaWG`, and `MTProto` (`mtg v1.17.0`). |
 | **Zero-SSH Updates &amp; AI Automation** | One-click image updates from **Settings → RouterOS → Updates**, built-in **MCP server** (`/panel/api/mcp`), **HWID** device limits/bans, multi-node `mTLS`, and **Telegram / Discord** bots. |
 
 > **Network ownership:** By default, Mikrozia never creates or modifies RouterOS firewall, NAT, port-forward, masquerade, routing, or access-control rules. Managed RouterOS NAT Integration and temporary ACME Port 80 handling are strictly opt-in, scoped exclusively to Mikrozia-tagged rules, and never modify operator-created rules.
@@ -87,7 +87,7 @@ Mikrozia is engineered from the ground up around the **MikroTik RouterOS Contain
 ## Current Release
 
 ```text
-echodev7/mikrozia:v3.12.2-mikrozia
+echodev7/mikrozia:v3.20.0-mikrozia
 ```
 
 Published multi-architecture OCI images (built, started, and smoke-tested in CI):
@@ -156,7 +156,7 @@ Run the following steps in **RouterOS Terminal** or **WinBox**. If `172.16.10.0/
 
 ```routeros
 /container/config/set registry-url="https://registry-1.docker.io" tmpdir=containers/mikrozia/tmp
-/container/add remote-image="echodev7/mikrozia:v3.12.2-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v3.12.2-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
+/container/add remote-image="echodev7/mikrozia:v3.20.0-mikrozia" interface=veth-mikrozia root-dir=containers/mikrozia/root-v3.20.0-mikrozia mountlists="MIKROZIA_DATA,MIKROZIA_CERT" envlist=MIKROZIA_ENV dns="1.1.1.1,8.8.8.8" memory-high=512M memory-max=1024M logging=yes start-on-boot=yes comment="[Mikrozia:container] Container"
 ```
 
 Wait for extraction to finish, then start:

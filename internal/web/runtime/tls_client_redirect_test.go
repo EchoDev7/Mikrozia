@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -20,11 +21,11 @@ func TestNoCrossHostRedirect_BlocksDowngradeAndCrossHost(t *testing.T) {
 		t.Fatalf("expected same-host https redirect to pass, got %v", err)
 	}
 	// HTTPS -> HTTP downgrade must be refused.
-	if err := NoCrossHostRedirect(mk("http://node.example:2053/b"), []*http.Request{mk("https://node.example:2053/a")}); err != http.ErrUseLastResponse {
+	if err := NoCrossHostRedirect(mk("http://node.example:2053/b"), []*http.Request{mk("https://node.example:2053/a")}); !errors.Is(err, http.ErrUseLastResponse) {
 		t.Fatalf("expected https->http downgrade to return ErrUseLastResponse, got %v", err)
 	}
 	// Cross-host redirect must be refused.
-	if err := NoCrossHostRedirect(mk("https://evil.example:2053/b"), []*http.Request{mk("https://node.example:2053/a")}); err != http.ErrUseLastResponse {
+	if err := NoCrossHostRedirect(mk("https://evil.example:2053/b"), []*http.Request{mk("https://node.example:2053/a")}); !errors.Is(err, http.ErrUseLastResponse) {
 		t.Fatalf("expected cross-host redirect to return ErrUseLastResponse, got %v", err)
 	}
 }
