@@ -106,21 +106,13 @@ func serveDistPage(c *gin.Context, name string) {
 	}
 
 	if basePath != "/" {
-		body = bytes.ReplaceAll(body, []byte(`src="/assets/`), []byte(`src="`+basePath+`assets/`))
-		body = bytes.ReplaceAll(body, []byte(`href="/assets/`), []byte(`href="`+basePath+`assets/`))
-		body = bytes.ReplaceAll(body, []byte(`href="/icons/`), []byte(`href="`+basePath+`icons/`))
+		escapedAttrBase := htmlpkg.EscapeString(basePath)
+		body = bytes.ReplaceAll(body, []byte(`src="/assets/`), []byte(`src="`+escapedAttrBase+`assets/`))
+		body = bytes.ReplaceAll(body, []byte(`href="/assets/`), []byte(`href="`+escapedAttrBase+`assets/`))
+		body = bytes.ReplaceAll(body, []byte(`href="/icons/`), []byte(`href="`+escapedAttrBase+`icons/`))
 	}
 
-	jsEscape := strings.NewReplacer(
-		`\`, `\\`,
-		`"`, `\"`,
-		"\n", `\n`,
-		"\r", `\r`,
-		"<", `<`,
-		">", `>`,
-		"&", `&`,
-	)
-	escapedBase := jsEscape.Replace(basePath)
+	escapedBaseJSON, _ := json.Marshal(basePath)
 	csrfToken, err := session.EnsureCSRFToken(c)
 	if err != nil {
 		logger.Warning("Unable to mint CSRF token for", name+":", err)
@@ -133,11 +125,12 @@ func serveDistPage(c *gin.Context, name string) {
 	if nonce := c.GetString("csp_nonce"); nonce != "" {
 		nonceAttr = ` nonce="` + htmlpkg.EscapeString(nonce) + `"`
 	}
-	script := `<script data-cfasync="false"` + nonceAttr + `>window.X_UI_BASE_PATH="` + escapedBase + `"`
+	script := `<script data-cfasync="false"` + nonceAttr + `>window.X_UI_BASE_PATH=` + string(escapedBaseJSON)
 	if name != "login.html" {
-		escapedVer := jsEscape.Replace(config.GetPanelVersion())
-		script += `;window.X_UI_CUR_VER="` + escapedVer + `"`
-		script += `;window.X_UI_DB_TYPE="` + config.GetDBKind() + `"`
+		escapedVerJSON, _ := json.Marshal(config.GetPanelVersion())
+		escapedDBJSON, _ := json.Marshal(config.GetDBKind())
+		script += `;window.X_UI_CUR_VER=` + string(escapedVerJSON)
+		script += `;window.X_UI_DB_TYPE=` + string(escapedDBJSON)
 	}
 	script += `;</script>`
 	inject := []byte(script)

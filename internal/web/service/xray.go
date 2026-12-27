@@ -1539,18 +1539,20 @@ func (s *XrayService) RestartXray(isForce bool) error {
 		return err
 	}
 
+	var prevConfig *xray.Config
 	process := currentXrayProcess()
 	if process != nil && process.IsRunning() {
-		configUnchanged := process.GetConfig().Equals(xrayConfig)
+		prevConfig = process.GetConfig()
+		configUnchanged := prevConfig.Equals(xrayConfig)
 		if !isForce && configUnchanged && !isNeedXrayRestart.Load() {
 			logger.Debug("It does not need to restart Xray")
 			return repairUnavailableTuicRelays(xrayConfig, process.GetAPIPort())
 		}
 		// A config the core cannot bind never replaces one that works: its failed
 		// start exits the core, and the watchdog would then loop on it forever.
-		conflicts := bindConflicts(xrayConfig, process.GetConfig())
+		conflicts := bindConflicts(xrayConfig, prevConfig)
 		if len(conflicts) == 0 {
-			conflicts = unbindableSockets(xrayConfig, process.GetConfig())
+			conflicts = unbindableSockets(xrayConfig, prevConfig)
 		}
 		if len(conflicts) > 0 {
 			refused := fmt.Sprintf("config refused: %s", conflicts[0])
@@ -1572,7 +1574,7 @@ func (s *XrayService) RestartXray(isForce bool) error {
 				return nil
 			}
 		}
-		invalidateTuicRelayReadiness(process.GetConfig())
+		invalidateTuicRelayReadiness(prevConfig)
 		invalidateTuicRelayReadiness(xrayConfig)
 		_ = process.Stop()
 	} else if conflicts := bindConflicts(xrayConfig, nil); len(conflicts) > 0 {
@@ -1586,6 +1588,17 @@ func (s *XrayService) RestartXray(isForce bool) error {
 	xrayState.replace(process)
 	err = process.Start()
 	if err != nil {
+		if prevConfig != nil && !prevConfig.Equals(xrayConfig) {
+			logger.Warning("xray failed to start with new config; rolling back to previous working config:", err)
+			rollback := xray.NewProcess(prevConfig)
+			xrayState.replace(rollback)
+			if rbErr := rollback.Start(); rbErr != nil {
+				logger.Error("xray rollback to previous config also failed:", rbErr)
+			} else {
+				_ = publishTuicRelayReadiness(prevConfig)
+				xrayState.holdBack(fmt.Sprintf("config refused (rolled back): %v", err))
+			}
+		}
 		return err
 	}
 

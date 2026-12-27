@@ -324,6 +324,10 @@ export class RandomUtil {
 
     return result;
   }
+
+  static randomURLPath(length: number = 12): string {
+    return '/' + RandomUtil.randomLowerAndNum(length);
+  }
 }
 
 type AnyRecord = Record<string, unknown>;

@@ -150,6 +150,7 @@ type Server struct {
 
 	bus                  *eventbus.Bus
 	cron                 *cron.Cron
+	clockGuard           *cronClockGuard
 	discordNotifyEntryID cron.EntryID
 
 	ctx    context.Context
@@ -588,6 +589,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		),
 	)
 	s.cron.Start()
+	s.clockGuard = startCronClockGuard(s.ctx, s.cron)
 	go service.DefaultSmartDnsService().StartIfEnabled()
 
 	// Wire the inbound-runtime manager once so InboundService can route
@@ -832,6 +834,9 @@ func (s *Server) stop(stopXray bool, stopTgBot bool) error {
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		err1 = s.httpServer.Shutdown(shutdownCtx)
 		shutdownCancel()
+	}
+	if s.clockGuard != nil {
+		s.clockGuard.Stop()
 	}
 	if s.cron != nil {
 		<-s.cron.Stop().Done()

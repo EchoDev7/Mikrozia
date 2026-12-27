@@ -216,9 +216,13 @@ export function createDefaultHysteriaInboundSettings(
   };
 }
 
+export function createDefaultProxyAccount(): { user: string; pass: string } {
+  return { user: RandomUtil.randomLowerAndNum(8), pass: RandomUtil.randomLowerAndNum(12) };
+}
+
 export function createDefaultHttpInboundSettings(): HttpInboundSettings {
   return {
-    accounts: [{ user: RandomUtil.randomLowerAndNum(8), pass: RandomUtil.randomLowerAndNum(12) }],
+    accounts: [createDefaultProxyAccount()],
     allowTransparent: false,
   };
 }

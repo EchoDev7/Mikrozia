@@ -17,14 +17,14 @@ Historical Phase 0 and early Phase 1 evidence reports (`PG-2C3E` through
 
 ## Current State
 
-- **Current version:** `v3.12.1-mikrozia` (canonical source: `MIKROZIA_VERSION`)
+- **Current version:** `v3.12.2-mikrozia` (canonical source: `MIKROZIA_VERSION`)
 - **Active phase:** `Phase 3 — Independent Maintenance`
-- **Latest published tag:** `v3.12.1-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.12.1-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
+- **Latest published tag:** `v3.12.2-mikrozia` (publishing on GitHub Release, GitHub Pages & Docker Hub `echodev7/mikrozia:v3.12.2-mikrozia` + `latest` for `linux/amd64`, `linux/arm64/v8`, `linux/arm/v7`)
 - **Xray version:** `v26.11.9` (canonical source: `XRAY_VERSION`)
 - **MTG version:** `v1.17.0` (canonical source: `MTG_VERSION`)
 - **DNS Engine version:** `v1.0.2` (canonical source: `DNS_ENGINE_VERSION` / `DNS_ENGINE_SOURCES`)
-- **Last reconciled date:** `2026-12-25`
-- **Active workstream:** Released **`v3.12.1-mikrozia`** — **Gaming Smart DNS Live-Audit Polish & 100% Green CI Hygiene**: fixed single-brace `{tag}`/`{port}`/`{count}`/`{ip}`/`{ms}`/`{days}` i18n interpolation in `en-US.json`/`fa-IR.json`, auto-resolved numeric server IPv4 in `SmartDnsDeviceGuidesCard.tsx` (with `tabBarGutter={20}` for RTL), defaulted `sniProxyHttpPort: 80` on upgraded installs (`sniProxyMode == ""`), left-aligned RouterOS NAT `<pre>` snippet in RTL, registered all 10 new Smart DNS endpoints in `frontend/src/pages/api-docs/endpoints.ts` (`TestRouteRegistryContract`), and resolved all `golangci` (`ST1018`, `noctx`, `gofumpt`) lint checks.
+- **Last reconciled date:** `2026-12-27`
+- **Active workstream:** Released **`v3.12.2-mikrozia`** — **Selective `3x-ui v3.13.0` Security, MikroTik RAM & Reliability Port (10 PRs)**: (1) `NoCrossHostRedirect` blocking HTTPS→HTTP credential downgrades and cross-host redirects (`#7689`); (2) per-hop `ssrfAwareProxyTransport` for external subscription fetches (`#7690`); (3) JSON/HTML escaping for panel & sub `basePath` (`#7691`) and safe URL scheme filtering on `subSupportUrl` (`#7699`); (4) bounded `wirecodec` zstd encoder (`1 MiB` window, max 4 workers, `WithLowerEncoderMem`, `CompressContext`) cutting node-push RAM from `70–280 MiB` to `~10 MiB` (`#7275`); (5) automatic Xray config rollback on failed restart (`#7451`); (6) VLESS Vision `raw`/`tcp` parity (`#7718`) + `parseVLESSTestseed` crash guard (`#7686`); (7) `cronClockGuard` rescheduling `robfig/cron` on backward RouterOS NTP clock steps (`#7398`); (8) `RegeneratableInputField` random path generator for WS/XHTTP/HTTPUpgrade (`#7469`); (9) XHTTP `h2Params.MaxReadFrameSize` for iOS memory-limit safety (`#7740`); (10) `inbound-clone` fresh keys/passwords/shortIds (`#7563`).
 - **Pre-existing dirty baseline:** `M .gitignore` (owner-owned; never stage or revert).
 
 ## Status and approval rules

@@ -3,8 +3,10 @@ package sub
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -28,15 +30,58 @@ const (
 	subscriptionCacheCapacity = 256
 )
 
+type resolvedProxyContextKey struct{}
+
+func resolvedProxyFromContext(r *http.Request) (*url.URL, error) {
+	if u, ok := r.Context().Value(resolvedProxyContextKey{}).(*url.URL); ok && u != nil {
+		return u, nil
+	}
+	return nil, errors.New("proxied transport invoked without a resolved proxy URL")
+}
+
+// ssrfAwareProxyTransport evaluates the host proxy per hop so an unproxied redirect
+// from a proxied host still dials through the SSRF-guarded direct transport.
+type ssrfAwareProxyTransport struct {
+	direct  *http.Transport
+	proxied *http.Transport
+}
+
+func (t *ssrfAwareProxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	proxyURL, err := subscriptionProxy(req)
+	if err != nil {
+		return nil, err
+	}
+	if proxyURL != nil {
+		req = req.WithContext(context.WithValue(req.Context(), resolvedProxyContextKey{}, proxyURL))
+		return t.proxied.RoundTrip(req)
+	}
+	return t.direct.RoundTrip(req)
+}
+
+func (t *ssrfAwareProxyTransport) CloseIdleConnections() {
+	t.direct.CloseIdleConnections()
+	t.proxied.CloseIdleConnections()
+}
+
+var subscriptionProxy = http.ProxyFromEnvironment
+
 // The provider picks every redirect target, so each hop is resolved, checked and dialed by
-// the SSRF guard; its headers are bounded like its body.
+// the SSRF guard unless the host's proxy covers that hop; headers are bounded like the body.
 var subscriptionHTTPClient = &http.Client{
 	Timeout: 6 * time.Second,
-	Transport: &http.Transport{
-		DialContext:            netsafe.SSRFGuardedDialContext,
-		TLSHandshakeTimeout:    5 * time.Second,
-		MaxResponseHeaderBytes: 64 << 10,
-		IdleConnTimeout:        90 * time.Second,
+	Transport: &ssrfAwareProxyTransport{
+		direct: &http.Transport{
+			DialContext:            netsafe.SSRFGuardedDialContext,
+			TLSHandshakeTimeout:    5 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			IdleConnTimeout:        90 * time.Second,
+		},
+		proxied: &http.Transport{
+			Proxy:                  resolvedProxyFromContext,
+			TLSHandshakeTimeout:    5 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			IdleConnTimeout:        90 * time.Second,
+		},
 	},
 }
 

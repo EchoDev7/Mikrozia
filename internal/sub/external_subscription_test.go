@@ -23,7 +23,16 @@ import (
 func allowLoopbackProvider(t *testing.T) {
 	t.Helper()
 	previous := subscriptionHTTPClient
-	transport := previous.Transport.(*http.Transport).Clone()
+	var base *http.Transport
+	switch tr := previous.Transport.(type) {
+	case *http.Transport:
+		base = tr
+	case *ssrfAwareProxyTransport:
+		base = tr.direct
+	default:
+		t.Fatalf("unexpected transport type %T", previous.Transport)
+	}
+	transport := base.Clone()
 	transport.DialContext = (&net.Dialer{}).DialContext
 	subscriptionHTTPClient = &http.Client{Timeout: previous.Timeout, Transport: transport}
 	t.Cleanup(func() { subscriptionHTTPClient = previous })

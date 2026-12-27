@@ -4,9 +4,11 @@
 package wirecodec
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"runtime"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -28,17 +30,49 @@ const (
 	// maxDecodeBytes bounds in-memory decompression to defuse a zstd bomb from
 	// an (authenticated) node-API caller.
 	maxDecodeBytes = 16 << 20
+
+	// Node requests reuse a small history and keep a fixed upper bound on
+	// retained encoder workspaces (~10 MiB instead of 70-280 MiB on MikroTik).
+	encoderWindow     = 1 << 20
+	maxEncoderWorkers = 4
 )
 
 // EncodeAll/DecodeAll on these shared instances are safe for concurrent use.
 var (
-	zstdEncoder, _ = zstd.NewWriter(nil)
-	zstdDecoder, _ = zstd.NewReader(nil, zstd.WithDecoderMaxMemory(maxDecodeBytes))
+	encoderWorkers = min(maxEncoderWorkers, runtime.GOMAXPROCS(0))
+	encoderSlots   = make(chan struct{}, encoderWorkers)
+	zstdEncoder, _ = zstd.NewWriter(
+		nil,
+		zstd.WithWindowSize(encoderWindow),
+		zstd.WithEncoderConcurrency(encoderWorkers),
+		zstd.WithLowerEncoderMem(true),
+	)
+	decoderWorkers = min(maxEncoderWorkers, runtime.GOMAXPROCS(0))
+	zstdDecoder, _ = zstd.NewReader(
+		nil,
+		zstd.WithDecoderMaxMemory(maxDecodeBytes),
+		zstd.WithDecoderConcurrency(decoderWorkers),
+	)
 )
 
 // Compress zstd-compresses b.
 func Compress(b []byte) []byte {
-	return zstdEncoder.EncodeAll(b, nil)
+	out, _ := CompressContext(context.Background(), b)
+	return out
+}
+
+// CompressContext lets a caller cancel while waiting for a bounded encoder slot.
+func CompressContext(ctx context.Context, b []byte) ([]byte, error) {
+	select {
+	case encoderSlots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-encoderSlots }()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return zstdEncoder.EncodeAll(b, nil), nil
 }
 
 // Decompress zstd-decompresses src, rejecting output larger than maxOut (and any

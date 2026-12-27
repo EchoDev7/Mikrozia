@@ -1243,10 +1243,13 @@ func xhttpClashRequestOpts(xhttp map[string]any) map[string]any {
 }
 
 func (s *SubClashService) applyTransport(proxy map[string]any, network string, stream map[string]any) bool {
-	switch network {
-	case "", "tcp":
+	switch strings.ToLower(network) {
+	case "", "tcp", "raw":
 		proxy["network"] = "tcp"
-		tcp, _ := stream["tcpSettings"].(map[string]any)
+		tcp, _ := stream["rawSettings"].(map[string]any)
+		if tcp == nil {
+			tcp, _ = stream["tcpSettings"].(map[string]any)
+		}
 		if tcp != nil {
 			header, _ := tcp["header"].(map[string]any)
 			if header != nil {

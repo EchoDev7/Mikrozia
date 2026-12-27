@@ -61,6 +61,17 @@ const heroData = {
 const apps = buildSubApps({ subUrl, sId, subTitle });
 const initialPlatform = detectPlatform(navigator.userAgent);
 const RTL_LANGUAGES = new Set(['fa-IR']);
+const SAFE_SUPPORT_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tg:']);
+const safeSupportUrl = (() => {
+  const raw = (subSupportUrl ?? '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return SAFE_SUPPORT_SCHEMES.has(parsed.protocol.toLowerCase()) ? raw : '';
+  } catch {
+    return '';
+  }
+})();
 
 export default function SubPage() {
   const { t } = useTranslation();
@@ -256,7 +267,7 @@ export default function SubPage() {
               </div>
             )}
             {tabs.length > 0 && <Tabs className="sub-tabs" tabBarGutter={24} items={tabs} />}
-            {(updateHours > 0 || subSupportUrl) && (
+            {(updateHours > 0 || safeSupportUrl) && (
               <footer className="sub-footer">
                 {updateHours > 0 && (
                   <span>
@@ -264,8 +275,8 @@ export default function SubPage() {
                     {t('subscription.updateInterval', { hours: updateHours })}
                   </span>
                 )}
-                {subSupportUrl && (
-                  <a href={subSupportUrl} target="_blank" rel="noopener noreferrer">
+                {safeSupportUrl && (
+                  <a href={safeSupportUrl} target="_blank" rel="noopener noreferrer">
                     <CustomerServiceOutlined aria-hidden />
                     {t('subscription.support')}
                   </a>

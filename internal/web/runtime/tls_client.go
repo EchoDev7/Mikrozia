@@ -152,7 +152,21 @@ func newNodeTransport(tlsCfg *tls.Config) *http.Transport {
 
 // defaultNodeHTTPClient reaches nodes trusting the system CA store ("verify"
 // mode or plain http); shared so connections pool across nodes.
-var defaultNodeHTTPClient = &http.Client{Transport: newNodeTransport(nil)}
+var defaultNodeHTTPClient = &http.Client{
+	Transport:     newNodeTransport(nil),
+	CheckRedirect: NoCrossHostRedirect,
+}
+
+// NoCrossHostRedirect keeps a request on the host:port it was sent to and blocks HTTPS
+// downgrades: the master presents credentials to nodes, so redirects must not leak them.
+func NoCrossHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 ||
+		!strings.EqualFold(req.URL.Host, via[0].URL.Host) ||
+		(strings.EqualFold(via[len(via)-1].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https")) {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
 
 // nodeClients caches one client per node: heartbeat and traffic sync reach it
 // every few seconds, and a rebuilt client would open its own empty pool.
@@ -254,12 +268,13 @@ func buildNodeHTTPClient(n *model.Node, mode, proxyURL string) (*http.Client, er
 			if err != nil {
 				return nil, err
 			}
-			return &http.Client{Transport: transport, Timeout: timeout}, nil
+			return &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: NoCrossHostRedirect}, nil
 		}
 		client, err := netproxy.NewHTTPClient(proxyURL, remoteHTTPTimeout)
 		if err != nil {
 			return nil, err
 		}
+		client.CheckRedirect = NoCrossHostRedirect
 		if mode == "verify" || n.Scheme == "http" {
 			return client, nil
 		}
@@ -286,13 +301,13 @@ func buildNodeHTTPClient(n *model.Node, mode, proxyURL string) (*http.Client, er
 		if err != nil {
 			return nil, err
 		}
-		return &http.Client{Transport: transport}, nil
+		return &http.Client{Transport: transport, CheckRedirect: NoCrossHostRedirect}, nil
 	}
 	tlsCfg, err := tlsConfigForNode(n)
 	if err != nil {
 		return nil, err
 	}
-	return &http.Client{Transport: newNodeTransport(tlsCfg)}, nil
+	return &http.Client{Transport: newNodeTransport(tlsCfg), CheckRedirect: NoCrossHostRedirect}, nil
 }
 
 func tlsConfigForNode(n *model.Node) (*tls.Config, error) {
